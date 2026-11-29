@@ -168,6 +168,9 @@ def get_cash_session_summary(cash_session: CashSession) -> dict:
         "sales_document__document_type__code", "payment_condition",
     ))
     sales_total = completed_sales.aggregate(total=Sum("sales_document__total"))["total"] or Decimal("0.00")
+    cash_sales_total = completed_sales.filter(
+        payment_condition=PosTransaction.PaymentCondition.CASH
+    ).aggregate(total=Sum("sales_document__total"))["total"] or Decimal("0.00")
     credit_sales_total = completed_sales.filter(
         payment_condition=PosTransaction.PaymentCondition.CREDIT
     ).aggregate(total=Sum("sales_document__total"))["total"] or Decimal("0.00")
@@ -316,6 +319,7 @@ def get_cash_session_summary(cash_session: CashSession) -> dict:
         "document_payment_summary": get_daily_document_payment_summary(cash_session),
         "daily_summary": daily_summary,
         "sales_total": sales_total.quantize(MONEY_QUANTUM),
+        "cash_sales_total": cash_sales_total.quantize(MONEY_QUANTUM),
         "credit_sales_total": credit_sales_total.quantize(MONEY_QUANTUM),
         "collection_total": collection_total.quantize(MONEY_QUANTUM),
         "payment_breakdown": payment_breakdown,

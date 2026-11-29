@@ -759,6 +759,9 @@ class PosServiceTest(TestCase):
 
         summary = selectors.get_cash_session_summary(session)
 
+        self.assertEqual(summary["sales_total"], Decimal("236.00"))
+        self.assertEqual(summary["cash_sales_total"], Decimal("236.00"))
+        self.assertEqual(summary["credit_sales_total"], Decimal("0.00"))
         self.assertEqual(summary["payment_total"], Decimal("236.00"))
         self.assertEqual(summary["cash_sales"], Decimal("118.00"))
         self.assertEqual(summary["non_cash_sales"], Decimal("118.00"))

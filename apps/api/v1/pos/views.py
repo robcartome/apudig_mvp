@@ -647,6 +647,7 @@ class CashSessionSummaryAPIView(PosAPIView):
                 "amount": str(row["total"]),
             } for row in summary["daily_summary"]],
             "sales_total": str(summary["sales_total"]),
+            "cash_sales_total": str(summary["cash_sales_total"]),
             "credit_sales_total": str(summary["credit_sales_total"]),
             "collection_total": str(summary["collection_total"]),
             "payment_breakdown": [{
