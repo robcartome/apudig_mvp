@@ -2372,9 +2372,10 @@
         <thead><tr><th>Tipo de Documento</th><th>Medio de Pago</th><th>Forma de Pago</th><th>Monto Total</th></tr></thead><tbody>
         <tr class="pos-close-table__opening"><td data-label="Tipo de documento">Apertura de Caja</td><td data-label="Medio de pago">Efectivo</td><td data-label="Forma de pago">—</td><td data-label="Monto total">${currencySymbol()} ${escapeHtml(fixed(summary.opening_total))}</td></tr>
         ${daily.length ? daily.map((item) => `<tr><td data-label="Tipo de documento">${escapeHtml(item.document_type)}</td><td data-label="Medio de pago">${escapeHtml(item.means)}</td><td data-label="Forma de pago">${escapeHtml(item.condition)}</td><td data-label="Monto total">${currencySymbol()} ${escapeHtml(fixed(item.amount))}</td></tr>`).join('') : '<tr><td colspan="4" class="pos-close-empty">Sin ventas completadas en esta sesión.</td></tr>'}
-        <tr class="pos-close-table__total"><td colspan="3">Total vendido · incluye crédito</td><td>${currencySymbol()} ${escapeHtml(fixed(summary.sales_total))}</td></tr>
-        <tr class="pos-close-table__total"><td colspan="3">TOTAL EN CAJA · efectivo</td><td>${currencySymbol()} ${escapeHtml(fixed(summary.expected_cash_total))}</td></tr>
-        <tr class="pos-close-table__total"><td colspan="3">TOTAL EN VENTA A CRÉDITO</td><td>${currencySymbol()} ${escapeHtml(fixed(summary.credit_sales_total))}</td></tr>
+        <tr class="pos-close-table__total"><td colspan="3">TOTAL VENTA DEL DÍA</td><td>${currencySymbol()} ${escapeHtml(fixed(summary.sales_total))}</td></tr>
+        <tr class="pos-close-table__total"><td colspan="3">TOTAL VENTA CONTADO</td><td>${currencySymbol()} ${escapeHtml(fixed(summary.cash_sales_total))}</td></tr>
+        <tr class="pos-close-table__total"><td colspan="3">TOTAL VENTA A CRÉDITO</td><td>${currencySymbol()} ${escapeHtml(fixed(summary.credit_sales_total))}</td></tr>
+        <tr class="pos-close-table__total"><td colspan="3">TOTAL EN CAJA</td><td>${currencySymbol()} ${escapeHtml(fixed(summary.expected_cash_total))}</td></tr>
         </tbody></table></div></section>
       <section class="pos-close-section--full"><div class="pos-close-heading"><i class="ti ti-credit-card-pay"></i><div><h3>Resumen por medio de pago</h3><p>Importes registrados durante esta sesión</p></div></div><div class="pos-close-table-wrap"><table class="pos-close-table">
         <thead><tr><th>Medio</th><th>Operaciones</th><th>Recibido</th><th>Devuelto</th><th>Movimientos</th><th>Por sistema</th></tr></thead><tbody>
