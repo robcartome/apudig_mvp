@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
 from django.db import connection, close_old_connections
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, override_settings
 from unittest import skipUnless
 from unittest.mock import Mock, patch
 
@@ -82,6 +82,7 @@ class EditorialConcurrencyTest(TransactionTestCase):
         else:
             self.assertEqual(services.load_editor(**self.args())["draft"], changed)
 
+    @override_settings(WEBSITE_R2_BUCKET_NAME="websites-bucket", WEBSITE_R2_PUBLIC_BASE_URL="https://website.example.com")
     def test_concurrent_identical_uploads_create_one_managed_asset(self):
         storage = Mock()
         with patch("apps.websites.media_storage.create_r2_client", return_value=storage):

@@ -1,0 +1,19 @@
+{
+  "database": {
+    "engine": "postgresql",
+    "name": "test_apudig_catalog_p0_tests",
+    "version": "18.1"
+  },
+  "total": 11,
+  "failures": [],
+  "errors": [
+    "apps.treasury.tests.test_cash_safe_operations.CashSafeOperationsViewTest.test_cash_actions_explain_state_changes_before_submitting",
+    "apps.treasury.tests.test_cash_safe_operations.CashSafeOperationsViewTest.test_cash_safe_csv_export_escapes_spreadsheet_formulas",
+    "apps.treasury.tests.test_cash_safe_operations.CashSafeOperationsViewTest.test_cash_safe_excel_report_uses_current_date_and_fund_filters",
+    "apps.treasury.tests.test_cash_safe_operations.CashSafeOperationsViewTest.test_drawer_transfer_requires_and_stores_destination_register",
+    "apps.treasury.tests.test_cash_safe_operations.CashSafeOperationsViewTest.test_each_fund_has_an_independent_available_balance",
+    "apps.treasury.tests.test_cash_safe_operations.CashSafeOperationsViewTest.test_fund_form_shows_errors_only_after_invalid_submission",
+    "apps.treasury.tests.test_cash_safe_operations.CashSafeOperationsViewTest.test_manual_income_is_pending_until_approved_and_has_receipt",
+    "apps.treasury.tests.test_cash_safe_operations.CashSafeOperationsViewTest.test_movement_detail_keeps_treasury_section_active"
+  ]
+}

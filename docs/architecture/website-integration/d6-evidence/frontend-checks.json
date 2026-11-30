@@ -1,0 +1,28 @@
+{
+  "dateLima": "2026-11-29",
+  "node": {
+    "total": 85,
+    "pass": 85,
+    "fail": 0,
+    "exitCode": 0
+  },
+  "lintExitCode": 0,
+  "habitualBuildExitCode": 0,
+  "integrationBuildExitCode": 0,
+  "restoredBuildExitCode": 0,
+  "erpJavaScript": {
+    "total": 20,
+    "pass": 20,
+    "fail": 0
+  },
+  "djangoCheckExitCode": 0,
+  "makemigrationsCheckExitCode": 0,
+  "logs": [
+    "d6-node.log",
+    "d6-lint.log",
+    "d6-build.log",
+    "d6-integration-build.log",
+    "d6-restored-build.log"
+  ],
+  "warning": "baseline-browser-mapping data over two months old; dependencies unchanged"
+}

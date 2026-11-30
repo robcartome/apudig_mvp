@@ -1,0 +1,12 @@
+
+> ad_frontend@0.1.0 lint
+> eslint . --max-warnings=0
+
+npm.cmd : [baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline 
+data, please update: `npm i baseline-browser-mapping@latest -D`
+En línea: 2 Carácter: 83
++ ... it = $LASTEXITCODE; npm.cmd run lint *> ../.tools/d6-lint.log; $lintE ...
++                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([baseline-brows...ping@latest -D`:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 

@@ -1,0 +1,116 @@
+
+> ad_frontend@0.1.0 build
+> next build --turbopack
+
+npm.cmd : [baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline 
+data, please update: `npm i baseline-browser-mapping@latest -D`
+En línea: 2 Carácter: 117
++ ... 70/api/v1'; npm.cmd run build *> ../.tools/d6-integration-build.log;  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([baseline-brows...ping@latest -D`:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+   ▲ Next.js 16.0.10 (Turbopack)
+   - Environments: .env
+
+   Creating an optimized production build ...
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please 
+update: `npm i baseline-browser-mapping@latest -D`
+ ✓ Compiled successfully in 5.2s
+   Running TypeScript ...
+   Collecting page data using 15 workers ...
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please 
+update: `npm i baseline-browser-mapping@latest -D`
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please 
+update: `npm i baseline-browser-mapping@latest -D`
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please 
+update: `npm i baseline-browser-mapping@latest -D`
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please 
+update: `npm i baseline-browser-mapping@latest -D`
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please 
+update: `npm i baseline-browser-mapping@latest -D`
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please 
+update: `npm i baseline-browser-mapping@latest -D`
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please 
+update: `npm i baseline-browser-mapping@latest -D`
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please 
+update: `npm i baseline-browser-mapping@latest -D`
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please 
+update: `npm i baseline-browser-mapping@latest -D`
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please 
+update: `npm i baseline-browser-mapping@latest -D`
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please 
+update: `npm i baseline-browser-mapping@latest -D`
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please 
+update: `npm i baseline-browser-mapping@latest -D`
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please 
+update: `npm i baseline-browser-mapping@latest -D`
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please 
+update: `npm i baseline-browser-mapping@latest -D`
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please 
+update: `npm i baseline-browser-mapping@latest -D`
+   Generating static pages using 15 workers (0/45) ...
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please 
+update: `npm i baseline-browser-mapping@latest -D`
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please 
+update: `npm i baseline-browser-mapping@latest -D`
+   Generating static pages using 15 workers (11/45) 
+   Generating static pages using 15 workers (22/45) 
+   Generating static pages using 15 workers (33/45) 
+ ✓ Generating static pages using 15 workers (45/45) in 1380.3ms
+   Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ○ /_not-found
+├ ƒ /about
+├ ○ /admin
+├ ○ /admin/administration/configuration
+├ ○ /admin/administration/users
+├ ○ /admin/brands
+├ ○ /admin/catalog_admin
+├ ○ /admin/categories
+├ ○ /admin/cuentas-comerciales
+├ ○ /admin/inventory/adjustments
+├ ○ /admin/inventory/entries
+├ ○ /admin/inventory/exits
+├ ○ /admin/inventory/movements
+├ ƒ /admin/inventory/movements/edit/[id]
+├ ○ /admin/inventory/transfers
+├ ○ /admin/partners/customers
+├ ƒ /admin/partners/customers/[id]
+├ ○ /admin/partners/customers/new
+├ ○ /admin/partners/suppliers
+├ ƒ /admin/partners/suppliers/[id]
+├ ○ /admin/partners/suppliers/new
+├ ○ /admin/products
+├ ○ /admin/reports
+├ ○ /admin/reports/kardex
+├ ○ /admin/reports/movements
+├ ○ /admin/reports/stock-by-warehouse
+├ ○ /admin/reports/stock-by-warehouses
+├ ○ /admin/sales/quotations
+├ ƒ /admin/sales/quotations/[id]
+├ ○ /admin/sales/quotations/new
+├ ○ /admin/sales/series
+├ ○ /admin/warehouses
+├ ○ /admin/website
+├ ○ /admin/website/preview
+├ ƒ /cart
+├ ○ /catalog
+├ ƒ /contact
+├ ƒ /cuenta
+├ ƒ /cuenta/carrito
+├ ƒ /cuenta/perfil
+├ ƒ /cuenta/solicitudes
+├ ○ /login
+├ ƒ /recuperar-cuenta
+├ ƒ /registro
+├ ƒ /shop
+├ ƒ /shop/[id]
+└ ƒ /verificar-cuenta
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

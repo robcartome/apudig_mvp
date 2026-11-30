@@ -1,0 +1,97 @@
+{
+  "dateLima": "2026-11-29",
+  "database": "apudig_mvp",
+  "postgresqlVersion": "18.1",
+  "transactionReadOnly": "on",
+  "writes": false,
+  "disposableDatabasesPresentAtInspection": [],
+  "pendingMigrations": [
+    "websites.0011_commercial_sessions",
+    "websites.0012_registration_privacy_and_email_outbox",
+    "websites.0013_commercial_order_requests",
+    "websites.0014_commerce_opt_in",
+    "websites.0015_registration_abuse_limits"
+  ],
+  "websites": [
+    {
+      "websiteId": "91a9619c-1da1-4d30-a4f2-48cddc2dad75",
+      "websiteName": "MI EMPRESA S.A.C.",
+      "companyName": "MI EMPRESA S.A.C.",
+      "companyActive": true,
+      "status": "PUBLISHED",
+      "publishedRevision": 26,
+      "domains": [
+        {
+          "hostname": "demo.localhost",
+          "status": "ACTIVE",
+          "verified_at": "2026-11-17 04:16:10.282338+00:00"
+        }
+      ],
+      "currency": "PEN",
+      "defaultPublicPriceList": null,
+      "authorizedActiveWarehouses": 2,
+      "publishedProducts": 20,
+      "featuredProducts": 5,
+      "publicOffers": 20,
+      "offersWithPrice": 0,
+      "offersWithoutPrice": 20,
+      "priceOverrides": 0,
+      "offersWithUnit": 20,
+      "taxAffectations": [
+        "10"
+      ],
+      "publishedContactFieldsPresent": {
+        "email": true,
+        "hours": true,
+        "phone": true,
+        "address": true,
+        "socials": true,
+        "whatsapp": true,
+        "secondaryPhone": false
+      },
+      "commercePersisted": "COLUMN_NOT_APPLIED",
+      "commerceEffective": false
+    }
+  ],
+  "commercialTablePresence": {
+    "website_commercial_sessions": false,
+    "website_commercial_order_requests": false,
+    "website_privacy_notices": false,
+    "website_registration_policies": false,
+    "website_commercial_consents": false,
+    "website_registration_quotas": false
+  },
+  "smtpConfigurationValid": false,
+  "smtpDeliveryTested": false,
+  "registrationFlag": false,
+  "r2Presence": {
+    "R2_ACCOUNT_ID": false,
+    "R2_ENDPOINT_URL": false,
+    "R2_BUCKET_NAME": false,
+    "R2_ACCESS_KEY_ID": false,
+    "R2_SECRET_ACCESS_KEY": false,
+    "R2_PUBLIC_BASE_URL": true
+  },
+  "r2NetworkTested": false,
+  "security": {
+    "debug": true,
+    "corsAllowedOrigins": [
+      "http://localhost:3000",
+      "http://127.0.0.1:3000",
+      "http://demo.localhost:3000"
+    ],
+    "trustedProxyCidrsConfigured": false,
+    "registrationLimits": {
+      "WEBSITE_REGISTRATION_IP_LIMIT": 20,
+      "WEBSITE_REGISTRATION_EMAIL_LIMIT": 3,
+      "WEBSITE_REGISTRATION_DOMAIN_LIMIT": 200,
+      "WEBSITE_REGISTRATION_GLOBAL_LIMIT": 1000
+    }
+  },
+  "corsOrderPreflight": {
+    "status": 200,
+    "allowOrigin": "http://localhost:3000",
+    "allowHeaders": "accept, authorization, content-type, user-agent, x-csrftoken, x-requested-with, if-match",
+    "requestedHeaders": "authorization,content-type,idempotency-key"
+  }
+}

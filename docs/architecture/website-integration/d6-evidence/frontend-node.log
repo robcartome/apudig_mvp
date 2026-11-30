@@ -1,0 +1,520 @@
+TAP version 13
+# Subtest: sellers, cashiers and members without roles have no administration links
+ok 1 - sellers, cashiers and members without roles have no administration links
+  ---
+  duration_ms: 3.4023
+  type: 'test'
+  ...
+# Subtest: company administrator and superuser can access administrative navigation
+ok 2 - company administrator and superuser can access administrative navigation
+  ---
+  duration_ms: 0.5017
+  type: 'test'
+  ...
+# Subtest: administration from another company or without context is hidden
+ok 3 - administration from another company or without context is hidden
+  ---
+  duration_ms: 0.5287
+  type: 'test'
+  ...
+# Subtest: explicit CMS permissions do not grant private catalog or ERP administration
+ok 4 - explicit CMS permissions do not grant private catalog or ERP administration
+  ---
+  duration_ms: 3.425
+  type: 'test'
+  ...
+# Subtest: every account keeps the dashboard while administrative destinations remain restricted
+ok 5 - every account keeps the dashboard while administrative destinations remain restricted
+  ---
+  duration_ms: 0.6856
+  type: 'test'
+  ...
+# Subtest: retired ERP views show the Django transition even when opened by a direct URL
+ok 6 - retired ERP views show the Django transition even when opened by a direct URL
+  ---
+  duration_ms: 1.8989
+  type: 'test'
+  ...
+# Subtest: ERP transition never replaces the protected catalog, website permissions screen or public views
+ok 7 - ERP transition never replaces the protected catalog, website permissions screen or public views
+  ---
+  duration_ms: 0.4402
+  type: 'test'
+  ...
+# Subtest: optional item details survive reload and reach WhatsApp without persisting private fields
+ok 8 - optional item details survive reload and reach WhatsApp without persisting private fields
+  ---
+  duration_ms: 41.4254
+  type: 'test'
+  ...
+# Subtest: summary totals use cents, actual discounts, quantities and partial prices
+ok 9 - summary totals use cents, actual discounts, quantities and partial prices
+  ---
+  duration_ms: 0.8804
+  type: 'test'
+  ...
+# Subtest: storage isolates tenants and rejects unsupported schema versions
+ok 10 - storage isolates tenants and rejects unsupported schema versions
+  ---
+  duration_ms: 0.8265
+  type: 'test'
+  ...
+# Subtest: restoration drops deleted IDs, duplicates and invalid quantities
+ok 11 - restoration drops deleted IDs, duplicates and invalid quantities
+  ---
+  duration_ms: 0.5539
+  type: 'test'
+  ...
+# Subtest: current source overrides tampered prices and private persisted fields
+ok 12 - current source overrides tampered prices and private persisted fields
+  ---
+  duration_ms: 0.6431
+  type: 'test'
+  ...
+# Subtest: quotation contains SKU, units, unknown prices and confirmation disclaimer
+ok 13 - quotation contains SKU, units, unknown prices and confirmation disclaimer
+  ---
+  duration_ms: 2.1762
+  type: 'test'
+  ...
+# Subtest: WhatsApp blocks demo, invalid phones and empty carts; encodes message safely
+ok 14 - WhatsApp blocks demo, invalid phones and empty carts; encodes message safely
+  ---
+  duration_ms: 1.9368
+  type: 'test'
+  ...
+# Subtest: cart drawer prioritizes the last added line, including existing items, without mutating the cart
+ok 15 - cart drawer prioritizes the last added line, including existing items, without mutating the cart
+  ---
+  duration_ms: 1.2287
+  type: 'test'
+  ...
+# Subtest: closed registration policy is read by hostname without sending administrative identity
+ok 16 - closed registration policy is read by hostname without sending administrative identity
+  ---
+  duration_ms: 57.8893
+  type: 'test'
+  ...
+# Subtest: proof fragment is removed before any request and is not moved to a query string
+ok 17 - proof fragment is removed before any request and is not moved to a query string
+  ---
+  duration_ms: 1.6992
+  type: 'test'
+  ...
+# Subtest: existing identity login stays ephemeral and completion uses only explicit proof and bearer
+ok 18 - existing identity login stays ephemeral and completion uses only explicit proof and bearer
+  ---
+  duration_ms: 2.52
+  type: 'test'
+  ...
+# Subtest: wrong-tenant policy and proof errors remain actionable
+ok 19 - wrong-tenant policy and proof errors remain actionable
+  ---
+  duration_ms: 3.8956
+  type: 'test'
+  ...
+# Subtest: commercial login uses existing credentials endpoint and separate origin-local storage
+ok 20 - commercial login uses existing credentials endpoint and separate origin-local storage
+  ---
+  duration_ms: 63.0799
+  type: 'test'
+  ...
+# Subtest: expired access refreshes in its original hostname and purpose without company selection
+ok 21 - expired access refreshes in its original hostname and purpose without company selection
+  ---
+  duration_ms: 2.83
+  type: 'test'
+  ...
+# Subtest: revoked refresh clears only commercial storage and propagates structured failure
+ok 22 - revoked refresh clears only commercial storage and propagates structured failure
+  ---
+  duration_ms: 2.7489
+  type: 'test'
+  ...
+# Subtest: logout requires actual server revocation and preserves the labor context
+ok 23 - logout requires actual server revocation and preserves the labor context
+  ---
+  duration_ms: 1.3209
+  type: 'test'
+  ...
+# Subtest: identity exchange is explicit and rejects another website response
+ok 24 - identity exchange is explicit and rejects another website response
+  ---
+  duration_ms: 1.5124
+  type: 'test'
+  ...
+# Subtest: admin approval sends scoped account and revision, without changing its price list
+ok 25 - admin approval sends scoped account and revision, without changing its price list
+  ---
+  duration_ms: 0.3833
+  type: 'test'
+  ...
+# Subtest: cart review uses the commercial session and only server confirmation authorizes the summary
+ok 26 - cart review uses the commercial session and only server confirmation authorizes the summary
+  ---
+  duration_ms: 2.556
+  type: 'test'
+  ...
+# Subtest: request retries after refresh keep the same idempotency key and explicit sharing decision
+ok 27 - request retries after refresh keep the same idempotency key and explicit sharing decision
+  ---
+  duration_ms: 2.2636
+  type: 'test'
+  ...
+# Subtest: contact links encode email addresses and never turn arbitrary text into telephone or email destinations
+ok 28 - contact links encode email addresses and never turn arbitrary text into telephone or email destinations
+  ---
+  duration_ms: 2.6903
+  type: 'test'
+  ...
+# Subtest: social links only allow the chosen network HTTPS hosts and skip blank or unsafe profiles
+ok 29 - social links only allow the chosen network HTTPS hosts and skip blank or unsafe profiles
+  ---
+  duration_ms: 5.3268
+  type: 'test'
+  ...
+# Subtest: optional contact fields preserve old v3 drafts while validating new details and projecting only known networks
+ok 30 - optional contact fields preserve old v3 drafts while validating new details and projecting only known networks
+  ---
+  duration_ms: 3.8541
+  type: 'test'
+  ...
+# Subtest: effect cleanup aborts an in-flight fetch without logging an application error
+ok 31 - effect cleanup aborts an in-flight fetch without logging an application error
+  ---
+  duration_ms: 4.0161
+  type: 'test'
+  ...
+# Subtest: a request canceled before dispatch never calls fetch
+ok 32 - a request canceled before dispatch never calls fetch
+  ---
+  duration_ms: 0.5734
+  type: 'test'
+  ...
+# Subtest: cancellation while reading JSON propagates instead of resolving an empty result
+ok 33 - cancellation while reading JSON propagates instead of resolving an empty result
+  ---
+  duration_ms: 3.1209
+  type: 'test'
+  ...
+# Subtest: HTTP errors keep status, code, fields and concurrency headers
+ok 34 - HTTP errors keep status, code, fields and concurrency headers
+  ---
+  duration_ms: 44.0956
+  type: 'test'
+  ...
+# Subtest: JSON data and withResponse remain compatible with existing consumers
+ok 35 - JSON data and withResponse remain compatible with existing consumers
+  ---
+  duration_ms: 1.9544
+  type: 'test'
+  ...
+# Subtest: shop combines search, category, multiple brands and inclusive price bounds
+ok 36 - shop combines search, category, multiple brands and inclusive price bounds
+  ---
+  duration_ms: 21.4234
+  type: 'test'
+  ...
+# Subtest: shop price ordering always leaves unpriced products last and discounts use real offers
+ok 37 - shop price ordering always leaves unpriced products last and discounts use real offers
+  ---
+  duration_ms: 2.4597
+  type: 'test'
+  ...
+# Subtest: shop normalizes malformed query values and keeps backwards compatible single brands
+ok 38 - shop normalizes malformed query values and keeps backwards compatible single brands
+  ---
+  duration_ms: 0.5331
+  type: 'test'
+  ...
+# Subtest: shop URLs preserve all filters through ordering and pagination; changing filters resets page
+ok 39 - shop URLs preserve all filters through ordering and pagination; changing filters resets page
+  ---
+  duration_ms: 1.1445
+  type: 'test'
+  ...
+# Subtest: multiple categories combine with OR while other filter groups narrow results
+ok 40 - multiple categories combine with OR while other filter groups narrow results
+  ---
+  duration_ms: 1.277
+  type: 'test'
+  ...
+# Subtest: Public DTO handles decimal strings, missing prices and strips private fields
+ok 41 - Public DTO handles decimal strings, missing prices and strips private fields
+  ---
+  duration_ms: 4.0585
+  type: 'test'
+  ...
+# Subtest: Category rails filter the full selection without inventing offers or changing source order
+ok 42 - Category rails filter the full selection without inventing offers or changing source order
+  ---
+  duration_ms: 0.6945
+  type: 'test'
+  ...
+# Subtest: Public service scopes and encodes requests without admin credentials and maps pagination
+ok 43 - Public service scopes and encodes requests without admin credentials and maps pagination
+  ---
+  duration_ms: 2.2404
+  type: 'test'
+  ...
+# Subtest: Public service rejects cross-store data, malformed pages and HTTP errors without demo fallback
+ok 44 - Public service rejects cross-store data, malformed pages and HTTP errors without demo fallback
+  ---
+  duration_ms: 2.8502
+  type: 'test'
+  ...
+# Subtest: Product details validate identity and categories support paginated responses
+ok 45 - Product details validate identity and categories support paginated responses
+  ---
+  duration_ms: 1.6394
+  type: 'test'
+  ...
+# Subtest: Home category selection requests featured products from that tenant and category rather than filtering the initial page
+ok 46 - Home category selection requests featured products from that tenant and category rather than filtering the initial page
+  ---
+  duration_ms: 1.2514
+  type: 'test'
+  ...
+# Subtest: commercial listing preserves server total, facets and repeated category/brand filters
+ok 47 - commercial listing preserves server total, facets and repeated category/brand filters
+  ---
+  duration_ms: 4.3029
+  type: 'test'
+  ...
+# Subtest: commercial details preserve independently authorized unit prices without conversion
+ok 48 - commercial details preserve independently authorized unit prices without conversion
+  ---
+  duration_ms: 2.2553
+  type: 'test'
+  ...
+# Subtest: public commercial errors retain HTTP code and field errors, without demo fallback
+ok 49 - public commercial errors retain HTTP code and field errors, without demo fallback
+  ---
+  duration_ms: 31.9744
+  type: 'test'
+  ...
+# Subtest: unrelated website data, invalid amounts and malformed commercial pages are rejected
+ok 50 - unrelated website data, invalid amounts and malformed commercial pages are rejected
+  ---
+  duration_ms: 1.7515
+  type: 'test'
+  ...
+# Subtest: same product in two units remains independent across reload
+ok 51 - same product in two units remains independent across reload
+  ---
+  duration_ms: 5.6161
+  type: 'test'
+  ...
+# Subtest: unknown products and removed units survive pagination and are marked for review
+ok 52 - unknown products and removed units survive pagination and are marked for review
+  ---
+  duration_ms: 0.5335
+  type: 'test'
+  ...
+# Subtest: storage is scoped by Website and rejects corrupt data without silently deleting it
+ok 53 - storage is scoped by Website and rejects corrupt data without silently deleting it
+  ---
+  duration_ms: 0.5404
+  type: 'test'
+  ...
+# Subtest: serialized cart and quote payload never trust stored prices stock or customer
+ok 54 - serialized cart and quote payload never trust stored prices stock or customer
+  ---
+  duration_ms: 0.3481
+  type: 'test'
+  ...
+# Subtest: capacity and quantities fail explicitly rather than truncating selections
+ok 55 - capacity and quantities fail explicitly rather than truncating selections
+  ---
+  duration_ms: 0.3061
+  type: 'test'
+  ...
+# Subtest: an anonymous selection without a published price survives reload without inventing an offer
+ok 56 - an anonymous selection without a published price survives reload without inventing an offer
+  ---
+  duration_ms: 0.352
+  type: 'test'
+  ...
+# Subtest: explicit guest handoff preserves both sources, merges quantities and rejects overflow atomically
+ok 57 - explicit guest handoff preserves both sources, merges quantities and rejects overflow atomically
+  ---
+  duration_ms: 0.4297
+  type: 'test'
+  ...
+# Subtest: commercial writes use only the commercial ETag and omit privileged fields for CMS
+ok 58 - commercial writes use only the commercial ETag and omit privileged fields for CMS
+  ---
+  duration_ms: 4.1925
+  type: 'test'
+  ...
+# Subtest: mixed reads and cross-Website responses are rejected before writes
+ok 59 - mixed reads and cross-Website responses are rejected before writes
+  ---
+  duration_ms: 2.2329
+  type: 'test'
+  ...
+# Subtest: 412 and 428 preserve product and policy drafts while blocking writes
+ok 60 - 412 and 428 preserve product and policy drafts while blocking writes
+  ---
+  duration_ms: 0.3865
+  type: 'test'
+  ...
+# Subtest: a published original requires publication permission even if its draft is unchecked
+ok 61 - a published original requires publication permission even if its draft is unchecked
+  ---
+  duration_ms: 0.3011
+  type: 'test'
+  ...
+# Subtest: administrative network failures remain actionable and references read every server page
+ok 62 - administrative network failures remain actionable and references read every server page
+  ---
+  duration_ms: 2.0966
+  type: 'test'
+  ...
+# Subtest: request host is normalized without accepting forwarded lists or paths
+ok 63 - request host is normalized without accepting forwarded lists or paths
+  ---
+  duration_ms: 1.7148
+  type: 'test'
+  ...
+# Subtest: local override is explicit, validated and never applies to production or other hosts
+ok 64 - local override is explicit, validated and never applies to production or other hosts
+  ---
+  duration_ms: 0.6286
+  type: 'test'
+  ...
+# Subtest: tenant content and metadata follow the resolved hostname and unpublished sites return 404
+ok 65 - tenant content and metadata follow the resolved hostname and unpublished sites return 404
+  ---
+  duration_ms: 1.434
+  type: 'test'
+  ...
+# Subtest: SSR public reads are anonymous no-store and never fall back to demo
+ok 66 - SSR public reads are anonymous no-store and never fall back to demo
+  ---
+  duration_ms: 0.6275
+  type: 'test'
+  ...
+# Subtest: public commerce capability accepts server booleans and rejects coercion or a missing gate
+ok 67 - public commerce capability accepts server booleans and rejects coercion or a missing gate
+  ---
+  duration_ms: 0.7805
+  type: 'test'
+  ...
+# Subtest: repository preserves ETag, HTTP errors and uses discovered UUID for every operation
+ok 68 - repository preserves ETag, HTTP errors and uses discovered UUID for every operation
+  ---
+  duration_ms: 1.0825
+  type: 'test'
+  ...
+# Subtest: validates default documents, long company names, URL protocols and media accessibility
+ok 69 - validates default documents, long company names, URL protocols and media accessibility
+  ---
+  duration_ms: 3.8455
+  type: 'test'
+  ...
+# Subtest: rejects duplicate sections, unknown products and invalid campaign periods
+ok 70 - rejects duplicate sections, unknown products and invalid campaign periods
+  ---
+  duration_ms: 0.7222
+  type: 'test'
+  ...
+# Subtest: draft saving is company isolated and never modifies the applied snapshot
+ok 71 - draft saving is company isolated and never modifies the applied snapshot
+  ---
+  duration_ms: 8.2117
+  type: 'test'
+  ...
+# Subtest: stale writes fail without overwriting another revision
+ok 72 - stale writes fail without overwriting another revision
+  ---
+  duration_ms: 1.0563
+  type: 'test'
+  ...
+# Subtest: corrupt and wrong-tenant records are not silently overwritten
+ok 73 - corrupt and wrong-tenant records are not silently overwritten
+  ---
+  duration_ms: 0.5205
+  type: 'test'
+  ...
+# Subtest: storage quota and invalid content never report a successful save
+ok 74 - storage quota and invalid content never report a successful save
+  ---
+  duration_ms: 0.6652
+  type: 'test'
+  ...
+# Subtest: preview uses Lima dates and exact inclusive start/exclusive end boundaries
+ok 75 - preview uses Lima dates and exact inclusive start/exclusive end boundaries
+  ---
+  duration_ms: 0.4819
+  type: 'test'
+  ...
+# Subtest: preview never trusts content to override store ID or enable live WhatsApp
+ok 76 - preview never trusts content to override store ID or enable live WhatsApp
+  ---
+  duration_ms: 0.3661
+  type: 'test'
+  ...
+# Subtest: future Django repository sends revision preconditions and no client-selected company
+ok 77 - future Django repository sends revision preconditions and no client-selected company
+  ---
+  duration_ms: 0.9144
+  type: 'test'
+  ...
+# Subtest: old editorial documents migrate storefront destinations without changing worker links authored under v2
+ok 78 - old editorial documents migrate storefront destinations without changing worker links authored under v2
+  ---
+  duration_ms: 1.5255
+  type: 'test'
+  ...
+# Subtest: announcement slider enforces eight items, accessible images, safe links and badge configuration
+ok 79 - announcement slider enforces eight items, accessible images, safe links and badge configuration
+  ---
+  duration_ms: 0.5542
+  type: 'test'
+  ...
+# Subtest: special products are limited to four owned IDs and retain the selected editorial order
+ok 80 - special products are limited to four owned IDs and retain the selected editorial order
+  ---
+  duration_ms: 0.5368
+  type: 'test'
+  ...
+# Subtest: local announcement image validation rejects active formats and oversized payloads
+ok 81 - local announcement image validation rejects active formats and oversized payloads
+  ---
+  duration_ms: 0.7459
+  type: 'test'
+  ...
+# Subtest: v2 drafts and applied versions gain the new sections without dropping custom content or writing on read
+ok 82 - v2 drafts and applied versions gain the new sections without dropping custom content or writing on read
+  ---
+  duration_ms: 0.7563
+  type: 'test'
+  ...
+# Subtest: hero settings remain compatible and validate editorial autoplay limits
+ok 83 - hero settings remain compatible and validate editorial autoplay limits
+  ---
+  duration_ms: 1.7609
+  type: 'test'
+  ...
+# Subtest: notice CTA and descriptions accept old records and reject empty or oversized editorial copy
+ok 84 - notice CTA and descriptions accept old records and reject empty or oversized editorial copy
+  ---
+  duration_ms: 0.3173
+  type: 'test'
+  ...
+# Subtest: local snapshots retain slider configuration, per-notice CTA and optimized hero media
+ok 85 - local snapshots retain slider configuration, per-notice CTA and optimized hero media
+  ---
+  duration_ms: 0.9865
+  type: 'test'
+  ...
+1..85
+# tests 85
+# suites 0
+# pass 85
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 430.4072

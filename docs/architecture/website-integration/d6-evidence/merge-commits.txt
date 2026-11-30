@@ -1,0 +1,6 @@
+36d2d4b 2026-11-27 feat(purchases): implement payment terms validation and notification enhancements
+dfa10ba 2026-11-27 feat(dashboard): update dashboard styles and improve shortcut layout
+c372c79 2026-11-27 feat(dashboard): enhance dashboard layout and functionality
+9309b26 2026-11-27 feat(sales): implement payment modal and validation for sales documents
+1740f09 2026-11-22 feat(purchases): add advance payment functionality and related templates
+385f02a 2026-11-21 Enhance layout and responsiveness across various components

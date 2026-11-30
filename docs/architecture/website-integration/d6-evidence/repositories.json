@@ -1,0 +1,33 @@
+{
+  "dateLima": "2026-11-29",
+  "remoteFetched": false,
+  "repositories": [
+    {
+      "name": "ad_frontend",
+      "branch": "mvp_website",
+      "head": "c6bbb7e741897e1afd3d82e2179e7d9eb8a33544",
+      "initialWorktreeClean": true,
+      "trackedDiffAtCollection": "docs/storefront-plan-y-avances.md",
+      "trackedStagedDiffAtCollection": ""
+    },
+    {
+      "name": "apudig_mvp",
+      "branch": "websites_backend",
+      "head": "f77254db6aca46aad5823f79212465228ad6d5a5",
+      "initialWorktreeClean": true,
+      "trackedDiffAtCollection": "",
+      "trackedStagedDiffAtCollection": ""
+    }
+  ],
+  "mergeParents": "f77254db6aca46aad5823f79212465228ad6d5a5 1580697f5120debace47dafed696d1357a818e66 36d2d4bf9ff7d0e5ede8d0049ff2bc21134a34ef",
+  "mergeDiffStats": "115 files changed, 4824 insertions(+), 792 deletions(-)",
+  "websiteDomainDiff": "",
+  "python": "3.12.1 (tags/v3.12.1:2305ca5, Dec  7 2023, 22:03:25) [MSC v.1937 64 bit (AMD64)]",
+  "packages": {
+    "Django": "5.2.19",
+    "djangorestframework": "3.18.3",
+    "psycopg": "3.3.8",
+    "Pillow": "13.0.0",
+    "boto3": "1.44.1"
+  }
+}

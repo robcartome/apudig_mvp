@@ -5,6 +5,7 @@ from PIL import Image
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
 from django.test import override_settings
+from botocore.exceptions import ClientError, EndpointConnectionError
 
 from apps.core.models import AuditLog
 from apps.users.models import RolePermission
@@ -19,7 +20,7 @@ def image_file(color="red", size=(24, 24)):
     return SimpleUploadedFile("banner.png", stream.getvalue(), content_type="image/png")
 
 
-@override_settings(R2_PUBLIC_BASE_URL="https://media.example.com")
+@override_settings(R2_PUBLIC_BASE_URL="https://products.example.com", WEBSITE_R2_BUCKET_NAME="websites-bucket", WEBSITE_R2_PUBLIC_BASE_URL="https://media.example.com")
 class WebsiteMediaTest(EditorialTestCase):
     def setUp(self):
         super().setUp()
@@ -37,7 +38,7 @@ class WebsiteMediaTest(EditorialTestCase):
         response = self.client.post(self.url("media"), {"file": image_file(), "kind": "BANNER", "altText": "Banner"})
         self.assertEqual(response.status_code, 201, response.content)
         media = WebsiteMedia.objects.get(pk=response.json()["id"])
-        self.assertTrue(media.storage_key.startswith("ft_soledad/website/banners/"))
+        self.assertTrue(media.storage_key.startswith(f"{self.company.pk.hex}/website/v2/{self.website.pk.hex}/banners/"))
         self.assertTrue(media.thumbnail_key.endswith("-thumbnail.webp"))
         self.assertEqual(response.json()["url"], f"https://media.example.com/{media.storage_key}")
         self.document["banners"][0].update(imageUrl=media.url, imageAlt="Banner")
@@ -48,6 +49,7 @@ class WebsiteMediaTest(EditorialTestCase):
         response = self.upload()
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(self.storage.put_object.call_count, 2)
+        self.assertTrue(all(call.kwargs["Bucket"] == "websites-bucket" for call in self.storage.put_object.call_args_list))
         result = response.json()
         self.assertEqual(result["mimeType"], "image/webp")
         self.assertEqual(result["websiteId"], str(self.website.pk))
@@ -128,8 +130,24 @@ class WebsiteMediaTest(EditorialTestCase):
         self.assertEqual(response.status_code, 503)
         self.assertNotIn("sentinel", response.content.decode())
         self.assertEqual(self.storage.delete_object.call_count, 2)
+        self.assertTrue(all(call.kwargs["Bucket"] == "websites-bucket" for call in self.storage.delete_object.call_args_list))
         self.assertFalse(WebsiteMedia.objects.exists())
         self.assertFalse(AuditLog.objects.filter(action="WEBSITE_MEDIA_UPLOAD").exists())
+
+    def test_r2_errors_return_safe_actionable_messages(self):
+        for error, expected in (
+            (ClientError({"Error": {"Code": "AccessDenied", "Message": "secret detail"}}, "PutObject"), "permisos"),
+            (ClientError({"Error": {"Code": "NoSuchBucket", "Message": "secret detail"}}, "PutObject"), "bucket"),
+            (EndpointConnectionError(endpoint_url="https://private.example"), "conectar"),
+        ):
+            with self.subTest(expected=expected):
+                self.storage.reset_mock(side_effect=True)
+                self.storage.put_object.side_effect = error
+                response = self.upload()
+                self.assertEqual(response.status_code, 503)
+                self.assertIn(expected, response.json()["message"])
+                self.assertNotIn("secret detail", response.content.decode())
+                self.assertNotIn("private.example", response.content.decode())
 
     def test_database_failure_after_upload_cleans_new_objects(self):
         with patch.object(WebsiteMedia.objects, "create", side_effect=IntegrityError("simulated database failure")), self.assertRaises(IntegrityError):
@@ -142,7 +160,46 @@ class WebsiteMediaTest(EditorialTestCase):
         self.assertEqual(self.upload().status_code, 403)
         self.assertEqual(self.client.get(self.url("media")).status_code, 200)
 
-    @override_settings(R2_PUBLIC_BASE_URL="")
+    @override_settings(WEBSITE_R2_PUBLIC_BASE_URL="")
     def test_missing_public_media_url_does_not_upload_unusable_file(self):
         self.assertEqual(self.upload().status_code, 503)
         self.storage.put_object.assert_not_called()
+
+    @override_settings(WEBSITE_R2_BUCKET_NAME="")
+    def test_missing_website_bucket_fails_closed(self):
+        self.assertEqual(self.upload().status_code, 503)
+        self.storage.put_object.assert_not_called()
+
+    def test_invalid_website_cdn_url_fails_closed(self):
+        for base in ("https://example.com/?token=x", "https://[broken"):
+            with self.subTest(base=base), override_settings(WEBSITE_R2_PUBLIC_BASE_URL=base):
+                self.assertEqual(self.upload().status_code, 503)
+        self.storage.put_object.assert_not_called()
+
+    def test_legacy_media_uses_product_cdn_and_new_media_uses_website_cdn(self):
+        legacy = WebsiteMedia(website=self.website, storage_key="companies/old/website/banners/old.webp")
+        self.assertEqual(legacy.url, "https://products.example.com/companies/old/website/banners/old.webp")
+        previous_v2 = WebsiteMedia(website=self.website, storage_key=f"emp_{self.company.pk.hex}/website/v2/{self.website.pk.hex}/banners/old.webp")
+        self.assertTrue(previous_v2.url.startswith("https://media.example.com/emp_"))
+        previous_alias = WebsiteMedia(website=self.website, storage_key=f"emp_{self.company.pk.hex[:12]}_demo/website/v2/{self.website.pk.hex}/banners/old.webp")
+        self.assertTrue(previous_alias.url.startswith("https://media.example.com/emp_"))
+        asset = self.upload().json()
+        self.assertTrue(asset["url"].startswith(f"https://media.example.com/{self.company.pk.hex}/website/v2/"))
+
+    def test_distinct_uploads_use_distinct_immutable_keys(self):
+        first = self.upload(image_file(color="red")).json()
+        second = self.upload(image_file(color="blue")).json()
+        self.assertNotEqual(first["url"], second["url"])
+        self.assertTrue(all(call.kwargs["CacheControl"].endswith("immutable") for call in self.storage.put_object.call_args_list))
+
+    def test_replacing_banner_preserves_previous_revision_and_object(self):
+        first = self.upload(image_file(color="red")).json()
+        self.document["banners"][0].update(imageUrl=first["url"], imageAlt="Primer banner")
+        self.assertEqual(self.save_document().status_code, 200)
+        second = self.upload(image_file(color="blue")).json()
+        self.document["banners"][0].update(imageUrl=second["url"], imageAlt="Segundo banner")
+        self.assertEqual(self.save_document(revision=1).status_code, 200)
+        first_media = WebsiteMedia.objects.get(pk=first["id"])
+        self.assertTrue(first_media.revision_references.exists())
+        self.assertEqual(self.client.delete(self.url("media") + first["id"] + "/").status_code, 409)
+        self.storage.delete_object.assert_not_called()

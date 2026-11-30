@@ -1,0 +1,17 @@
+{
+  "groups": {
+    "commercial-http.json": 10,
+    "cart-http.json": 5,
+    "storefront-http.json": 11,
+    "catalog-admin-http.json": 4,
+    "editorial-http.json": 5
+  },
+  "totalPassed": 35,
+  "database": "test_apudig_b4c_http",
+  "browserUsed": false,
+  "runtimeCommerceEnabled": false,
+  "runtimeRegistrationEnabled": false,
+  "smtpDelivery": "not attempted",
+  "r2Network": "not attempted",
+  "corsProbe": "failure documented separately"
+}

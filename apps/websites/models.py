@@ -548,13 +548,13 @@ class WebsiteMedia(TimeStampedModel):
 
     @property
     def url(self):
-        from apps.inventory.product_image_storage import build_public_url
-        return build_public_url(self.storage_key)
+        from .storage_keys import website_media_url
+        return website_media_url(self.storage_key)
 
     @property
     def thumbnail_url(self):
-        from apps.inventory.product_image_storage import build_public_url
-        return build_public_url(self.thumbnail_key) or self.url
+        from .storage_keys import website_media_url
+        return website_media_url(self.thumbnail_key) or self.url
 
     def __str__(self):
         return f"{self.website}: {self.original_name}"

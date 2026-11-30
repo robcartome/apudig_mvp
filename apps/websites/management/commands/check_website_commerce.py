@@ -37,6 +37,7 @@ class Command(BaseCommand):
                 "registrationEnabled": public_registration_policy(context.hostname)["registrationEnabled"],
                 "smtpConfigurationValid": provider_ready(), "smtpDeliveryValidated": False,
                 "r2ConfigurationPresent": all(bool(getattr(settings, key, "")) for key in required_storage) and bool(getattr(settings, "R2_ENDPOINT_URL", "") or getattr(settings, "R2_ACCOUNT_ID", "")),
+                "websiteR2ConfigurationPresent": all(bool(getattr(settings, key, "")) for key in ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET_NAME", "WEBSITE_R2_BUCKET_NAME", "WEBSITE_R2_PUBLIC_BASE_URL")),
                 "r2NetworkTested": False, "writes": False,
             }
         self.stdout.write(json.dumps(report, ensure_ascii=False, indent=2))

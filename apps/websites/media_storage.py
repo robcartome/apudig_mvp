@@ -4,7 +4,9 @@ import hashlib
 import logging
 import uuid
 from io import BytesIO
+from urllib.parse import urlsplit
 from PIL import Image
+from botocore.exceptions import ClientError, EndpointConnectionError, ConnectTimeoutError, ReadTimeoutError
 
 from django.conf import settings
 from django.db import transaction
@@ -19,7 +21,7 @@ from .editorial_adapter import EDITORIAL_BLOCKS
 from .models import Website, WebsiteMedia, WebsitePageRevision, WebsiteSection, WebsiteSettings
 from .permissions import require_website_permission
 from .selectors import get_company_website
-from .storage_keys import build_website_media_key, website_storage_prefix
+from .storage_keys import build_new_website_media_key
 
 
 logger = logging.getLogger(__name__)
@@ -29,13 +31,28 @@ def create_r2_client():
     return images._get_r2_client()
 
 
+def storage_error_message(exc):
+    """Return actionable diagnostics without exposing provider details or credentials."""
+    if isinstance(exc, images.ProductImageStorageError):
+        return "La configuración de acceso a R2 está incompleta o no es válida."
+    if isinstance(exc, ClientError):
+        code = exc.response.get("Error", {}).get("Code", "")
+        if code in {"AccessDenied", "InvalidAccessKeyId", "SignatureDoesNotMatch", "403"}:
+            return "R2 rechazó el acceso al bucket de imágenes del Website. Revisa los permisos de la credencial."
+        if code in {"NoSuchBucket", "InvalidBucketName", "404"}:
+            return "El bucket de imágenes del Website no existe o no es válido en la cuenta R2 configurada."
+    if isinstance(exc, (EndpointConnectionError, ConnectTimeoutError, ReadTimeoutError)):
+        return "No se pudo conectar con R2. Revisa la conexión y el identificador de cuenta."
+    return "No se pudo almacenar la imagen. Revisa el almacenamiento del Website."
+
+
 def delete_uploaded_objects(keys):
     if not keys:
         return
     try:
         client = create_r2_client()
         for key in keys:
-            client.delete_object(Bucket=settings.R2_BUCKET_NAME, Key=key)
+            client.delete_object(Bucket=settings.WEBSITE_R2_BUCKET_NAME, Key=key)
     except Exception:
         logger.error("Website upload cleanup failed; reconcile unreferenced object keys: %s", keys)
 
@@ -46,8 +63,13 @@ def upload_media(*, user, company_id, website_id, uploaded_file, kind="IMAGE", a
         raise invalid_document({"kind": "Tipo de medio no válido."})
     if not is_plain_text(alt_text, 180):
         raise invalid_document({"altText": "Usa texto plano de hasta 180 caracteres."})
-    public_url = images.build_public_url("websites/validation.webp")
-    if not public_url.startswith("https://") or not safe_image(public_url):
+    public_url = settings.WEBSITE_R2_PUBLIC_BASE_URL.rstrip("/")
+    try:
+        parsed_url = urlsplit(public_url)
+        valid_url = public_url.startswith("https://") and not parsed_url.query and not parsed_url.fragment and safe_image(public_url + "/validation.webp")
+    except ValueError:
+        valid_url = False
+    if not settings.WEBSITE_R2_BUCKET_NAME or not valid_url:
         raise WebsiteError("La URL pública de medios no está configurada.", code="MEDIA_UNAVAILABLE", status=503)
     name = (uploaded_file.name or "image").replace("\\", "/").rsplit("/", 1)[-1]
     if name.rsplit(".", 1)[-1].lower() not in ("png", "jpg", "jpeg", "webp"):
@@ -75,18 +97,16 @@ def upload_media(*, user, company_id, website_id, uploaded_file, kind="IMAGE", a
             if existing:
                 return existing, False
             media_id = uuid.uuid4()
-            if not website.storage_prefix:
-                website.storage_prefix = website_storage_prefix(website)
-                website.save(update_fields=("storage_prefix",))
-            key = build_website_media_key(website, kind, media_id)
+            key = build_new_website_media_key(website, kind, media_id)
             try:
                 client = create_r2_client()
                 for object_key, body in ((key + ".webp", image_body), (key + "-thumbnail.webp", thumbnail_body)):
                     # Include the attempted key: a timed-out PUT may have succeeded.
                     uploaded_keys.append(object_key)
-                    client.put_object(Bucket=settings.R2_BUCKET_NAME, Key=object_key, Body=body, ContentType="image/webp", CacheControl="public, max-age=31536000, immutable")
+                    client.put_object(Bucket=settings.WEBSITE_R2_BUCKET_NAME, Key=object_key, Body=body, ContentType="image/webp", CacheControl="public, max-age=31536000, immutable")
             except Exception as exc:
-                raise WebsiteError("No se pudo almacenar la imagen.", code="MEDIA_UNAVAILABLE", status=503) from exc
+                logger.warning("Website media upload failed (error type: %s)", type(exc).__name__)
+                raise WebsiteError(storage_error_message(exc), code="MEDIA_UNAVAILABLE", status=503) from exc
             media = WebsiteMedia.objects.create(id=media_id, website=website, kind=kind, storage_key=key + ".webp", thumbnail_key=key + "-thumbnail.webp", original_name=name[:255], alt_text=alt_text, mime_type="image/webp", size=len(data), width=width, height=height, checksum=checksum, created_by=user)
             AuditLog.objects.create(user=user, action="WEBSITE_MEDIA_UPLOAD", entity="Website", entity_id=str(website.pk), meta_data={"mediaId": str(media.id)})
         return media, True

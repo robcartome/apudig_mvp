@@ -1,0 +1,21 @@
+{
+  "dateLima": "2026-11-29",
+  "browserHostAvailable": false,
+  "browserInventory": [],
+  "browserError": "The browser access host is unavailable",
+  "nativeChromePresent": true,
+  "nativeAccessError": "Computer Use app approval timed out",
+  "productScreenshotsCaptured": 0,
+  "productInputsPerformed": 0,
+  "visualQAApproved": false,
+  "pending": [
+    "Home/shop/detail/cart",
+    "registration/login/recovery",
+    "request history",
+    "CMS/admin",
+    "mobile/tablet/desktop",
+    "keyboard/accessibility",
+    "tenant isolation in UI",
+    "loading/errors"
+  ]
+}

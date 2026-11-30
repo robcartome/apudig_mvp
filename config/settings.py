@@ -156,7 +156,7 @@ CORS_ALLOW_CREDENTIALS = False   # catalog is stateless (Bearer token)
 
 from corsheaders.defaults import default_headers
 
-CORS_ALLOW_HEADERS = (*default_headers, "if-match")
+CORS_ALLOW_HEADERS = (*default_headers, "if-match", "idempotency-key")
 CORS_EXPOSE_HEADERS = ("ETag",)
 
 # ── JWT (internal catalog auth) ───────────────────────────────────────────────
@@ -172,6 +172,9 @@ R2_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID", "")
 R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY", "")
 R2_BUCKET_NAME = os.getenv("R2_BUCKET_NAME", "")
 R2_PUBLIC_BASE_URL = os.getenv("R2_PUBLIC_BASE_URL", "https://media.apudig.com")
+# Website media has its own bucket and public domain; blank disables new uploads.
+WEBSITE_R2_BUCKET_NAME = os.getenv("WEBSITE_R2_BUCKET_NAME", "")
+WEBSITE_R2_PUBLIC_BASE_URL = os.getenv("WEBSITE_R2_PUBLIC_BASE_URL", "")
 PRODUCT_IMAGE_MAX_SIZE = int(os.getenv("PRODUCT_IMAGE_MAX_SIZE", str(5 * 1024 * 1024)))
 PRODUCT_IMAGE_MAX_DIMENSION = int(os.getenv("PRODUCT_IMAGE_MAX_DIMENSION", "1920"))
 PRODUCT_IMAGE_MAX_SOURCE_DIMENSION = int(os.getenv("PRODUCT_IMAGE_MAX_SOURCE_DIMENSION", "12000"))

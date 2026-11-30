@@ -1,0 +1,9 @@
+# Diagnóstico: lista de precio y migraciones Website
+
+30/11/2026. `PATCH /api/v1/websites/{id}/catalog-settings/` devuelve `503 COMMERCE_UNAVAILABLE` porque `update_configuration` exige la columna `website_catalog_settings.commerce_enabled`, incorporada por `websites.0014`. La interfaz envía la política completa; el bloqueo es del backend y protege el estado de autorización comercial. No se seleccionó ni cambió la lista de precios.
+
+Consulta local READ ONLY: PostgreSQL `apudig_mvp`, localhost, puerto5432, Website `MI EMPRESA S.A.C.`, ajustes existentes y tres listas activas de la empresa; sin lista pública predeterminada. Pendientes solo `websites.0011`–`0015`; comercio efectivo y registro deshabilitados. `migrate --plan` incluye sesiones, registro/consentimiento/outbox, solicitudes, campo de opt-in con default false y cuotas. No se ejecutó la migración en la base habitual.
+
+Se generó un respaldo PostgreSQL custom en `.tools/private-backups/`, con permisos restringidos al usuario actual y SYSTEM. Se restauró satisfactoriamente en una base local con nombre temporal único, retirada al finalizar. Después se restauró nuevamente en otra base temporal y se ejecutó `migrate --noinput` allí: las cinco migraciones pasaron, las cantidades antes/después de empresas (2), productos (332) y configuraciones de catálogo (1) coincidieron, y ninguna configuración quedó con comercio habilitado. Ambas bases de restauración fueron eliminadas. Es una comprobación acotada, no certifica todos los datos ni constituye aprobación del piloto.
+
+Para aplicar migraciones en la base habitual se requiere la autorización específica que el usuario estableció para ese entorno. Después de una migración autorizada: revisar `showmigrations`, comprobar que comercio y registro continúan deshabilitados, recargar el editor y que un ADMIN seleccione la lista aprobada. No elegir precios o modificar datos comerciales por inferencia.

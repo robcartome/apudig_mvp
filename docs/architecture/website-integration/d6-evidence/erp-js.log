@@ -1,0 +1,130 @@
+TAP version 13
+# Subtest: first visit fetches once and subsequent pages reuse the scoped count without extending its age
+ok 1 - first visit fetches once and subsequent pages reuse the scoped count without extending its age
+  ---
+  duration_ms: 8.9796
+  type: 'test'
+  ...
+# Subtest: an expired count refreshes once on navigation
+ok 2 - an expired count refreshes once on navigation
+  ---
+  duration_ms: 1.7736
+  type: 'test'
+  ...
+# Subtest: returning to a tab makes no request and no polling timer is installed
+ok 3 - returning to a tab makes no request and no polling timer is installed
+  ---
+  duration_ms: 2.1522
+  type: 'test'
+  ...
+# Subtest: opening the bell always fetches fresh list and count without an extra count request
+ok 4 - opening the bell always fetches fresh list and count without an extra count request
+  ---
+  duration_ms: 1.761
+  type: 'test'
+  ...
+# Subtest: switching user, company or branch never reuses another scope's badge
+ok 5 - switching user, company or branch never reuses another scope's badge
+  ---
+  duration_ms: 3.5061
+  type: 'test'
+  ...
+# Subtest: marking all read updates the cached badge and refreshes the list
+ok 6 - marking all read updates the cached badge and refreshes the list
+  ---
+  duration_ms: 1.9449
+  type: 'test'
+  ...
+# Subtest: reading an individual notification saves the new count before navigating
+ok 7 - reading an individual notification saves the new count before navigating
+  ---
+  duration_ms: 1.4017
+  type: 'test'
+  ...
+# Subtest: storage events update matching tabs without a request or changing freshness
+ok 8 - storage events update matching tabs without a request or changing freshness
+  ---
+  duration_ms: 1.1815
+  type: 'test'
+  ...
+# Subtest: blocked storage makes no automatic requests, while the bell still works
+ok 9 - blocked storage makes no automatic requests, while the bell still works
+  ---
+  duration_ms: 3.4532
+  type: 'test'
+  ...
+# Subtest: failed refresh does not replace cached data and opening the bell retries
+ok 10 - failed refresh does not replace cached data and opening the bell retries
+  ---
+  duration_ms: 1.9565
+  type: 'test'
+  ...
+# Subtest: a slow startup count cannot overwrite a newer dropdown result
+ok 11 - a slow startup count cannot overwrite a newer dropdown result
+  ---
+  duration_ms: 2.1219
+  type: 'test'
+  ...
+# Subtest: invalid cached counts are ignored instead of leaking stale or malformed state
+ok 12 - invalid cached counts are ignored instead of leaking stale or malformed state
+  ---
+  duration_ms: 3.1405
+  type: 'test'
+  ...
+# Subtest: an old tab rejected by the server keeps its own cache and prompts to reload
+ok 13 - an old tab rejected by the server keeps its own cache and prompts to reload
+  ---
+  duration_ms: 1.0085
+  type: 'test'
+  ...
+# Subtest: new unclassified document hides and disables the date
+ok 14 - new unclassified document hides and disables the date
+  ---
+  duration_ms: 2.6349
+  type: 'test'
+  ...
+# Subtest: selecting credit requires an editable date no earlier than issue
+ok 15 - selecting credit requires an editable date no earlier than issue
+  ---
+  duration_ms: 0.8509
+  type: 'test'
+  ...
+# Subtest: existing credit date remains editable on initial render
+ok 16 - existing credit date remains editable on initial render
+  ---
+  duration_ms: 0.7482
+  type: 'test'
+  ...
+# Subtest: immediate payment clears hidden credit date and changing back needs a new date
+ok 17 - immediate payment clears hidden credit date and changing back needs a new date
+  ---
+  duration_ms: 1.4449
+  type: 'test'
+  ...
+# Subtest: legacy date without condition is visible with guidance until classified
+ok 18 - legacy date without condition is visible with guidance until classified
+  ---
+  duration_ms: 0.8757
+  type: 'test'
+  ...
+# Subtest: removing a condition clears the old maturity rather than submitting an orphan date
+ok 19 - removing a condition clears the old maturity rather than submitting an orphan date
+  ---
+  duration_ms: 0.8379
+  type: 'test'
+  ...
+# Subtest: script is harmless on pages without the purchase payment controls
+ok 20 - script is harmless on pages without the purchase payment controls
+  ---
+  duration_ms: 1.0735
+  type: 'test'
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 158.5281

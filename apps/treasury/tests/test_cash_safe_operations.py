@@ -3,7 +3,7 @@ from tempfile import TemporaryDirectory
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
-from django.test import TestCase
+from django.test import TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -14,7 +14,7 @@ from apps.treasury.services import cash_safe_balance
 from apps.users.models import User, UserStore
 
 
-class CashSafeOperationsViewTest(TestCase):
+class CashSafeOperationsViewTest(TransactionTestCase):
     def setUp(self):
         self.media_directory = TemporaryDirectory()
         self.media_override = override_settings(MEDIA_ROOT=self.media_directory.name)

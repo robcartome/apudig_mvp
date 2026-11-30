@@ -269,6 +269,20 @@ class EditorialPersistenceTest(EditorialTestCase):
         response = self.client.get(self.url("editor"), HTTP_ORIGIN="https://editor.example")
         self.assertIn("etag", response["Access-Control-Expose-Headers"].lower())
 
+    @override_settings(CORS_ALLOWED_ORIGINS=["https://store.example"])
+    def test_order_preflight_allows_idempotency_only_for_allowed_origin(self):
+        path = "/api/v1/storefront/sites/store.example/account/order-requests/"
+        headers = {
+            "HTTP_ACCESS_CONTROL_REQUEST_METHOD": "POST",
+            "HTTP_ACCESS_CONTROL_REQUEST_HEADERS": "authorization,content-type,idempotency-key",
+        }
+        allowed = self.client.options(path, HTTP_ORIGIN="https://store.example", **headers)
+        self.assertEqual(allowed.status_code, 200)
+        self.assertEqual(allowed["Access-Control-Allow-Origin"], "https://store.example")
+        self.assertIn("idempotency-key", allowed["Access-Control-Allow-Headers"].lower())
+        denied = self.client.options(path, HTTP_ORIGIN="https://attacker.example", **headers)
+        self.assertNotIn("Access-Control-Allow-Origin", denied)
+
     def test_no_demo_product_references_are_accepted(self):
         self.document["specials"]["productIds"] = ["demo-product"]
         result = self.save_document()

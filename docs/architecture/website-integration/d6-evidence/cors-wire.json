@@ -1,0 +1,27 @@
+{
+  "database": "test_apudig_b4c_http",
+  "method": "OPTIONS",
+  "writes": false,
+  "status": 200,
+  "requestedOrigin": "http://a.b4c.localhost:8771",
+  "allowedOrigin": "http://a.b4c.localhost:8771",
+  "requestedHeaders": [
+    "authorization",
+    "content-type",
+    "idempotency-key"
+  ],
+  "allowedHeaders": [
+    "accept",
+    "authorization",
+    "content-type",
+    "user-agent",
+    "x-csrftoken",
+    "x-requested-with",
+    "if-match"
+  ],
+  "missingHeaders": [
+    "idempotency-key"
+  ],
+  "browserExecution": false,
+  "conclusion": "Missing headers prevent a browser from sending the cross-origin POST, even when OPTIONS returns 200."
+}
