@@ -18,6 +18,7 @@
         </ol>
       </nav>
     </div>
+    <div class="col-auto"><a href="{% url 'sales:sales_report' %}" class="btn btn-outline-secondary btn-sm">Reporte de ventas</a></div>
     {% if can_manage_sales_documents %}<div class="col-auto">
       <a href="{% url 'sales:document_create' %}" class="btn btn-primary btn-sm">
         <i class="ti ti-plus me-1"></i>Nuevo documento

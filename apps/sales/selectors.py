@@ -7,6 +7,68 @@ from apps.partners.models import DocumentType
 from .models import DocumentSeries, SalesQuotation, SaleOrder, SalesDocument
 
 
+REPORT_POS_FILTER = Q(pos_transaction__isnull=False) | Q(reference_document__pos_transaction__isnull=False)
+
+
+def get_sales_report_documents(company_id, stores, filters):
+    """Economic sales, retaining original POS tickets instead of their invoices.
+
+    This matches the dashboard: consolidated invoices document an existing sale
+    and must not generate a second amount, including across reporting periods.
+    """
+    from datetime import datetime, time, timedelta
+    from django.utils import timezone
+
+    start = timezone.make_aware(datetime.combine(filters["date_from"], time.min))
+    end = timezone.make_aware(datetime.combine(filters["date_to"] + timedelta(days=1), time.min))
+    qs = SalesDocument.objects.filter(
+        store__company_id=company_id, store__in=stores,
+        issue_date__gte=start, issue_date__lt=end,
+        status__in=("ISSUED", "SUNAT_PENDING", "SUNAT_ACCEPTED", "SUNAT_OBSERVED"),
+        document_type__code__in=("NV", "01", "03", "07", "08"),
+        source_document_links__isnull=True,
+    )
+    for field in ("store", "customer", "warehouse", "payment_method", "seller", "document_type"):
+        if filters.get(field):
+            qs = qs.filter(**{field: filters[field]})
+    if filters.get("channel"):
+        qs = qs.filter(REPORT_POS_FILTER) if filters["channel"] == "POS" else qs.exclude(REPORT_POS_FILTER)
+    return with_document_payments(qs).select_related(
+        "store", "warehouse", "created_by", "seller", "reference_document__document_type",
+        "pos_transaction__register", "pos_transaction__cash_session", "pos_transaction__cashier",
+        "reference_document__pos_transaction__register", "reference_document__pos_transaction__cashier",
+        "reference_document__pos_transaction__cash_session",
+    ).prefetch_related("lines__product__category", "lines__unit").order_by("issue_date", "pk")
+
+
+def get_sales_report_totals(documents):
+    from django.db.models import Case, Count, DecimalField, F, Sum, When
+
+    amount = Case(
+        When(document_type__code="07", then=-F("total")), default=F("total"),
+        output_field=DecimalField(max_digits=18, decimal_places=2),
+    )
+    fields = ("taxable_amount", "exempt_amount", "unaffected_amount", "export_amount",
+              "free_amount", "igv_total", "other_charges", "global_discount_amount")
+    signed_totals = {
+        "sum_" + field: Sum(Case(
+            When(document_type__code="07", then=-F(field)), default=F(field),
+            output_field=DecimalField(max_digits=18, decimal_places=2),
+        )) for field in fields
+    }
+    totals = list(documents.order_by().values("currency").annotate(
+        count=Count("pk"), net_total=Sum(amount),
+        pos_total=Sum(Case(When(REPORT_POS_FILTER, then=amount), default=0,
+                          output_field=DecimalField(max_digits=18, decimal_places=2))),
+        other_total=Sum(Case(When(~REPORT_POS_FILTER, then=amount), default=0,
+                            output_field=DecimalField(max_digits=18, decimal_places=2))),
+        **signed_totals,
+    ).order_by("currency"))
+    for item in totals:
+        item["total"] = item.pop("net_total")
+    return totals
+
+
 def get_dashboard_sales(company_id, store_id, start, end, previous_start, currency):
     """Daily net sales; consolidated POS invoices must not count tickets twice."""
     from decimal import Decimal
