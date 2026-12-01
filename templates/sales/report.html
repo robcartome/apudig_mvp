@@ -1,0 +1,65 @@
+{% extends "base.html" %}{% load static l10n %}
+{% block title %}Reporte de ventas — APUDIG{% endblock %}
+{% block page_title %}<h2 class="page-title">Reporte de ventas</h2>{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/components/table-scroll-sync.css' %}">{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <p class="text-muted mb-0">Consulta las ventas normales, POS y demás comprobantes del periodo.</p>
+  <a href="{% url 'sales:document_list' %}" class="btn btn-outline-secondary">Documentos de venta</a>
+</div>
+<div class="card mb-3"><div class="card-body">
+  <form method="get" class="row g-3">
+    {{ form.non_field_errors }}
+    {% for field in form %}
+    <div class="{% if field.name == 'include_lines' %}col-12{% else %}col-sm-6 col-lg-3{% endif %}">
+      {% if field.name == 'include_lines' %}
+      <label class="form-check">{{ field }} <span class="form-check-label">{{ field.label }}</span></label>
+      {% else %}<label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% endif %}
+      {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+    </div>
+    {% endfor %}
+    <div class="col-12 d-flex gap-2 flex-wrap">
+      <button class="btn btn-primary" type="submit">Ver reporte</button>
+      <button class="btn btn-success" type="submit" name="export" value="xlsx"><i class="ti ti-file-spreadsheet me-1"></i>Descargar Excel</button>
+      <a href="{% url 'sales:sales_report' %}" class="btn btn-outline-secondary">Mes actual / limpiar</a>
+    </div>
+  </form>
+</div></div>
+<div class="alert alert-info">Totales por fecha de emisión y moneda original. Las notas de crédito restan. Se excluyen borradores, anulados, cancelados y rechazados. Los tickets POS se cuentan una sola vez: sus facturas consolidadas no vuelven a sumar. Las cotizaciones y órdenes aún no emitidas no son ventas.</div>
+{% if report_valid %}
+<div class="row g-3 mb-3">
+{% for item in totals %}
+  <div class="col-md-6"><div class="card"><div class="card-body">
+    <div class="subheader">Total vendido neto · {{ item.currency }}</div>
+    <div class="h1 my-2">{{ item.currency }} {{ item.total|floatformat:2 }}</div>
+    <div>{{ item.count }} comprobante{{ item.count|pluralize }} · POS: {{ item.pos_total|floatformat:2 }} · Otras ventas: {{ item.other_total|floatformat:2 }}</div>
+  </div></div></div>
+{% empty %}<div class="col-12"><div class="alert alert-secondary">No hay ventas en el periodo con los filtros seleccionados.</div></div>{% endfor %}
+</div>
+<div class="card">
+  <div class="card-header"><h3 class="card-title">Registro de ventas {% if form.cleaned_data.include_lines %}con líneas{% else %}sin líneas{% endif %}</h3><span class="ms-auto text-muted">{{ page_obj.paginator.count }} comprobantes</span></div>
+  <div class="table-scroll-top js-table-scroll-top" data-scroll-target="#sales-report-scroll" aria-label="Desplazamiento horizontal del reporte"><div></div></div>
+  <div class="table-responsive" id="sales-report-scroll"><table class="table table-vcenter table-striped text-nowrap mb-0">
+    <thead><tr>{% for header in headers %}<th>{{ header }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in rows %}<tr>{% for cell in row %}<td>{% if cell == None %}—{% else %}{{ cell }}{% endif %}</td>{% endfor %}</tr>{% empty %}<tr><td colspan="{{ headers|length }}" class="text-center text-muted py-4">Sin resultados.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if totals %}<div class="card-body border-top">
+    <h3 class="card-title">Totales de las ventas filtradas</h3>
+    <p class="text-muted small">Incluye todos los comprobantes del resultado, en todas las páginas. Las notas de crédito restan.</p>
+    <div class="table-responsive"><table class="table table-sm table-vcenter text-nowrap mb-0">
+      <thead><tr><th>Moneda</th><th>Gravada</th><th>Exonerada</th><th>Inafecta</th><th>Exportación</th><th>Gratuita</th><th>IGV</th><th>Otros cargos</th><th>Descuento global</th><th>Total</th></tr></thead>
+      <tbody>{% for item in totals %}<tr class="fw-bold"><td>TOTAL {{ item.currency }}</td><td>{{ item.sum_taxable_amount|floatformat:2 }}</td><td>{{ item.sum_exempt_amount|floatformat:2 }}</td><td>{{ item.sum_unaffected_amount|floatformat:2 }}</td><td>{{ item.sum_export_amount|floatformat:2 }}</td><td>{{ item.sum_free_amount|floatformat:2 }}</td><td>{{ item.sum_igv_total|floatformat:2 }}</td><td>{{ item.sum_other_charges|floatformat:2 }}</td><td>{{ item.sum_global_discount_amount|floatformat:2 }}</td><td>{{ item.total|floatformat:2 }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>{% endif %}
+  {% if page_obj.has_other_pages %}<div class="card-footer d-flex align-items-center gap-3">
+    {% if page_obj.has_previous %}<a class="btn btn-outline-secondary" href="?{{ report_query }}&amp;page={{ page_obj.previous_page_number }}">Anterior</a>{% endif %}
+    <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }} · 50 comprobantes por página. Excel descarga todo el resultado.</span>
+    {% if page_obj.has_next %}<a class="btn btn-outline-secondary" href="?{{ report_query }}&amp;page={{ page_obj.next_page_number }}">Siguiente</a>{% endif %}
+  </div>{% endif %}
+</div>
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+<script src="{% static 'js/components/table-scroll-sync.js' %}"></script>
+<script src="{% static 'js/sales-report.js' %}"></script>
+{% endblock %}

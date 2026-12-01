@@ -140,17 +140,17 @@
         {% endif %}
 
         <li class="nav-item">
-          <a class="nav-link {% if '/sales/' in request.path %}active{% endif %}"
+          <a class="nav-link {% if '/sales/' in request.path and request.resolver_match.url_name != 'sales_report' %}active{% endif %}"
              href="#sidebar-sales"
              data-bs-toggle="collapse"
              data-section-url="{% url 'sales:order_list' %}"
              data-tooltip-label="Ventas"
-             aria-expanded="{% if '/sales/' in request.path %}true{% else %}false{% endif %}">
+             aria-expanded="{% if '/sales/' in request.path and request.resolver_match.url_name != 'sales_report' %}true{% else %}false{% endif %}">
             <span class="nav-link-icon d-md-none d-lg-inline-block"><i class="ti ti-receipt fs-2"></i></span>
             <span class="nav-link-title">Ventas</span>
             <span class="nav-link-arrow"></span>
           </a>
-          <div class="collapse {% if '/sales/' in request.path %}show{% endif %}" id="sidebar-sales">
+          <div class="collapse {% if '/sales/' in request.path and request.resolver_match.url_name != 'sales_report' %}show{% endif %}" id="sidebar-sales">
             <ul class="navbar-nav ps-lg-3">
               <li class="nav-item">
                 <a class="nav-link {% if 'quotation' in request.resolver_match.url_name|default:'' %}active{% endif %}"
@@ -294,17 +294,20 @@
 
         {# ─── Reportes ─── #}
         <li class="nav-item">
-          <a class="nav-link {% if '/reportes/' in request.path or request.resolver_match.url_name == 'price_history' or request.resolver_match.namespace == 'inventory' and request.resolver_match.url_name == 'price_report' %}active{% endif %}"
+          <a class="nav-link {% if '/reportes/' in request.path or request.resolver_match.url_name == 'sales_report' or request.resolver_match.url_name == 'price_history' or request.resolver_match.namespace == 'inventory' and request.resolver_match.url_name == 'price_report' %}active{% endif %}"
              href="#sidebar-reports"
              data-bs-toggle="collapse"
              data-tooltip-label="Reportes"
-             aria-expanded="{% if '/reportes/' in request.path or request.resolver_match.url_name == 'price_history' or request.resolver_match.namespace == 'inventory' and request.resolver_match.url_name == 'price_report' %}true{% else %}false{% endif %}">
+             aria-expanded="{% if '/reportes/' in request.path or request.resolver_match.url_name == 'sales_report' or request.resolver_match.url_name == 'price_history' or request.resolver_match.namespace == 'inventory' and request.resolver_match.url_name == 'price_report' %}true{% else %}false{% endif %}">
             <span class="nav-link-icon d-md-none d-lg-inline-block"><i class="ti ti-chart-bar fs-2"></i></span>
             <span class="nav-link-title">Reportes</span>
             <span class="nav-link-arrow"></span>
           </a>
-          <div class="collapse {% if '/reportes/' in request.path or request.resolver_match.url_name == 'price_history' or request.resolver_match.namespace == 'inventory' and request.resolver_match.url_name == 'price_report' %}show{% endif %}" id="sidebar-reports">
+          <div class="collapse {% if '/reportes/' in request.path or request.resolver_match.url_name == 'sales_report' or request.resolver_match.url_name == 'price_history' or request.resolver_match.namespace == 'inventory' and request.resolver_match.url_name == 'price_report' %}show{% endif %}" id="sidebar-reports">
             <ul class="navbar-nav ps-lg-3">
+              <li class="nav-item mt-1"><span class="sidebar-section-label">Reportes de venta</span></li>
+              <li class="nav-item"><a class="nav-link {% if request.resolver_match.url_name == 'sales_report' %}active{% endif %}" href="{% url 'sales:sales_report' %}">Registro de ventas</a></li>
+              <li class="nav-item mt-1"><span class="sidebar-section-label">Reportes de inventario</span></li>
               <li class="nav-item">
                 <a class="nav-link {% if 'stock_report_detail' in request.resolver_match.url_name|default:'' %}active{% endif %}"
                    href="{% url 'inventory:stock_report_detail' %}">Stock por Almacén</a>
@@ -325,6 +328,7 @@
                 <a class="nav-link {% if request.resolver_match.namespace == 'inventory' and request.resolver_match.url_name == 'price_report' %}active{% endif %}"
                    href="{% url 'inventory:price_report' %}">Consolidado de precios</a>
               </li>
+              <li class="nav-item mt-1"><span class="sidebar-section-label">Reportes de compra</span></li>
               <li class="nav-item">
                 <a class="nav-link {% if request.resolver_match.url_name == 'price_history' %}active{% endif %}"
                    href="{% url 'purchases:price_history' %}">Histórico de Precios de Compra</a>
