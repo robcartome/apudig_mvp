@@ -1,0 +1,71 @@
+/* Shared, accessible boolean state control. */
+.status-switch {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+}
+.status-switch__control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--tblr-body-color, #182433);
+  font: inherit;
+  cursor: pointer;
+}
+
+.status-switch__control:focus-visible {
+  outline: 2px solid var(--company-primary, #066fd1);
+  outline-offset: 2px;
+}
+.status-switch__control:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.status-switch__track {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 1.25rem;
+  border-radius: 1rem;
+  background: var(--tblr-secondary, #626976);
+  transition: background 0.15s ease;
+}
+.status-switch__track::after {
+  content: '';
+  position: absolute;
+  top: 0.125rem;
+  left: 0.125rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px #18243333;
+  transition: transform 0.15s ease;
+}
+.status-switch__control[aria-checked='true'] .status-switch__track {
+  background: var(--tblr-azure, #4299e1);
+}
+.status-switch__control[aria-checked='true'] .status-switch__track::after {
+  transform: translateX(1rem);
+}
+.status-switch__error {
+  max-width: 15rem;
+  white-space: normal;
+  color: var(--tblr-danger, #d63939);
+  font-size: 0.75rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-switch__track,
+  .status-switch__track::after {
+    transition: none;
+  }
+}

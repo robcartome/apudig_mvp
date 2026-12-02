@@ -116,7 +116,9 @@ class CatalogProductDetailSerializer(ProductImageSerializerMixin, serializers.Mo
         return data
 
     def get_price_list(self, obj):
-        prices = obj.prices.filter(active=True, price_list__active=True).select_related("price_list").order_by("price_list__name")
+        prices = getattr(obj, "active_prices", None)
+        if prices is None:
+            prices = obj.prices.filter(active=True, price_list__active=True).select_related("price_list").order_by("price_list__name")
         return CatalogProductPriceListSerializer(prices, many=True).data
 
     def get_stock_total(self, obj):

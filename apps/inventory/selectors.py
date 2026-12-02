@@ -3,7 +3,7 @@ inventory/selectors.py — Consultas de lectura de inventario.
 """
 from decimal import Decimal
 
-from django.db.models import Exists, OuterRef, Q, Sum
+from django.db.models import Exists, OuterRef, Prefetch, Q, Sum
 from django.utils import timezone
 
 from .models import Brand, Category, Movement, MovementDetail, MovementType, PriceList, Product, ProductPrice, ProductSupplier, StockByWarehouse, StoreProductConfig, Unit, Warehouse
@@ -104,6 +104,31 @@ def get_products(company_id=None, active_only: bool = False):
     if active_only:
         qs = qs.filter(active=True)
     return qs.order_by("name")
+
+
+def get_active_supplier_codes_prefetch():
+    return Prefetch(
+        "supplier_relations",
+        queryset=ProductSupplier.objects.filter(active=True).exclude(
+            supplier_code=""
+        ).only("product_id", "supplier_code").order_by("supplier_code"),
+        to_attr="active_supplier_code_relations",
+    )
+
+
+def get_product_detail_queryset(company_id=None, *, active_only=False):
+    """Shared detail data for the web UI and public/private catalogs."""
+    prices = ProductPrice.objects.filter(active=True, price_list__active=True)
+    if company_id:
+        prices = prices.filter(price_list__company_id=company_id)
+    return get_products(company_id, active_only=active_only).prefetch_related(
+        Prefetch(
+            "prices", queryset=prices.select_related("price_list").order_by("price_list__name"),
+            to_attr="active_prices",
+        ),
+        "stocks__warehouse",
+        get_active_supplier_codes_prefetch(),
+    )
 
 
 def search_products(query: str, company_id=None, active_only: bool = False, supplier_id=None):

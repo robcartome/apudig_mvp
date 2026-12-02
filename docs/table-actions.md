@@ -8,8 +8,10 @@ registro estaban implementadas con enlaces, botones y formularios independientes
 con encabezados vacíos, «Operaciones» o «Acciones». Ventas y Compras tienen vistas
 previas y pagos que dependen de clases `js-*` y atributos `data-*`.
 
-Se conserva esa arquitectura y se comparte solamente la presentación. No cambian
-modelos, migraciones, vistas, servicios, permisos, URLs ni dependencias. Todos los
+El componente de acciones conserva esa arquitectura y comparte solamente la
+presentación, sin cambiar modelos, migraciones, vistas, servicios, permisos, URLs
+ni dependencias. La extensión posterior del listado de productos y sus dos
+nuevas rutas se documentan en `product-list.md`. Todos los
 cambios pertenecen a `apudig_mvp`.
 
 ## Componente
@@ -53,8 +55,8 @@ todas las demás acciones se agrupan en el menú de tres puntos, conservando sus
 condiciones de estado y permisos. Las tablas sin una operación de detalle
 muestran únicamente el menú. Compras y Movimientos
 conservan únicamente sus operaciones existentes: no se añade un PDF que antes
-no estaba disponible. Productos conserva Editar y Eliminar, sin inventar una
-nueva vista de detalle. La acción de lista de precios predeterminada se agrupa
+no estaba disponible. Productos ahora ofrece Ver detalles como acción rápida;
+Editar y Eliminar permanecen en el menú. La acción de lista de precios predeterminada se agrupa
 en el menú y su columna conserva el indicador de estado.
 
 ## Templates actualizados
@@ -65,7 +67,7 @@ Todos los siguientes nombres son relativos a `templates/`:
 | --- | --- |
 | Ventas | `sales/document_list.html` (documentos), `quotation_list.html` (cotizaciones), `order_list.html` (órdenes), `doctype_list.html` (tipos), `series_list.html` (series), `document_detail.html` (notas de crédito relacionadas) |
 | Compras | `purchases/document_list.html` (comprobantes/gastos), `order_list.html`, `accounts_payable_list.html`, `advance_list.html`, `document_detail.html` (movimientos y costos distribuidos), `order_detail.html` (recepciones), `partials/payment_summary.html` (pagos) |
-| Inventario | `inventory/product_list.html`, `movement_list.html`, `brand_list.html`, `category_list.html`, `unit_list.html`, `warehouse_list.html`, `warehouse_location_list.html`, `pricelist_list.html`, `pricelist_detail.html` (precios guardados) |
+| Inventario | `inventory/product_list.html`, `product_detail.html` (detalle completo/modal), `movement_list.html`, `brand_list.html`, `category_list.html`, `unit_list.html`, `warehouse_list.html`, `warehouse_location_list.html`, `pricelist_list.html`, `pricelist_detail.html` (precios guardados) |
 | Contactos | `partners/customer_list.html`, `customer_detail.html` (contactos), `supplier_list.html`, `carrier_list.html` |
 | Administración | `admin_panel/company_list.html` (empresas/sucursales), `company_form.html` (sucursales), `user_list.html`, `role_list.html`, `permission_list.html`, `configuracion.html` (almacenes, ubicaciones, categorías, marcas, unidades, condiciones, medios de pago, gastos y cuentas bancarias) |
 | POS | `pos/register_list.html` (cajas) |
@@ -81,7 +83,7 @@ no se agregan operaciones ni columnas nuevas.
 
 Pruebas añadidas:
 
-- `apps/core/tests/test_table_actions.py`: 11 pruebas de renderizado, escape, CSRF,
+- `apps/core/tests/test_table_actions.py`: 12 pruebas de renderizado, escape, CSRF,
   estados, permisos, edición POS, pagos, bloqueo de movimientos y compilación de
   todos los templates, además de la regla de dejar solo Ver detalles visible.
 - `apps/core/tests/test_table_actions_js.cjs`: 5 pruebas con DOM simulado para
@@ -104,7 +106,7 @@ node --check static/js/components/table-actions.js
 `collectstatic` es necesario para actualizar el manifest de WhiteNoise al
 incorporar los nuevos assets. Sus resultados generados no forman parte del cambio.
 
-Resultado: las 11 pruebas Django del componente y las 5 pruebas JavaScript pasan; `check`,
+Resultado: las 12 pruebas Django del componente y las 5 pruebas JavaScript pasan; `check`,
 compilación de templates, sintaxis JavaScript y revisión de migraciones pasan.
 
 Durante la implementación inicial se ejecutó además la suite completa con `DiscoverRunner`, SQLite en memoria y

@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from django.db.models import DecimalField, OuterRef, Prefetch, Subquery, Sum
+from django.db.models import DecimalField, OuterRef, Subquery, Sum
 from django.db.models.functions import Coalesce
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, permissions
@@ -12,20 +12,7 @@ from apps.api.v1.catalog.serializers import (
     CatalogProductListSerializer,
 )
 from apps.inventory import selectors as inventory_selectors
-from apps.inventory.models import ProductSupplier, StockByWarehouse
-
-
-def _active_supplier_codes_prefetch():
-    return Prefetch(
-        "supplier_relations",
-        queryset=(
-            ProductSupplier.objects.filter(active=True)
-            .exclude(supplier_code="")
-            .only("product_id", "supplier_code")
-            .order_by("supplier_code")
-        ),
-        to_attr="active_supplier_code_relations",
-    )
+from apps.inventory.models import StockByWarehouse
 
 
 class CatalogProductListAPIView(BaseCompanyAPIView, generics.ListAPIView):
@@ -42,7 +29,7 @@ class CatalogProductListAPIView(BaseCompanyAPIView, generics.ListAPIView):
 
         qs = inventory_selectors.search_products(
             search, company_id=company_id, active_only=True
-        ).prefetch_related(_active_supplier_codes_prefetch())
+        ).prefetch_related(inventory_selectors.get_active_supplier_codes_prefetch())
         if brand:
             qs = qs.filter(brand_id=brand)
         if category:
@@ -91,14 +78,9 @@ class CatalogProductDetailAPIView(BaseCompanyAPIView, generics.RetrieveAPIView):
 
     def get_queryset(self):
         company_id = self.get_company_id()
-        qs = inventory_selectors.get_products(
+        return inventory_selectors.get_product_detail_queryset(
             company_id=company_id, active_only=True
-        ).prefetch_related(
-            "prices__price_list",
-            "stocks__warehouse",
-            _active_supplier_codes_prefetch(),
         )
-        return qs
 
     def get_serializer_context(self):
         context = super().get_serializer_context()

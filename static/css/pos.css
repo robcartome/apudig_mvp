@@ -218,14 +218,21 @@
   gap: 7px;
 }
 
+.pos-command-actions { flex: 0 0 auto; }
+.pos-keyboard-help { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+
 .pos-command-actions button {
-  min-height: 32px;
+  height: 40px;
+  width: 140px;
   padding: 5px 9px;
   border: 1px solid var(--pos-border);
   border-radius: 8px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
   color: #344054;
   background: #fff;
   font-size: 0.72rem;
@@ -260,6 +267,11 @@
   color: var(--pos-muted);
   white-space: nowrap;
   font-size: 0.65rem;
+}
+
+@media (min-width: 768px) and (max-width: 1250px) {
+  .pos-command-bar { flex-wrap: wrap; justify-content: flex-start; gap: 5px 14px; }
+  .pos-keyboard-help { width: 100%; justify-content: flex-start; }
 }
 
 .pos-workspace {
@@ -2804,6 +2816,10 @@
   .pos-section-title button,
   .pos-segmented button {
     min-height: 44px;
+  }
+
+  .pos-command-actions button {
+    width: auto;
   }
 
   .pos-workspace {

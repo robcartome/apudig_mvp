@@ -1,0 +1,5 @@
+@media (max-width: 1199.98px) {
+  .product-list__name {
+    min-width: 16rem;
+  }
+}

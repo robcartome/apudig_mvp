@@ -145,12 +145,21 @@ class TableActionsTest(SimpleTestCase):
 
     def test_tables_without_details_keep_all_actions_in_menu(self):
         html = self.render_actions(
-            "inventory/product_list.html", obj=SimpleNamespace(pk=RECORD_PK),
+            "partners/supplier_list.html", obj=SimpleNamespace(pk=RECORD_PK),
         )
         actions = ActionParser(html).actions
         self.assertEqual(actions["quick"], [])
         self.assertEqual([item["title"] for item in actions["secondary"]], ["Editar", "Eliminar"])
         self.assertIn("data-table-actions-toggle", html)
+
+    def test_product_details_are_the_only_quick_action(self):
+        html = self.render_actions(
+            "inventory/product_list.html", obj=SimpleNamespace(pk=RECORD_PK, name="Producto"),
+            can_view_product_details=True,
+        )
+        actions = ActionParser(html).actions
+        self.assertEqual([item["title"] for item in actions["quick"]], ["Ver detalles"])
+        self.assertEqual([item["title"] for item in actions["secondary"]], ["Editar", "Eliminar"])
 
     def test_all_templates_reserve_quick_slot_for_details_icons(self):
         for path in (Path(settings.BASE_DIR) / "templates").rglob("*.html"):

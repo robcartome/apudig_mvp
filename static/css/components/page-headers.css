@@ -1,0 +1,42 @@
+/* Responsive breadcrumbs and their adjacent actions. */
+.page-header nav[aria-label="breadcrumb"] { min-width: 0; max-width: 100%; }
+.page-header .breadcrumb { font-size: clamp(.875rem, .84rem + .15vw, .9375rem); line-height: 1.45; }
+.page-header .breadcrumb-item { overflow-wrap: anywhere; }
+
+@media (max-width: 991.98px) {
+  .page-header > .row:has(nav[aria-label="breadcrumb"]) {
+    row-gap: .625rem;
+  }
+  .page-header > .row:has(nav[aria-label="breadcrumb"]) > .col:has(nav),
+  .page-header > .row:has(nav[aria-label="breadcrumb"]) > .col-sm:has(nav) {
+    flex: 0 0 100%;
+    width: 100%;
+    min-width: 0;
+  }
+  .page-header > .row:has(nav[aria-label="breadcrumb"]) > .col-auto {
+    max-width: 100%;
+  }
+  .page-header > .row:has(nav[aria-label="breadcrumb"]) > .col-auto:has(> .btn:nth-of-type(2)):not(:has(.dropdown-menu)),
+  .page-header > .row:has(nav[aria-label="breadcrumb"]) > .col-auto.d-flex:not(:has(.dropdown-menu)) {
+    display: flex !important;
+    flex: 0 1 100%;
+    flex-wrap: nowrap !important;
+    gap: .5rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding-bottom: .375rem;
+    scrollbar-width: thin;
+  }
+  .page-header > .row:has(nav[aria-label="breadcrumb"]) > .col-auto:has(.dropdown-menu) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+  }
+  .page-header > .row:has(nav[aria-label="breadcrumb"]) > .col-auto .btn,
+  .page-header > .row:has(nav[aria-label="breadcrumb"]) > .col-auto form,
+  .page-header > .row:has(nav[aria-label="breadcrumb"]) > .col-auto .btn-group {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .page-header > .row:has(nav[aria-label="breadcrumb"]) > .col-auto .btn.me-2 { margin-right: 0 !important; }
+}

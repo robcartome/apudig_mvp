@@ -18,11 +18,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400;0,14..32,500;0,14..32,600;0,14..32,700;1,14..32,400&display=swap" rel="stylesheet">
   <link href="{% static 'css/layout.css' %}?v=20261126-1" rel="stylesheet"/>
+  <link href="{% static 'css/components/page-headers.css' %}?v=20261201-1" rel="stylesheet"/>
   <link href="{% static 'css/components/sidebar.css' %}?v=20261121-1" rel="stylesheet"/>
   <link href="{% static 'css/components/select2.css' %}?v=20260819-1" rel="stylesheet"/>
   <link href="{% static 'css/components/list-filters.css' %}?v=20261121-2" rel="stylesheet"/>
   <link href="{% static 'css/components/form-feedback.css' %}?v=20261126-3" rel="stylesheet"/>
   <link href="{% static 'css/components/table-actions.css' %}?v=20261201-1" rel="stylesheet"/>
+  <link href="{% static 'css/components/status-switch.css' %}?v=20261201-5" rel="stylesheet"/>
   <style>
     :root {
       --company-primary: {% if active_branding and active_branding.primary_color %}{{ active_branding.primary_color }}{% else %}#066fd1{% endif %};
@@ -180,6 +182,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@tabler/core@1.0.0-beta20/dist/js/tabler.min.js"></script>
 <script src="{% static 'js/components/confirm-action.js' %}"></script>
 <script src="{% static 'js/components/table-actions.js' %}?v=20261201-1"></script>
+<script src="{% static 'js/components/status-switch.js' %}?v=20261201-2"></script>
 <script src="{% static 'js/components/sidebar.js' %}?v=20261121-2"></script>
 <script src="{% static 'js/components/alerts.js' %}?v=20261106-1"></script>
 <script src="{% static 'js/components/filter-toggle.js' %}"></script>

@@ -14,7 +14,7 @@
 {% endblock %}
 
 {% block extra_css %}
-  <link href="{% static 'css/pos.css' %}?v={{ pos_static_version }}-20261129-2" rel="stylesheet">
+  <link href="{% static 'css/pos.css' %}?v={{ pos_static_version }}-20261201-2" rel="stylesheet">
   <link href="{% static 'css/components/cash-count.css' %}?v={{ pos_static_version }}" rel="stylesheet">
 {% endblock %}
 
@@ -114,13 +114,10 @@
       <button id="quick-close-session" type="button" class="is-danger"><i class="ti ti-lock"></i><span>Cerrar caja</span></button>
     </div>
     <div class="pos-keyboard-help" aria-label="Atajos de teclado">
-      <span><kbd>F2</kbd> Producto</span>
       <span><kbd>F4</kbd> Cliente</span>
       <span><kbd>Alt+1/2/3</kbd> Documento</span>
       <span><kbd>F8</kbd> Cobrar</span>
       <span><kbd>F7</kbd> Guardar borrador</span>
-      <span><kbd>Alt+L</kbd> Línea libre</span>
-      <span><kbd>Alt+Q/P/G/M</kbd> Cantidad / precio / descuento / memo</span>
     </div>
   </nav>
 
