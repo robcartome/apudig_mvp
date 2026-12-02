@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load table_actions %}
 {% load static formatters list_sorting %}
 
 {% block title %}Movimientos — APUDIG{% endblock %}
@@ -51,7 +51,7 @@
           {% sortable_header "partner" "Socio de Negocio" %}
           {% sortable_header "document" "Documento" %}
           {% sortable_header "status" "Estado" %}
-          <th class="text-center" style="width:240px">Acciones</th>
+          <th class="text-center" style="width:132px">ACCIONES</th>
         </tr>
       </thead>
 
@@ -118,47 +118,51 @@
           </td>
 
           <td class="text-center">
-            <div class="d-inline-flex gap-1">
-              <button
-                type="button"
-                class="btn btn-sm btn-outline-secondary"
-                title="Ver"
-                data-bs-toggle="modal"
-                data-bs-target="#movementModal-{{ obj.pk }}"
-              >
-                <i class="ti ti-eye"></i>
-              </button>
-              <a href="{% url 'inventory:movement_copy' obj.pk %}" class="btn btn-sm btn-outline-secondary" title="Copiar movimiento">
-                <i class="ti ti-copy"></i>
-              </a>
-              {% if obj.status == "DRAFT" and obj.can_confirm %}
-              <form method="post" action="{% url 'inventory:movement_confirm' obj.pk %}" onsubmit="return confirm('¿Aplicar este movimiento al stock? Luego no será editable.');">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-success" title="Aplicar movimiento al stock">
-                  <i class="ti ti-check"></i>
-                </button>
-              </form>
-              {% elif obj.status == "DRAFT" %}
-              <button type="button" class="btn btn-sm btn-outline-warning" disabled title="{{ obj.confirmation_block_reason }}">
-                <i class="ti ti-clock-exclamation"></i>
-              </button>
-              {% endif %}
-              {% if obj.is_locked_for_changes %}
-              <button type="button" class="btn btn-sm btn-outline-secondary" title="{{ obj.lock_reason|default:'Movimiento bloqueado' }}">
-                <i class="ti ti-lock"></i>
-              </button>
-              {% else %}
-              <a href="{% url 'inventory:movement_edit' obj.pk %}" class="btn btn-sm btn-outline-secondary" title="Editar">
-                <i class="ti ti-pencil"></i>
-              </a>
-              <form method="post" action="{% url 'inventory:movement_delete' obj.pk %}" onsubmit="return confirm('¿Eliminar este movimiento? Esta acción no se puede deshacer.');">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-danger" title="Eliminar">
-                  <i class="ti ti-trash"></i>
-                </button>
-              </form>
-              {% endif %}
-            </div>
+            {% table_actions %}
+            <button
+            type="button"
+            class="table-action"
+            title="Ver"
+            data-bs-toggle="modal"
+            data-bs-target="#movementModal-{{ obj.pk }}"
+            aria-label="Ver">
+            <i aria-hidden="true" class="ti ti-eye"></i>
+            <span class="table-action__label">Ver</span></button>
+            {% secondary_actions %}
+            {% if obj.is_locked_for_changes %}
+            {% else %}
+            <a href="{% url 'inventory:movement_edit' obj.pk %}" class="table-action" title="Editar" aria-label="Editar">
+            <i aria-hidden="true" class="ti ti-pencil"></i>
+            <span class="table-action__label">Editar</span></a>
+            {% endif %}
+<a href="{% url 'inventory:movement_copy' obj.pk %}" class="table-action" title="Copiar movimiento" aria-label="Copiar movimiento">
+            <i aria-hidden="true" class="ti ti-copy"></i>
+            <span class="table-action__label">Copiar movimiento</span></a>
+            {% if obj.status == "DRAFT" and obj.can_confirm %}
+            <form method="post" action="{% url 'inventory:movement_confirm' obj.pk %}" onsubmit="return confirm('¿Aplicar este movimiento al stock? Luego no será editable.');">
+            {% csrf_token %}
+            <button type="submit" class="table-action" title="Aplicar movimiento al stock" aria-label="Aplicar movimiento al stock">
+            <i aria-hidden="true" class="ti ti-check"></i>
+            <span class="table-action__label">Aplicar movimiento al stock</span></button>
+            </form>
+            {% elif obj.status == "DRAFT" %}
+            <button type="button" class="table-action" disabled title="{{ obj.confirmation_block_reason }}" aria-label="{{ obj.confirmation_block_reason }}">
+            <i aria-hidden="true" class="ti ti-clock-exclamation"></i>
+            <span class="table-action__label">{{ obj.confirmation_block_reason }}</span></button>
+            {% endif %}
+            {% if obj.is_locked_for_changes %}
+            <button type="button" class="table-action" title="{{ obj.lock_reason|default:'Movimiento bloqueado' }}" aria-label="{{ obj.lock_reason|default:'Movimiento bloqueado' }}">
+            <i aria-hidden="true" class="ti ti-lock"></i>
+            <span class="table-action__label">{{ obj.lock_reason|default:'Movimiento bloqueado' }}</span></button>
+            {% else %}
+            <form method="post" action="{% url 'inventory:movement_delete' obj.pk %}" onsubmit="return confirm('¿Eliminar este movimiento? Esta acción no se puede deshacer.');">
+            {% csrf_token %}
+            <button type="submit" class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar">
+            <i aria-hidden="true" class="ti ti-trash"></i>
+            <span class="table-action__label">Eliminar</span></button>
+            </form>
+            {% endif %}
+            {% endtable_actions %}
           </td>
         </tr>
         {% empty %}

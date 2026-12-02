@@ -22,6 +22,7 @@
   <link href="{% static 'css/components/select2.css' %}?v=20260819-1" rel="stylesheet"/>
   <link href="{% static 'css/components/list-filters.css' %}?v=20261121-2" rel="stylesheet"/>
   <link href="{% static 'css/components/form-feedback.css' %}?v=20261126-3" rel="stylesheet"/>
+  <link href="{% static 'css/components/table-actions.css' %}?v=20261201-1" rel="stylesheet"/>
   <style>
     :root {
       --company-primary: {% if active_branding and active_branding.primary_color %}{{ active_branding.primary_color }}{% else %}#066fd1{% endif %};
@@ -178,6 +179,7 @@
 {% include "components/confirm_action.html" %}
 <script src="https://cdn.jsdelivr.net/npm/@tabler/core@1.0.0-beta20/dist/js/tabler.min.js"></script>
 <script src="{% static 'js/components/confirm-action.js' %}"></script>
+<script src="{% static 'js/components/table-actions.js' %}?v=20261201-1"></script>
 <script src="{% static 'js/components/sidebar.js' %}?v=20261121-2"></script>
 <script src="{% static 'js/components/alerts.js' %}?v=20261106-1"></script>
 <script src="{% static 'js/components/filter-toggle.js' %}"></script>

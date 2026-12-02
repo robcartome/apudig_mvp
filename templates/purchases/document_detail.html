@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load table_actions %}
 {% load formatters %}
 {% block title %}Compra {{ purchase_document.series }}-{{ purchase_document.number }} - APUDIG{% endblock %}
 {% block page_title %}
@@ -221,7 +221,7 @@
           <th>Tipo</th>
           <th>Origen</th>
           <th>Estado</th>
-          <th></th>
+          <th>ACCIONES</th>
         </tr>
       </thead>
       <tbody>
@@ -276,11 +276,14 @@
             {% include "components/status_badge.html" with status=movement.status label=movement.get_status_display %}
           </td>
           <td class="text-end">
+            {% table_actions %}
             <a
-              class="btn btn-sm btn-outline-primary"
-              href="{% url 'inventory:movement_detail' movement.pk %}"
-              >Ver movimiento</a
+            class="table-action"
+            href="{% url 'inventory:movement_detail' movement.pk %}"
+            title="Ver movimiento" aria-label="Ver movimiento"><i class="ti ti-eye" aria-hidden="true"></i><span class="table-action__label">Ver movimiento</span></a
             >
+            {% secondary_actions %}
+            {% endtable_actions %}
           </td>
         </tr>
         {% endfor %}
@@ -311,7 +314,7 @@
           <th>MÃ©todo</th>
           <th>Estado</th>
           <th class="text-end">Importe</th>
-          <th></th>
+          <th>ACCIONES</th>
         </tr>
       </thead>
       <tbody>
@@ -325,16 +328,17 @@
             {{ purchase_document.currency|currency_symbol }} {{ cost.amount|floatformat:2 }}
           </td>
           <td class="text-end">
+            {% table_actions %}
+            {% secondary_actions %}
             {% if cost.status == 'ALLOCATED' and can_authorize_purchase_documents %}
             <form
-              method="post"
-              action="{% url 'purchases:landed_cost_cancel' cost.pk %}"
+            method="post"
+            action="{% url 'purchases:landed_cost_cancel' cost.pk %}"
             >
-              {% csrf_token %}<button class="btn btn-sm btn-outline-danger">
-                Anular
-              </button>
+            {% csrf_token %}<button class="table-action table-action--danger" title="Anular" aria-label="Anular"><i class="ti ti-ban" aria-hidden="true"></i><span class="table-action__label">Anular</span></button>
             </form>
             {% endif %}
+            {% endtable_actions %}
           </td>
         </tr>
         {% empty %}

@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load table_actions %}
 {% load formatters %}
 {% block title %}Documento {{ sales_document.series_code }}-{{ sales_document.number|default:"Borrador" }} — APUDIG{% endblock %}
 {% block page_title %}<h2 class="page-title">Documento de venta</h2>{% endblock %}
@@ -252,7 +252,7 @@
   <div class="card-header"><h3 class="card-title">Notas de crédito emitidas</h3></div>
   <div class="table-responsive">
     <table class="table table-sm card-table">
-      <thead><tr><th>N°</th><th>Estado</th><th>Motivo</th><th class="text-end">Total</th><th></th></tr></thead>
+      <thead><tr><th>N°</th><th>Estado</th><th>Motivo</th><th class="text-end">Total</th><th>ACCIONES</th></tr></thead>
       <tbody>
         {% for cn in sales_document.credit_notes.all %}
         <tr>
@@ -260,7 +260,12 @@
           <td>{{ cn.get_status_display }}</td>
           <td class="small">{{ cn.note_reason_description }}</td>
           <td class="text-end">{{ cn.total|floatformat:2 }}</td>
-          <td><a href="{% url 'sales:document_detail' cn.pk %}" class="btn btn-sm btn-ghost-secondary"><i class="ti ti-eye"></i></a></td>
+          <td>
+            {% table_actions %}
+            <a href="{% url 'sales:document_detail' cn.pk %}" class="table-action" title="Ver" aria-label="Ver"><i aria-hidden="true" class="ti ti-eye"></i><span class="table-action__label">Ver</span></a>
+            {% secondary_actions %}
+            {% endtable_actions %}
+          </td>
         </tr>
         {% endfor %}
       </tbody>

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load static %}
+{% extends "base.html" %}{% load table_actions %}{% load static %}
 {% block title %}Conciliación bancaria | APUDIG{% endblock %}
 {% block extra_css %}<link href="{% static 'css/pos_admin.css' %}?v=20261010-2" rel="stylesheet">{% endblock %}
 {% block content %}
@@ -37,7 +37,7 @@
   <div class="card pos-data-card">
     <div class="card-header"><h3 class="card-title">Periodos de conciliación</h3></div>
     <div class="table-responsive"><table class="table table-vcenter card-table pos-data-table">
-      <thead><tr><th>Cuenta</th><th>Periodo</th><th>Archivo</th><th>Avance</th><th class="text-end">Saldo final banco</th><th>Estado</th><th></th></tr></thead>
+      <thead><tr><th>Cuenta</th><th>Periodo</th><th>Archivo</th><th>Avance</th><th class="text-end">Saldo final banco</th><th>Estado</th><th>ACCIONES</th></tr></thead>
       <tbody>{% for item in statements %}<tr>
         <td><strong>{{ item.account.bank.name }}</strong><div class="small text-muted">{{ item.account.name }} · {{ item.account.masked_number }}</div></td>
         <td>{{ item.date_from|date:"d/m/Y" }} — {{ item.date_to|date:"d/m/Y" }}</td>
@@ -45,7 +45,12 @@
         <td>{{ item.matched_count }} / {{ item.line_count }}</td>
         <td class="text-end">{{ item.account.currency|currency_symbol }} {{ item.closing_balance|floatformat:2 }}</td>
         <td>{% if item.status == 'RECONCILED' %}<span class="badge bg-success-lt text-success">Conciliado</span>{% else %}<span class="badge bg-yellow-lt text-yellow">En conciliación</span>{% endif %}</td>
-        <td><a class="btn btn-sm btn-outline-primary" href="{% url 'treasury:bank_reconciliation_detail' item.pk %}">Revisar</a></td>
+        <td>
+            {% table_actions %}
+            <a class="table-action" href="{% url 'treasury:bank_reconciliation_detail' item.pk %}" title="Revisar" aria-label="Revisar"><i class="ti ti-eye" aria-hidden="true"></i><span class="table-action__label">Revisar</span></a>
+            {% secondary_actions %}
+            {% endtable_actions %}
+          </td>
       </tr>{% empty %}<tr><td colspan="7" class="text-center text-muted py-5">No existen periodos de conciliación. Importe el primer extracto bancario.</td></tr>{% endfor %}</tbody>
     </table></div>
   </div>

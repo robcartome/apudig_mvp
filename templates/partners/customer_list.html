@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load table_actions %}
 {% block title %}Clientes — APUDIG{% endblock %}
 {% block page_title %}<h2 class="page-title">Clientes</h2>{% endblock %}
 
@@ -41,7 +41,7 @@
           <th>Teléfono</th>
           <th>Email</th>
           <th class="text-center">Estado</th>
-          <th></th>
+          <th>ACCIONES</th>
         </tr>
       </thead>
       <tbody>
@@ -57,15 +57,18 @@
             {% else %}<span class="badge bg-secondary-lt">Inactivo</span>{% endif %}
           </td>
           <td class="text-end">
-            <a href="{% url 'partners:customer_detail' obj.pk %}" class="btn btn-sm btn-outline-secondary me-1" title="Ver detalle">
-              <i class="ti ti-eye"></i>
-            </a>
-            <a href="{% url 'partners:customer_update' obj.pk %}" class="btn btn-sm btn-outline-primary me-1" title="Editar">
-              <i class="ti ti-edit"></i>
-            </a>
-            <a href="{% url 'partners:customer_delete' obj.pk %}" class="btn btn-sm btn-outline-danger" title="Eliminar">
-              <i class="ti ti-trash"></i>
-            </a>
+            {% table_actions %}
+            <a href="{% url 'partners:customer_detail' obj.pk %}" class="table-action" title="Ver detalle" aria-label="Ver detalle">
+            <i aria-hidden="true" class="ti ti-eye"></i>
+            <span class="table-action__label">Ver detalle</span></a>
+            {% secondary_actions %}
+            <a href="{% url 'partners:customer_update' obj.pk %}" class="table-action" title="Editar" aria-label="Editar">
+            <i aria-hidden="true" class="ti ti-edit"></i>
+            <span class="table-action__label">Editar</span></a>
+<a href="{% url 'partners:customer_delete' obj.pk %}" class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar">
+            <i aria-hidden="true" class="ti ti-trash"></i>
+            <span class="table-action__label">Eliminar</span></a>
+            {% endtable_actions %}
           </td>
         </tr>
         {% empty %}

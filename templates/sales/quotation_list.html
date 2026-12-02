@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load table_actions %}
 {% load list_sorting %}
 {% block title %}Cotizaciones — APUDIG{% endblock %}
 {% block page_title %}<h2 class="page-title">Cotizaciones</h2>{% endblock %}
@@ -42,8 +42,7 @@
           {% sortable_header "currency" "Moneda" %}
           {% sortable_header "total" "Total" "text-end" %}
           {% sortable_header "status" "Estado" "text-center" %}
-          <th class="text-center">PDF o Excel</th>
-          <th class="text-center">Operaciones</th>
+          <th class="text-center">ACCIONES</th>
         </tr>
       </thead>
       <tbody>
@@ -68,69 +67,69 @@
             {% else %}<span class="badge bg-muted-lt">{{ q.get_status_display }}</span>{% endif %}
           </td>
           <td>
-            <a href="{% url 'sales:quotation_print' q.pk %}?format=A4"
-               class="btn btn-sm btn-outline-secondary"
-               target="_blank"
-               title="Imprimir cotización A4">
-              <i class="ti ti-printer"></i>
-            </a>
-          </td>
-          <td>
-            <div class="d-inline-flex gap-1 align-items-center">
-              <a href="{% url 'sales:quotation_detail' q.pk %}"
-                 data-preview-url="{% url 'sales:quotation_preview' q.pk %}"
-                 class="btn btn-sm btn-outline-secondary js-quotation-preview"
-                 title="Ver detalle">
-                <i class="ti ti-eye"></i>
-              </a>
-
-              {% if q.status == "DRAFT" %}
-              <a href="{% url 'sales:quotation_update' q.pk %}"
-                 class="btn btn-sm btn-outline-primary"
-                 title="Editar cotización">
-                <i class="ti ti-edit"></i>
-              </a>
-              {% endif %}
-
-              <a href="{% url 'sales:quotation_copy' q.pk %}"
-                 class="btn btn-sm btn-outline-secondary"
-                 title="Copiar cotización">
-                <i class="ti ti-copy"></i>
-              </a>
-
-              {% if q.status == "DRAFT" or q.status == "SENT" %}
-              <form method="post" action="{% url 'sales:quotation_approve' q.pk %}" class="d-inline">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-success" title="Aprobar cotización">
-                  <i class="ti ti-circle-check"></i>
-                </button>
-              </form>
-              {% endif %}
-
-              {% if q.status == "DRAFT" or q.status == "SENT" %}
-              <form method="post" action="{% url 'sales:quotation_reject' q.pk %}" class="d-inline">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-danger" title="Rechazar cotización">
-                  <i class="ti ti-circle-x"></i>
-                </button>
-              </form>
-              {% endif %}
-
-              {% if q.status != "CANCELLED" and q.status != "REJECTED" %}
-              <form method="post" action="{% url 'sales:quotation_cancel' q.pk %}" class="d-inline"
-                    onsubmit="return confirm('¿Cancelar esta cotización?')">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-danger" title="Cancelar cotización">
-                  <i class="ti ti-ban"></i>
-                </button>
-              </form>
-              {% endif %}
-            </div>
+            {% table_actions %}
+            <a href="{% url 'sales:quotation_detail' q.pk %}"
+            data-preview-url="{% url 'sales:quotation_preview' q.pk %}"
+            class="table-action js-quotation-preview"
+            title="Ver detalle" aria-label="Ver detalle">
+            <i aria-hidden="true" class="ti ti-eye"></i>
+            <span class="table-action__label">Ver detalle</span></a>
+            {% secondary_actions %}
+            {% if q.status == "DRAFT" %}
+            <a href="{% url 'sales:quotation_update' q.pk %}"
+            class="table-action"
+            title="Editar cotización" aria-label="Editar cotización">
+            <i aria-hidden="true" class="ti ti-edit"></i>
+            <span class="table-action__label">Editar cotización</span></a>
+            {% endif %}
+            {% if q.status != "DRAFT" %}<a href="{% url 'sales:quotation_print' q.pk %}?format=A4"
+            class="table-action"
+            target="_blank"
+            title="Imprimir cotización A4" aria-label="Imprimir cotización A4">
+            <i aria-hidden="true" class="ti ti-printer"></i>
+            <span class="table-action__label">Imprimir cotización A4</span></a>{% endif %}
+<a href="{% url 'sales:quotation_copy' q.pk %}"
+            class="table-action"
+            title="Copiar cotización" aria-label="Copiar cotización">
+            <i aria-hidden="true" class="ti ti-copy"></i>
+            <span class="table-action__label">Copiar cotización</span></a>
+            {% if q.status == "DRAFT" or q.status == "SENT" %}
+            <form method="post" action="{% url 'sales:quotation_approve' q.pk %}" class="d-inline">
+            {% csrf_token %}
+            <button type="submit" class="table-action" title="Aprobar cotización" aria-label="Aprobar cotización">
+            <i aria-hidden="true" class="ti ti-circle-check"></i>
+            <span class="table-action__label">Aprobar cotización</span></button>
+            </form>
+            {% endif %}
+            {% if q.status == "DRAFT" or q.status == "SENT" %}
+            <form method="post" action="{% url 'sales:quotation_reject' q.pk %}" class="d-inline">
+            {% csrf_token %}
+            <button type="submit" class="table-action table-action--danger" title="Rechazar cotización" aria-label="Rechazar cotización">
+            <i aria-hidden="true" class="ti ti-circle-x"></i>
+            <span class="table-action__label">Rechazar cotización</span></button>
+            </form>
+            {% endif %}
+            {% if q.status != "CANCELLED" and q.status != "REJECTED" %}
+            <form method="post" action="{% url 'sales:quotation_cancel' q.pk %}" class="d-inline"
+            onsubmit="return confirm('¿Cancelar esta cotización?')">
+            {% csrf_token %}
+            <button type="submit" class="table-action table-action--danger" title="Cancelar cotización" aria-label="Cancelar cotización">
+            <i aria-hidden="true" class="ti ti-ban"></i>
+            <span class="table-action__label">Cancelar cotización</span></button>
+            </form>
+            {% endif %}
+            {% if q.status == "DRAFT" %}<a href="{% url 'sales:quotation_print' q.pk %}?format=A4"
+            class="table-action"
+            target="_blank"
+            title="Imprimir cotización A4" aria-label="Imprimir cotización A4">
+            <i aria-hidden="true" class="ti ti-printer"></i>
+            <span class="table-action__label">Imprimir cotización A4</span></a>{% endif %}
+            {% endtable_actions %}
           </td>
         </tr>
         {% empty %}
         <tr>
-          <td colspan="11" class="text-center text-muted py-4">No hay cotizaciones.</td>
+          <td colspan="10" class="text-center text-muted py-4">No hay cotizaciones.</td>
         </tr>
         {% endfor %}
       </tbody>

@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load table_actions %}
 {% block title %}Tipos de documento — APUDIG{% endblock %}
 {% block page_title %}<h2 class="page-title">Tipos de documento</h2>{% endblock %}
 
@@ -33,7 +33,7 @@
           <th class="text-center">Afecta stock</th>
           <th class="text-center">Afecta contab.</th>
           <th class="text-center">Estado</th>
-          <th></th>
+          <th>ACCIONES</th>
         </tr>
       </thead>
       <tbody>
@@ -60,9 +60,12 @@
             {% else %}<span class="badge bg-secondary-lt">Inactivo</span>{% endif %}
           </td>
           <td>
-            <a href="{% url 'sales:doctype_update' obj.pk %}" class="btn btn-sm btn-outline-secondary">
-              <i class="ti ti-edit"></i>
-            </a>
+            {% table_actions %}
+            {% secondary_actions %}
+            <a href="{% url 'sales:doctype_update' obj.pk %}" class="table-action" title="Editar" aria-label="Editar">
+            <i aria-hidden="true" class="ti ti-edit"></i>
+            <span class="table-action__label">Editar</span></a>
+            {% endtable_actions %}
           </td>
         </tr>
         {% empty %}

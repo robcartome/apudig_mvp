@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load table_actions %}
 {% block title %}Catálogo de Permisos — Administración{% endblock %}
 {% block page_title %}<h2 class="page-title">Administración</h2>{% endblock %}
 
@@ -29,10 +29,13 @@
           <td class="w-50">{{ perm.display_label }}</td>
           <td class="text-muted font-monospace small">{{ perm.code }}</td>
           <td class="text-end">
+            {% table_actions %}
+            {% secondary_actions %}
             <a href="{% url 'users:permission_delete' perm.pk %}"
-               class="btn btn-sm btn-ghost-danger" title="Eliminar">
-              <i class="ti ti-trash"></i>
-            </a>
+            class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar">
+            <i aria-hidden="true" class="ti ti-trash"></i>
+            <span class="table-action__label">Eliminar</span></a>
+            {% endtable_actions %}
           </td>
         </tr>
         {% endfor %}

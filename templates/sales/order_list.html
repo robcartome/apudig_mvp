@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load table_actions %}
 {% load list_sorting %}
 {% block title %}Órdenes de Venta — APUDIG{% endblock %}
 {% block page_title %}<h2 class="page-title">Órdenes de Venta</h2>{% endblock %}
@@ -35,7 +35,7 @@
           {% sortable_header "issue_date" "Emisión" %}
           {% sortable_header "status" "Estado" %}
           {% sortable_header "total" "Total" "text-end" %}
-          <th></th>
+          <th>ACCIONES</th>
         </tr>
       </thead>
       <tbody>
@@ -59,14 +59,15 @@
           </td>
           <td class="text-end">{{ order.currency|currency_symbol }} {{ order.total|floatformat:2 }}</td>
           <td class="text-end">
-            <div class="d-inline-flex gap-1">
-            <a href="{% url 'sales:order_detail' order.pk %}" class="btn btn-sm btn-ghost-secondary" title="Ver">
-              <i class="ti ti-eye"></i>
-            </a>
-            <a href="{% url 'sales:order_copy' order.pk %}" class="btn btn-sm btn-ghost-secondary" title="Copiar orden">
-              <i class="ti ti-copy"></i>
-            </a>
-            </div>
+            {% table_actions %}
+            <a href="{% url 'sales:order_detail' order.pk %}" class="table-action" title="Ver" aria-label="Ver">
+            <i aria-hidden="true" class="ti ti-eye"></i>
+            <span class="table-action__label">Ver</span></a>
+            {% secondary_actions %}
+            <a href="{% url 'sales:order_copy' order.pk %}" class="table-action" title="Copiar orden" aria-label="Copiar orden">
+            <i aria-hidden="true" class="ti ti-copy"></i>
+            <span class="table-action__label">Copiar orden</span></a>
+            {% endtable_actions %}
           </td>
         </tr>
         {% empty %}

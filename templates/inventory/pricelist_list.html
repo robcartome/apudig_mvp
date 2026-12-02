@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load table_actions %}
 {% block title %}Listas de Precio — APUDIG{% endblock %}
 {% block page_title %}<h2 class="page-title">Listas de Precio</h2>{% endblock %}
 
@@ -46,7 +46,7 @@
           <th class="text-center">Estado</th>
           <th class="text-center"># Productos</th>
           <th class="text-center">Predeterminada</th>
-          <th></th>
+          <th>ACCIONES</th>
         </tr>
       </thead>
       <tbody>
@@ -67,31 +67,35 @@
           <td class="text-center">
             {% if pl.is_default %}
             <span class="badge bg-yellow-lt"><i class="ti ti-star-filled me-1"></i>Default</span>
-            {% else %}
-            <form method="post" action="{% url 'inventory:pricelist_set_default' pl.pk %}" class="d-inline">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-ghost-secondary" title="Marcar como predeterminada">
-                <i class="ti ti-star"></i>
-              </button>
-            </form>
+            {% else %}—
             {% endif %}
           </td>
           <td class="text-end">
+            {% table_actions %}
             <a href="{% url 'inventory:pricelist_detail' pl.pk %}"
-               class="btn btn-sm btn-ghost-secondary me-1" title="Ver detalle">
-              <i class="ti ti-eye"></i>
-            </a>
+            class="table-action" title="Ver detalle" aria-label="Ver detalle">
+            <i aria-hidden="true" class="ti ti-eye"></i>
+            <span class="table-action__label">Ver detalle</span></a>
+            {% secondary_actions %}
             <a href="{% url 'inventory:pricelist_update' pl.pk %}"
-               class="btn btn-sm btn-outline-primary me-1" title="Editar">
-              <i class="ti ti-edit"></i>
-            </a>
-            <form method="post" action="{% url 'inventory:pricelist_toggle' pl.pk %}" class="d-inline">
+            class="table-action" title="Editar" aria-label="Editar">
+            <i aria-hidden="true" class="ti ti-edit"></i>
+            <span class="table-action__label">Editar</span></a>
+{% if not pl.is_default %}
+            <form method="post" action="{% url 'inventory:pricelist_set_default' pl.pk %}">
               {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-outline-secondary" title="Toggle activo">
-                {% if pl.active %}<i class="ti ti-toggle-right text-success"></i>
-                {% else %}<i class="ti ti-toggle-left text-muted"></i>{% endif %}
+              <button type="submit" class="table-action" title="Marcar como predeterminada" aria-label="Marcar como predeterminada">
+                <i class="ti ti-star" aria-hidden="true"></i><span class="table-action__label">Marcar como predeterminada</span>
               </button>
             </form>
+            {% endif %}
+            <form method="post" action="{% url 'inventory:pricelist_toggle' pl.pk %}" class="d-inline">
+            {% csrf_token %}
+            <button type="submit" class="table-action" title="{% if pl.active %}Desactivar{% else %}Activar{% endif %}" aria-label="{% if pl.active %}Desactivar{% else %}Activar{% endif %}">
+            {% if pl.active %}<i aria-hidden="true" class="ti ti-toggle-right"></i>{% else %}<i aria-hidden="true" class="ti ti-toggle-left"></i>{% endif %}
+            <span class="table-action__label">{% if pl.active %}Desactivar{% else %}Activar{% endif %}</span></button>
+            </form>
+            {% endtable_actions %}
           </td>
         </tr>
         {% empty %}

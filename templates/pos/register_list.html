@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load static %}
+{% extends "base.html" %}{% load table_actions %}{% load static %}
 {% block title %}Configuración POS | APUDIG{% endblock %}
 {% block extra_css %}<link href="{% static 'css/components/table-scroll-sync.css' %}" rel="stylesheet"><link href="{% static 'css/pos_admin.css' %}?v=20261005-2" rel="stylesheet">{% endblock %}
 {% block page_title %}<h2 class="page-title">Configuración del Punto de Venta</h2>{% endblock %}
@@ -38,7 +38,7 @@
   <div class="table-scroll-top js-table-scroll-top pos-table-scroll-top" data-scroll-target="#pos-register-table-scroll" aria-label="Desplazamiento horizontal superior"><div></div></div>
   <div class="table-responsive" id="pos-register-table-scroll">
     <table class="table table-vcenter card-table pos-data-table pos-register-table">
-      <thead><tr><th>Código</th><th>Caja</th><th>Almacén</th><th>Lista de precios</th><th>Cliente</th><th>Documento</th><th>Estado</th><th></th></tr></thead>
+      <thead><tr><th>Código</th><th>Caja</th><th>Almacén</th><th>Lista de precios</th><th>Cliente</th><th>Documento</th><th>Estado</th><th>ACCIONES</th></tr></thead>
       <tbody>
         {% for register in registers %}
         <tr>
@@ -49,7 +49,12 @@
           <td data-label="Cliente">{{ register.default_customer|default:"—" }}</td>
           <td data-label="Documento">{{ register.default_document_type|default:"—" }}</td>
           <td data-label="Estado">{% if register.active %}<span class="badge bg-success-lt">Activa</span>{% else %}<span class="badge bg-secondary-lt">Inactiva</span>{% endif %}</td>
-          <td data-label="Acciones" class="text-end"><a class="btn btn-sm btn-outline-primary" href="{% url 'pos:register_update' register.pk %}"><i class="ti ti-edit me-1"></i>Editar</a></td>
+          <td data-label="Acciones" class="text-end">
+            {% table_actions %}
+            {% secondary_actions %}
+            <a class="table-action" href="{% url 'pos:register_update' register.pk %}" title="Editar" aria-label="Editar"><i aria-hidden="true" class="ti ti-edit me-1"></i><span class="table-action__label">Editar</span></a>
+            {% endtable_actions %}
+          </td>
         </tr>
         {% empty %}
         <tr><td colspan="8" class="text-center text-muted py-5">No hay cajas POS configuradas para esta sucursal.</td></tr>

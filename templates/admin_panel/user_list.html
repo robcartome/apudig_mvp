@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load table_actions %}
 {% block title %}Usuarios — Administración{% endblock %}
 {% block page_title %}<h2 class="page-title">Administración</h2>{% endblock %}
 
@@ -47,7 +47,7 @@
           <th class="text-center">EMPRESAS</th>
           <th>ROLES{% if active_company %} ({{ active_company.name|truncatechars:20 }}){% endif %}</th>
           <th class="text-center">ESTADO</th>
-          <th></th>
+          <th>ACCIONES</th>
         </tr>
       </thead>
       <tbody>
@@ -82,16 +82,17 @@
             {% endif %}
           </td>
           <td class="text-end">
-            <div class="d-flex gap-1 justify-content-end">
-              <a href="{% url 'users:user_detail' item.user.pk %}"
-                 class="btn btn-sm btn-outline-secondary" title="Editar">
-                <i class="ti ti-pencil"></i>
-              </a>
-              <a href="{% url 'users:user_delete' item.user.pk %}"
-                 class="btn btn-sm btn-outline-danger" title="Eliminar">
-                <i class="ti ti-trash"></i>
-              </a>
-            </div>
+            {% table_actions %}
+            {% secondary_actions %}
+            <a href="{% url 'users:user_detail' item.user.pk %}"
+            class="table-action" title="Editar" aria-label="Editar">
+            <i aria-hidden="true" class="ti ti-pencil"></i>
+            <span class="table-action__label">Editar</span></a>
+<a href="{% url 'users:user_delete' item.user.pk %}"
+            class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar">
+            <i aria-hidden="true" class="ti ti-trash"></i>
+            <span class="table-action__label">Eliminar</span></a>
+            {% endtable_actions %}
           </td>
         </tr>
         {% empty %}
