@@ -2186,6 +2186,12 @@
   font-size: 0.64rem;
 }
 
+.pos-cash-detail-list small.pos-cash-detail__means {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
 .pos-cash-ledger__row .is-in {
   color: #067647;
 }

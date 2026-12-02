@@ -640,8 +640,28 @@ class PosApiTest(TestCase):
         self.assertEqual(Decimal(data["payments"][0]["gross_amount"]), Decimal("100.00"))
         self.assertEqual(Decimal(data["payments"][0]["movement_amount"]), Decimal("0.00"))
         self.assertEqual(data["sales"][0]["document"], "NV01-00000001")
+        self.assertEqual(data["sales"][0]["payment_means"], [self.cash.name])
         self.assertEqual(data["movement_details"][0]["description"], "Fondo adicional")
         self.assertEqual(data["movement_details"][0]["movement_type_label"], "Ingreso")
+
+    def test_session_sales_show_distinct_registered_checkout_payment_means(self):
+        wallet = MeansOfPayment.objects.create(company=self.company, name="Yape", kind=MeansOfPayment.Kind.DIGITAL_WALLET)
+        session_id = self._open_session(opening="10.00")
+        payload = self._checkout_payload(session_id)
+        payload["payments"] = [
+            {"means_of_payment_id": str(self.cash.pk), "amount": "40.00", "received_amount": "40.00", "change_amount": "0.00"},
+            {"means_of_payment_id": str(wallet.pk), "amount": "60.00", "received_amount": "60.00", "change_amount": "0.00"},
+        ]
+        checkout = self._post("/api/v1/pos/sales/checkout/", payload)
+        self.assertEqual(checkout.status_code, 201, checkout.content)
+        url = f"/api/v1/pos/sessions/{session_id}/summary/"
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertCountEqual(response.json()["sales"][0]["payment_means"], [self.cash.name, "Yape"])
+        payment = SalesPayment.objects.get(cash_session_id=session_id, means_of_payment=wallet)
+        payment.status = SalesPayment.Status.CANCELLED
+        payment.save(update_fields=["status"])
+        self.assertEqual(self.client.get(url).json()["sales"][0]["payment_means"], [self.cash.name])
 
     def test_non_cash_voucher_records_payment_means_without_changing_drawer_cash(self):
         wallet = MeansOfPayment.objects.create(

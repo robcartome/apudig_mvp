@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ObjectDoesNotExist, ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Prefetch, Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_date
@@ -18,7 +18,7 @@ from apps.inventory.pricing import split_final_price, tax_rate_for_company
 from apps.core.models import AuditLog
 from apps.partners.models import Customer
 from apps.pos import selectors
-from apps.pos.models import CashSession, PosRegister, PosReturn, PosTransaction
+from apps.pos.models import CashSession, PosRegister, PosReturn, PosTransaction, SalesPayment
 from apps.pos.permissions import POS_PERMISSION_DEFINITIONS
 from apps.pos.services import (
     PosDomainError,
@@ -630,7 +630,14 @@ class CashSessionSummaryAPIView(PosAPIView):
         ).order_by("-created_at")
         session_sales = cash_session.transactions.select_related(
             "sales_document__customer", "sales_document__document_type"
-        ).order_by("-completed_at", "-created_at")
+        ).prefetch_related(Prefetch(
+            "sales_document__pos_payments",
+            queryset=SalesPayment.objects.filter(
+                cash_session=cash_session, status=SalesPayment.Status.REGISTERED,
+                purpose=SalesPayment.Purpose.SALE_CHECKOUT,
+            ).select_related("means_of_payment").order_by("paid_at", "pk"),
+            to_attr="session_checkout_payments",
+        )).order_by("-completed_at", "-created_at")
         collections = cash_session.sales_payments.filter(
             status="REGISTERED", purpose="CREDIT_COLLECTION"
         ).select_related("sales_document__document_type", "means_of_payment").order_by("-paid_at", "-created_at")
@@ -739,6 +746,10 @@ class CashSessionSummaryAPIView(PosAPIView):
                     "currency": item.sales_document.currency,
                     "status": item.status,
                     "completed_at": item.completed_at,
+                    "payment_means": list(dict.fromkeys(
+                        payment.means_of_payment.name
+                        for payment in item.sales_document.session_checkout_payments
+                    )),
                 }
                 for item in session_sales
             ],
