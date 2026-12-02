@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load table_actions %}
 {% block title %}Roles y Permisos — Administración{% endblock %}
 {% block page_title %}<h2 class="page-title">Administración</h2>{% endblock %}
 
@@ -28,7 +28,7 @@
           <th>DESCRIPCIÓN</th>
           <th class="text-center">USUARIOS</th>
           <th class="text-center">PERMISOS</th>
-          <th></th>
+          <th>ACCIONES</th>
         </tr>
       </thead>
       <tbody>
@@ -43,20 +43,21 @@
             <span class="badge bg-purple-lt">{{ role.permission_count }}</span>
           </td>
           <td class="text-end">
-            <div class="d-flex gap-1 justify-content-end">
-              <a href="{% url 'users:role_permissions' role.pk %}"
-                 class="btn btn-sm btn-outline-primary" title="Permisos">
-                <i class="ti ti-lock"></i>
-              </a>
-              <a href="{% url 'users:role_edit' role.pk %}"
-                 class="btn btn-sm btn-outline-secondary" title="Editar">
-                <i class="ti ti-pencil"></i>
-              </a>
-              <a href="{% url 'users:role_delete' role.pk %}"
-                 class="btn btn-sm btn-outline-danger" title="Eliminar">
-                <i class="ti ti-trash"></i>
-              </a>
-            </div>
+            {% table_actions %}
+            {% secondary_actions %}
+            <a href="{% url 'users:role_edit' role.pk %}"
+            class="table-action" title="Editar" aria-label="Editar">
+            <i aria-hidden="true" class="ti ti-pencil"></i>
+            <span class="table-action__label">Editar</span></a>
+<a href="{% url 'users:role_permissions' role.pk %}"
+            class="table-action" title="Permisos" aria-label="Permisos">
+            <i aria-hidden="true" class="ti ti-lock"></i>
+            <span class="table-action__label">Permisos</span></a>
+            <a href="{% url 'users:role_delete' role.pk %}"
+            class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar">
+            <i aria-hidden="true" class="ti ti-trash"></i>
+            <span class="table-action__label">Eliminar</span></a>
+            {% endtable_actions %}
           </td>
         </tr>
         {% empty %}

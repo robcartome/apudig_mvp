@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load table_actions %}
 {% block title %}Empresas — Administración{% endblock %}
 {% block page_title %}<h2 class="page-title">Administración</h2>{% endblock %}
 
@@ -58,7 +58,7 @@
           <th>Nombre Empresa</th>
           <th style="width:90px;">Tema</th>
           <th>Dirección</th>
-          <th style="width:90px;" class="text-center">Acciones</th>
+          <th style="width:90px;" class="text-center">ACCIONES</th>
         </tr>
       </thead>
       <tbody>
@@ -92,16 +92,17 @@
             {% else %}—{% endif %}
           </td>
           <td class="text-center">
-            <div class="d-flex gap-1 justify-content-center">
-              <a href="{% url 'users:company_edit' company.pk %}" class="btn btn-sm btn-success" title="Editar">
-                <i class="ti ti-pencil"></i>
-              </a>
-              {% if request.user.is_superuser %}
-                <a href="{% url 'users:company_delete' company.pk %}" class="btn btn-sm btn-danger" title="Eliminar">
-                  <i class="ti ti-x"></i>
-                </a>
-              {% endif %}
-            </div>
+            {% table_actions %}
+            {% secondary_actions %}
+            <a href="{% url 'users:company_edit' company.pk %}" class="table-action" title="Editar" aria-label="Editar">
+            <i aria-hidden="true" class="ti ti-pencil"></i>
+            <span class="table-action__label">Editar</span></a>
+{% if request.user.is_superuser %}
+            <a href="{% url 'users:company_delete' company.pk %}" class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar">
+            <i aria-hidden="true" class="ti ti-x"></i>
+            <span class="table-action__label">Eliminar</span></a>
+            {% endif %}
+            {% endtable_actions %}
           </td>
         </tr>
         {% for store in company.stores.all %}
@@ -115,14 +116,15 @@
           <td></td>
           <td class="text-muted small">{{ store.address|default:"—" }}</td>
           <td class="text-center">
-            <div class="d-flex gap-1 justify-content-center">
-              <a href="{% url 'users:store_edit' company.pk store.pk %}" class="btn btn-xs btn-outline-secondary" title="Editar sucursal">
-                <i class="ti ti-pencil" style="font-size:.8rem;"></i>
-              </a>
-              <a href="{% url 'users:store_delete' company.pk store.pk %}" class="btn btn-xs btn-outline-danger" title="Eliminar sucursal">
-                <i class="ti ti-x" style="font-size:.8rem;"></i>
-              </a>
-            </div>
+            {% table_actions %}
+            {% secondary_actions %}
+            <a href="{% url 'users:store_edit' company.pk store.pk %}" class="table-action" title="Editar sucursal" aria-label="Editar sucursal">
+            <i aria-hidden="true" class="ti ti-pencil" style="font-size:.8rem;"></i>
+            <span class="table-action__label">Editar sucursal</span></a>
+<a href="{% url 'users:store_delete' company.pk store.pk %}" class="table-action table-action--danger" title="Eliminar sucursal" aria-label="Eliminar sucursal">
+            <i aria-hidden="true" class="ti ti-x" style="font-size:.8rem;"></i>
+            <span class="table-action__label">Eliminar sucursal</span></a>
+            {% endtable_actions %}
           </td>
         </tr>
         {% endfor %}

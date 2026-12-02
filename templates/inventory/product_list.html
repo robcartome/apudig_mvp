@@ -1,6 +1,7 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load table_actions static %}
 {% block title %}Productos — APUDIG{% endblock %}
 {% block page_title %}<h2 class="page-title">Productos</h2>{% endblock %}
+{% block extra_css %}<link href="{% static 'css/inventory/product-detail.css' %}?v=20261201-3" rel="stylesheet"><link href="{% static 'css/inventory/product-list.css' %}?v=20261201-1" rel="stylesheet">{% endblock %}
 
 {% block content %}
 <div class="page-header d-print-none mb-3">
@@ -35,13 +36,14 @@
           <th class="text-center">Imagen</th>
           <th>Fecha</th>
           <th>SKU</th>
-          <th>Nombre</th>
+          <th class="product-list__name">Nombre</th>
           <th>Categoría</th>
           <th>Marca</th>
           <th>Unidad</th>
+          <th class="text-end">P. Compra</th>
           <th class="text-end">P. Venta</th>
           <th class="text-center">Estado</th>
-          <th></th>
+          <th>ACCIONES</th>
         </tr>
       </thead>
       <tbody class="small">
@@ -60,33 +62,41 @@
             <a href="{% url 'inventory:product_update' obj.pk %}"
                title="Editar producto {{ obj.sku }}">{{ obj.sku }}</a>
           </td>
-          <td>
+          <td class="product-list__name">
             <div class="fw-semibold">{{ obj.name }}</div>
             {% if obj.barcode %}<small class="text-muted">{{ obj.barcode }}</small>{% endif %}
           </td>
           <td class="small">{{ obj.category|default:"—" }}</td>
           <td class="small">{{ obj.brand|default:"—" }}</td>
           <td class="text-muted small">{{ obj.unit }}</td>
-          <td class="text-end fw-semibold">S/. {{ obj.price_sale|floatformat:2 }}</td>
+          <td class="text-end text-nowrap">S/. {{ obj.price_purchase|floatformat:2 }}</td>
+          <td class="text-end text-nowrap fw-semibold">S/. {{ obj.price_sale|floatformat:2 }}</td>
           <td class="text-center small">
-            {% if obj.active %}
-            <span class="badge bg-success-lt">Activo</span>
-            {% else %}
-            <span class="badge bg-secondary-lt">Inactivo</span>
-            {% endif %}
+            {% url 'inventory:product_set_active' obj.pk as status_url %}
+            {% include "components/status_switch.html" with action_url=status_url active=obj.active label=obj.name enabled=can_manage_products next_url=request.get_full_path csrf_token=csrf_token only %}
           </td>
           <td class="text-end">
-            <a href="{% url 'inventory:product_update' obj.pk %}" class="btn btn-sm btn-outline-primary me-1">
-              <i class="ti ti-edit"></i>
+            {% table_actions %}
+            {% if can_view_product_details %}
+            <a href="{% url 'inventory:product_detail' obj.pk %}" data-product-detail-url="{% url 'inventory:product_detail' obj.pk %}" class="table-action" title="Ver detalles" aria-label="Ver detalles de {{ obj.name }}">
+              <i aria-hidden="true" class="ti ti-eye"></i><span class="table-action__label">Ver detalles</span>
             </a>
-            <a href="{% url 'inventory:product_delete' obj.pk %}" class="btn btn-sm btn-outline-danger">
-              <i class="ti ti-trash"></i>
+            {% endif %}
+            {% secondary_actions %}
+            <a href="{% url 'inventory:product_update' obj.pk %}" class="table-action" title="Editar" aria-label="Editar">
+              <i aria-hidden="true" class="ti ti-edit"></i>
+              <span class="table-action__label">Editar</span>
             </a>
+            <a href="{% url 'inventory:product_delete' obj.pk %}" class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar">
+              <i aria-hidden="true" class="ti ti-trash"></i>
+              <span class="table-action__label">Eliminar</span>
+            </a>
+            {% endtable_actions %}
           </td>
         </tr>
         {% empty %}
         <tr>
-          <td colspan="10" class="text-center text-muted py-4">
+          <td colspan="11" class="text-center text-muted py-4">
             No hay productos{% if query %} que coincidan con "{{ query }}"{% endif %}.
           </td>
         </tr>
@@ -96,4 +106,11 @@
   </div>
   <div class="card-footer">{% include "partials/pagination.html" %}</div>
 </div>
+<div class="modal fade product-detail-modal" id="product-detail-modal" tabindex="-1" aria-labelledby="product-detail-title" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+    <div class="modal-header"><h2 class="modal-title" id="product-detail-title">Detalles del producto</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+    <div class="modal-body" data-product-detail-body></div>
+  </div></div>
+</div>
 {% endblock %}
+{% block extra_js %}<script src="{% static 'js/inventory/product-list.js' %}?v=20261201-1"></script>{% endblock %}

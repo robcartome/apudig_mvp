@@ -1,0 +1,68 @@
+<article class="product-detail">
+  <h3 class="product-detail__name mb-3">{{ product.name }}</h3>
+  <div class="product-detail__layout">
+    <div class="product-detail__profile">
+      <section class="card product-detail__card">
+        <div class="card-body">
+          <div class="product-detail__gallery">
+            {% if product.image %}
+            <img src="{{ product.image }}" alt="{{ product.name }}" class="product-detail__image">
+            {% else %}
+            <div class="product-detail__placeholder"><span><i class="ti ti-package me-1" aria-hidden="true"></i>Sin imagen</span></div>
+            {% endif %}
+            {% if product.secondary_image %}<img src="{{ product.secondary_image }}" alt="Imagen adicional de {{ product.name }}" class="product-detail__thumbnail" loading="lazy">{% endif %}
+            {% if product.tertiary_image %}<img src="{{ product.tertiary_image }}" alt="Tercera imagen de {{ product.name }}" class="product-detail__thumbnail" loading="lazy">{% endif %}
+          </div>
+        </div>
+      </section>
+      <section class="card product-detail__card">
+        <div class="card-header"><h4 class="card-title"><i class="ti ti-list-details me-2" aria-hidden="true"></i>Características</h4></div>
+        <div class="card-body">
+          <dl class="product-detail__facts">
+            <div class="product-detail__fact"><dt>SKU / código</dt><dd>{{ product.sku }}</dd></div>
+            <div class="product-detail__fact"><dt>Código de barras</dt><dd>{{ product.barcode|default:"—" }}</dd></div>
+            <div class="product-detail__fact"><dt>Otros códigos</dt><dd>{% for relation in product.active_supplier_code_relations %}{% ifchanged relation.supplier_code %}<span class="badge bg-secondary-lt me-1 mb-1">{{ relation.supplier_code }}</span>{% endifchanged %}{% empty %}—{% endfor %}</dd></div>
+            <div class="product-detail__fact"><dt>Unidad</dt><dd>{{ product.unit }}</dd></div>
+            <div class="product-detail__fact"><dt>Categoría</dt><dd>{{ product.category|default:"—" }}</dd></div>
+            <div class="product-detail__fact"><dt>Marca</dt><dd>{{ product.brand|default:"—" }}</dd></div>
+            <div class="product-detail__fact"><dt>Modelo</dt><dd>{{ product.model|default:"—" }}</dd></div>
+            <div class="product-detail__fact"><dt>Estado</dt><dd>{% if product.active %}<span class="badge bg-success-lt">Activo</span>{% else %}<span class="badge bg-secondary-lt">Inactivo</span>{% endif %}</dd></div>
+            <div class="product-detail__fact"><dt>Control de stock</dt><dd>{{ product.tracks_inventory|yesno:"Sí,No" }}</dd></div>
+          </dl>
+        </div>
+      </section>
+      {% if product.description %}
+      <section class="card product-detail__card">
+        <div class="card-header"><h4 class="card-title">Descripción</h4></div>
+        <div class="card-body"><p class="product-detail__description mb-0">{{ product.description }}</p></div>
+      </section>
+      {% endif %}
+    </div>
+    <div class="product-detail__commercial">
+      <section class="card product-detail__card">
+        <div class="card-header"><h4 class="card-title"><i class="ti ti-coins me-2" aria-hidden="true"></i>Precios</h4></div>
+        <div class="card-body">
+          <div class="product-detail__prices">
+            <div class="product-detail__price"><div class="text-secondary small">Compra</div><strong>{{ "PEN"|currency_symbol }} {{ product.price_purchase|floatformat:2 }}</strong></div>
+            <div class="product-detail__price"><div class="text-secondary small">Venta</div><strong>{{ "PEN"|currency_symbol }} {{ product.price_sale|floatformat:2 }}</strong></div>
+          </div>
+        </div>
+      </section>
+      <section class="card product-detail__card">
+        <div class="card-header"><h4 class="card-title"><i class="ti ti-tags me-2" aria-hidden="true"></i>Listas de precios</h4></div>
+        <div class="card-body">
+          {% if product.active_prices %}
+          <ul class="list-group list-group-flush">
+            {% for price in product.active_prices %}
+            <li class="list-group-item product-detail__list-price">
+              <div class="product-detail__list-name"><div class="fw-semibold">{{ price.price_list.name }}</div><div class="text-secondary small">{% if price.price_list.prices_include_tax %}Incluye impuestos{% else %}Sin impuestos{% endif %}</div></div>
+              <div class="product-detail__list-value"><strong>{{ price.currency|currency_symbol }} {{ price.amount|floatformat:2 }}</strong><div class="text-secondary small">{{ price.currency }}</div></div>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}<p class="text-secondary mb-0">No tiene listas de precios activas asignadas.</p>{% endif %}
+        </div>
+      </section>
+    </div>
+  </div>
+</article>

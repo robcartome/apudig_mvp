@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load static list_sorting %}
+{% extends "base.html" %}{% load table_actions %}{% load static list_sorting %}
 {% block title %}Documentos de venta — APUDIG{% endblock %}
 {% block page_title %}<h2 class="page-title">Documentos de venta</h2>{% endblock %}
 {% block extra_css %}
@@ -50,7 +50,7 @@
           <th>Medios de pago</th>
           {% sortable_header "status" "Estado" %}
           <th>Origen</th>
-          <th class="text-center">Operaciones</th>
+          <th class="text-center">ACCIONES</th>
         </tr>
       </thead>
       <tbody class="small">
@@ -81,52 +81,60 @@
             {% else %}<span class="badge bg-secondary-lt text-secondary">Ventas</span>{% endif %}
           </td>
           <td class="text-center">
-            <div class="d-inline-flex gap-1 align-items-center">
-            {% if v.payment_summary.can_collect and can_collect_sales_documents %}
-            <a href="{% url 'sales:payment_create' v.pk %}" data-payment-url="{% url 'sales:payment_create' v.pk %}"
-               class="btn btn-sm btn-outline-primary js-sales-payment" title="Registrar cobranza" aria-label="Registrar cobranza"><i class="ti ti-cash"></i></a>
-            {% endif %}
+            {% table_actions %}
             <a href="{% url 'sales:document_detail' v.pk %}"
-               data-preview-url="{% url 'sales:document_preview' v.pk %}"
-               class="btn btn-sm btn-outline-secondary js-document-preview" title="Detalle del documento" aria-label="Detalle del documento">
-              <i class="ti ti-eye"></i>
-            </a>
-            <a href="{% url 'sales:document_print' v.pk %}?format=A4" target="_blank"
-               class="btn btn-sm btn-outline-secondary" title="Ver PDF / imprimir">
-              <i class="ti ti-file-type-pdf"></i>
-            </a>
+            data-preview-url="{% url 'sales:document_preview' v.pk %}"
+            class="table-action js-document-preview" title="Detalle del documento" aria-label="Detalle del documento">
+            <i aria-hidden="true" class="ti ti-eye"></i>
+            <span class="table-action__label">Detalle del documento</span></a>
+            {% secondary_actions %}
             {% if v.status == "DRAFT" and can_manage_sales_documents %}
-            <a href="{% if v.pos_transaction %}{% url 'pos:sale' %}?draft={{ v.pos_transaction.pk }}{% else %}{% url 'sales:document_edit' v.pk %}{% endif %}" class="btn btn-sm btn-outline-primary" title="Editar documento">
-              <i class="ti ti-edit"></i>
-            </a>
+            <a href="
+            {% if v.pos_transaction %}{% url 'pos:sale' %}?draft={{ v.pos_transaction.pk }}{% else %}
+            {% url 'sales:document_edit' v.pk %}{% endif %}
+            " class="table-action" title="Editar documento" aria-label="Editar documento">
+            <i aria-hidden="true" class="ti ti-edit"></i>
+            <span class="table-action__label">Editar documento</span></a>
+            {% endif %}
+            {% if v.status != "DRAFT" or not can_manage_sales_documents %}<a href="{% url 'sales:document_print' v.pk %}?format=A4" target="_blank"
+            class="table-action" title="Ver PDF / imprimir" aria-label="Ver PDF / imprimir">
+            <i aria-hidden="true" class="ti ti-file-type-pdf"></i>
+            <span class="table-action__label">Ver PDF / imprimir</span></a>{% endif %}
+{% if v.payment_summary.can_collect and can_collect_sales_documents %}
+            <a href="{% url 'sales:payment_create' v.pk %}" data-payment-url="{% url 'sales:payment_create' v.pk %}"
+            class="table-action js-sales-payment" title="Registrar cobranza" aria-label="Registrar cobranza"><i aria-hidden="true" class="ti ti-cash"></i><span class="table-action__label">Registrar cobranza</span></a>
             {% endif %}
             {% if can_manage_sales_documents %}
             <form method="post" action="{% url 'sales:document_copy' v.pk %}" class="d-inline">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-outline-secondary" title="Copiar documento">
-                <i class="ti ti-copy"></i>
-              </button>
+            {% csrf_token %}
+            <button type="submit" class="table-action" title="Copiar documento" aria-label="Copiar documento">
+            <i aria-hidden="true" class="ti ti-copy"></i>
+            <span class="table-action__label">Copiar documento</span></button>
             </form>
             {% endif %}
             {% if v.status == "DRAFT" and can_authorize_sales_documents and not v.pos_transaction %}
             <form method="post" action="{% url 'sales:document_issue' v.pk %}" class="d-inline"
-                  onsubmit="return confirm('¿Aprobar y emitir el documento {{ v.series_code }}-{{ v.number }}?')">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-outline-success" title="Aprobar y emitir">
-                <i class="ti ti-circle-check"></i>
-              </button>
+            onsubmit="return confirm('¿Aprobar y emitir el documento {{ v.series_code }}-{{ v.number }}?')">
+            {% csrf_token %}
+            <button type="submit" class="table-action" title="Aprobar y emitir" aria-label="Aprobar y emitir">
+            <i aria-hidden="true" class="ti ti-circle-check"></i>
+            <span class="table-action__label">Aprobar y emitir</span></button>
             </form>
             {% endif %}
             {% if v.status == "DRAFT" and can_manage_sales_documents and not v.pos_transaction %}
             <form method="post" action="{% url 'sales:document_delete' v.pk %}" class="d-inline"
-                  onsubmit="return confirm('¿Eliminar definitivamente este documento borrador?')">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar borrador">
-                <i class="ti ti-trash"></i>
-              </button>
+            onsubmit="return confirm('¿Eliminar definitivamente este documento borrador?')">
+            {% csrf_token %}
+            <button type="submit" class="table-action table-action--danger" title="Eliminar borrador" aria-label="Eliminar borrador">
+            <i aria-hidden="true" class="ti ti-trash"></i>
+            <span class="table-action__label">Eliminar borrador</span></button>
             </form>
             {% endif %}
-            </div>
+            {% if v.status == "DRAFT" and can_manage_sales_documents %}<a href="{% url 'sales:document_print' v.pk %}?format=A4" target="_blank"
+            class="table-action" title="Ver PDF / imprimir" aria-label="Ver PDF / imprimir">
+            <i aria-hidden="true" class="ti ti-file-type-pdf"></i>
+            <span class="table-action__label">Ver PDF / imprimir</span></a>{% endif %}
+            {% endtable_actions %}
           </td>
         </tr>
         {% empty %}

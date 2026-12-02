@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load table_actions %}
 {% block title %}Unidades — APUDIG{% endblock %}
 {% block page_title %}<h2 class="page-title">Unidades de medida</h2>{% endblock %}
 
@@ -34,7 +34,7 @@
         <tr>
           <th style="width:120px">Código</th>
           <th>Nombre</th>
-          <th></th>
+          <th>ACCIONES</th>
         </tr>
       </thead>
       <tbody>
@@ -43,12 +43,15 @@
           <td class="fw-semibold text-uppercase">{{ obj.code }}</td>
           <td>{{ obj.name }}</td>
           <td class="text-end">
-            <a href="{% url 'inventory:unit_update' obj.pk %}" class="btn btn-sm btn-outline-primary me-1">
-              <i class="ti ti-edit"></i>
-            </a>
-            <a href="{% url 'inventory:unit_delete' obj.pk %}" class="btn btn-sm btn-outline-danger">
-              <i class="ti ti-trash"></i>
-            </a>
+            {% table_actions %}
+            {% secondary_actions %}
+            <a href="{% url 'inventory:unit_update' obj.pk %}" class="table-action" title="Editar" aria-label="Editar">
+            <i aria-hidden="true" class="ti ti-edit"></i>
+            <span class="table-action__label">Editar</span></a>
+<a href="{% url 'inventory:unit_delete' obj.pk %}" class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar">
+            <i aria-hidden="true" class="ti ti-trash"></i>
+            <span class="table-action__label">Eliminar</span></a>
+            {% endtable_actions %}
           </td>
         </tr>
         {% empty %}

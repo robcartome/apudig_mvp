@@ -1,0 +1,12 @@
+<form method="post" action="{{ action_url }}" class="status-switch" data-status-switch>
+  {% csrf_token %}
+  <input type="hidden" name="active" value="{% if active %}false{% else %}true{% endif %}">
+  {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+  <button type="submit" class="status-switch__control" role="switch"
+          aria-checked="{{ active|yesno:'true,false' }}" aria-label="Cambiar estado de {{ label }}"
+          title="{% if active %}Desactivar{% else %}Activar{% endif %} {{ label }}"
+          data-status-label="{{ label }}" {% if not enabled %}disabled{% endif %}>
+    <span class="status-switch__track" aria-hidden="true"></span>
+  </button>
+  <span class="status-switch__error" data-status-error role="alert" hidden></span>
+</form>

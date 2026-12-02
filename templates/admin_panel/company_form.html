@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load table_actions %}
 {% block title %}{{ title }} — Administración{% endblock %}
 {% block page_title %}<h2 class="page-title">Administración</h2>{% endblock %}
 
@@ -237,7 +237,7 @@
             <th>Nombre</th>
             <th>Dirección</th>
             <th class="text-center" style="width:80px;">Activa</th>
-            <th style="width:90px;"></th>
+            <th style="width:90px;">ACCIONES</th>
           </tr>
         </thead>
         <tbody>
@@ -253,15 +253,16 @@
               {% endif %}
             </td>
             <td class="text-end">
-              <div class="d-flex gap-1 justify-content-end">
-                <a href="{% url 'users:store_edit' company.pk store.pk %}" class="btn btn-xs btn-outline-secondary" title="Editar">
-                  <i class="ti ti-pencil" style="font-size:.8rem;"></i>
-                </a>
-                <a href="{% url 'users:store_delete' company.pk store.pk %}" class="btn btn-xs btn-outline-danger" title="Eliminar">
-                  <i class="ti ti-x" style="font-size:.8rem;"></i>
-                </a>
-              </div>
-            </td>
+            {% table_actions %}
+            {% secondary_actions %}
+            <a href="{% url 'users:store_edit' company.pk store.pk %}" class="table-action" title="Editar" aria-label="Editar">
+            <i aria-hidden="true" class="ti ti-pencil" style="font-size:.8rem;"></i>
+            <span class="table-action__label">Editar</span></a>
+<a href="{% url 'users:store_delete' company.pk store.pk %}" class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar">
+            <i aria-hidden="true" class="ti ti-x" style="font-size:.8rem;"></i>
+            <span class="table-action__label">Eliminar</span></a>
+            {% endtable_actions %}
+          </td>
           </tr>
           {% empty %}
           <tr>

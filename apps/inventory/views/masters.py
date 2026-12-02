@@ -13,14 +13,17 @@ from uuid import uuid4
 
 from django.contrib import messages
 from django.db import IntegrityError, models, transaction
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.html import format_html
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
 from django.views.generic import ListView
 
 from apps.core.mixins import ActiveCompanyRequiredMixin, CompanyScopedMixin
 from apps.companies.models import Company, Store
+from apps.users.permissions import user_has_company_permission
 
 from ..forms import BulkImportForm, BrandForm, CategoryForm, ProductForm, ProductSupplierFormSet, ProductUnitFormSet, UnitForm, WarehouseForm, WarehouseLocationForm
 from ..models import Brand, Category, Product, ProductSupplier, ProductUnit, Unit, Warehouse, WarehouseLocation, PriceList, ProductPrice
@@ -38,6 +41,7 @@ from ..selectors import (
     get_brands,
     get_categories,
     get_products,
+    get_product_detail_queryset,
     get_units,
     get_warehouses_for_store,
     search_brands,
@@ -46,6 +50,7 @@ from ..selectors import (
     search_units,
     search_warehouses,
 )
+from ..services import set_product_active
 
 
 PRODUCT_IMAGE_SLOTS = (
@@ -513,10 +518,6 @@ def warehouse_delete(request, pk):
     })
 
 
-# ══════════════════════════════════════════════════════════════════════════════
-# PRODUCTS  (listado + alta; detalle y movimientos en Parte 4)
-# ══════════════════════════════════════════════════════════════════════════════
-
 def product_list(request):
     if not request.user.is_authenticated:
         return redirect("login")
@@ -528,7 +529,59 @@ def product_list(request):
     page_obj = _paginate(request, qs)
     return render(request, "inventory/product_list.html", {
         "page_obj": page_obj, "query": query,
+        "can_manage_products": user_has_company_permission(
+            request.user, company.pk, "manage.inventory.products", request.active_store_id,
+        ),
+        "can_view_product_details": user_has_company_permission(
+            request.user, company.pk, "read.inventory.products", request.active_store_id,
+        ),
     })
+
+
+def product_detail(request, pk):
+    if not request.user.is_authenticated:
+        return redirect("login")
+    company, err = _require_company(request)
+    if err:
+        return err
+    if not user_has_company_permission(
+        request.user, company.pk, "read.inventory.products", request.active_store_id,
+    ):
+        return HttpResponseForbidden("No tienes permiso para ver productos.")
+    product = get_object_or_404(get_product_detail_queryset(company.pk), pk=pk)
+    template = (
+        "inventory/partials/product_detail.html"
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        else "inventory/product_detail.html"
+    )
+    return render(request, template, {"product": product})
+
+
+@require_POST
+def product_set_active(request, pk):
+    if not request.user.is_authenticated:
+        return redirect("login")
+    company, err = _require_company(request)
+    if err:
+        return err
+    if not user_has_company_permission(
+        request.user, company.pk, "manage.inventory.products", request.active_store_id,
+    ):
+        return JsonResponse({"error": "No tienes permiso para cambiar el estado del producto."}, status=403)
+    product = get_object_or_404(get_products(company.pk), pk=pk)
+    value = request.POST.get("active")
+    if value not in {"true", "false"}:
+        return JsonResponse({"error": "Selecciona un estado válido."}, status=400)
+    set_product_active(product, active=value == "true")
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return JsonResponse({"active": product.active})
+    messages.success(request, "Estado del producto actualizado.")
+    next_url = request.POST.get("next", "")
+    if not url_has_allowed_host_and_scheme(
+        next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure(),
+    ):
+        next_url = reverse("inventory:product_list")
+    return redirect(next_url)
 
 
 @transaction.atomic

@@ -1,3 +1,4 @@
+{% load table_actions %}
 {% load formatters %}
 <div class="card mb-3 purchase-payment-summary">
   <div class="card-header d-flex align-items-center">
@@ -59,7 +60,7 @@
           <th>Aplicación</th>
           <th>Estado</th>
           <th class="text-end">Importe</th>
-          <th class="text-end">Acciones</th>
+          <th class="text-end">ACCIONES</th>
         </tr>
       </thead>
       <tbody>
@@ -77,14 +78,17 @@
           <td>{% include "components/status_badge.html" with status=payment.status label=payment.get_status_display %}</td>
           <td class="text-end fw-semibold text-nowrap">{{ payment.currency|currency_symbol }}&nbsp;{{ payment.amount|floatformat:2 }}</td>
           <td class="text-end text-nowrap">
+            {% table_actions %}
+            {% secondary_actions %}
             {% if payment.status == 'REGISTERED' and can_manage_purchase_documents and not payment.cash_movement_id and not payment.bank_movement_id %}
-            <a href="{% url 'purchases:payment_edit' payment.pk %}" class="btn btn-sm btn-outline-primary" title="Corregir fecha, medio o referencia" aria-label="Editar pago"><i class="ti ti-edit"></i></a>
+            <a href="{% url 'purchases:payment_edit' payment.pk %}" class="table-action" title="Corregir fecha, medio o referencia" aria-label="Editar pago"><i aria-hidden="true" class="ti ti-edit"></i><span class="table-action__label">Editar pago</span></a>
             {% endif %}
-            {% if payment.status == 'REGISTERED' and can_authorize_purchase_documents %}
+{% if payment.status == 'REGISTERED' and can_authorize_purchase_documents %}
             <form method="post" action="{% url 'purchases:payment_cancel' payment.pk %}" class="d-inline" onsubmit="return confirm('¿Anular este pago? El saldo pendiente del documento será recalculado.')">
-              {% csrf_token %}<button class="btn btn-sm btn-outline-danger" title="Anular pago" aria-label="Anular pago"><i class="ti ti-ban"></i></button>
+            {% csrf_token %}<button class="table-action table-action--danger" title="Anular pago" aria-label="Anular pago"><i aria-hidden="true" class="ti ti-ban"></i><span class="table-action__label">Anular pago</span></button>
             </form>
             {% endif %}
+            {% endtable_actions %}
           </td>
         </tr>
         {% empty %}

@@ -27,6 +27,14 @@ from .models import (
 )
 
 
+def set_product_active(product: Product, *, active: bool) -> Product:
+    """Set an explicit state so retried requests cannot toggle it twice."""
+    if product.active != active:
+        product.active = active
+        product.save(update_fields=["active", "updated_at"])
+    return product
+
+
 def _normalize_uom_lines(lines: list[dict]) -> list[dict]:
     normalized = []
     for raw in lines:

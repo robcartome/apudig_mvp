@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load l10n static list_sorting %}
+{% extends "base.html" %}{% load table_actions %}{% load l10n static list_sorting %}
 {% block title %}Documentos de compra - APUDIG{% endblock %}
 {% block page_title %}<h2 class="page-title">Documentos de compra</h2>{% endblock %}
 {% block extra_css %}
@@ -12,7 +12,7 @@
   .purchase-list-header__actions .btn { flex: 0 0 auto; white-space: nowrap; }
   @media (max-width: 767.98px) {
     .purchase-list-header { flex-direction: column; align-items: stretch; gap: .5rem; }
-    .purchase-list-header__description { font-size: clamp(.7rem, 3.7vw, 1rem); }
+    .purchase-list-header__description { font-size: .875rem; white-space: normal; line-height: 1.4; }
     .purchase-list-header__actions { width: 100%; margin-left: 0; }
   }
 </style>
@@ -51,7 +51,7 @@
           {% sortable_header "balance" "Saldo por pagar" "text-end" %}
           <th>Recepción</th>
           {% sortable_header "status" "Estado" %}
-          <th class="text-center">Operaciones</th>
+          <th class="text-center">ACCIONES</th>
         </tr>
       </thead>
       <tbody class="small">{% for doc in page_obj %}<tr>
@@ -70,54 +70,58 @@
           <td>{% include "components/status_badge.html" with status=doc.delivery_status label=doc.delivery_status_label %}</td>
           <td>{% include "components/status_badge.html" with status=doc.document_status label=doc.get_document_status_display %}</td>
           <td class="text-center">
-            <div class="d-inline-flex gap-1 align-items-center">
-              <a href="{% url 'purchases:document_detail' doc.pk %}"
-                data-preview-url="{% url 'purchases:document_preview' doc.pk %}"
-                data-document-id="{{ doc.pk }}"
-                class="btn btn-sm btn-outline-secondary js-document-preview" title="Ver detalles" aria-label="Ver detalles">
-                <i class="ti ti-eye"></i>
-              </a>
-              {% if doc.document_status == 'DRAFT' and can_manage_purchase_documents %}
-              <a href="{% if doc.is_expense %}{% url 'purchases:expense_edit' doc.pk %}{% else %}{% url 'purchases:document_edit' doc.pk %}{% endif %}" class="btn btn-sm btn-outline-primary"
-                title="Editar documento" aria-label="Editar documento">
-                <i class="ti ti-edit"></i>
-              </a>
-              {% endif %}
-              {% if doc.document_status == 'DRAFT' and can_authorize_purchase_documents %}
-              <form method="post" action="{% url 'purchases:document_register' doc.pk %}" class="d-inline"
-                onsubmit="return confirm('¿Registrar este documento de compra? Al confirmar, se actualizará el precio de compra de los productos del detalle.')">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-success" title="Registrar documento"
-                  aria-label="Registrar documento"><i class="ti ti-circle-check"></i></button>
-              </form>
-              {% endif %}
-              {% if doc.document_status == 'REGISTERED' and doc.payment_status != 'PAID' and can_manage_purchase_documents %}
-              <button type="button" class="btn btn-sm btn-outline-primary js-quick-payment"
-                data-payment-url="{% url 'purchases:payment_create' doc.pk %}"
-                data-detail-url="{% url 'purchases:payment_create' doc.pk %}"
-                data-document="{{ doc.series }}-{{ doc.number }}"
-                data-supplier="{{ doc.supplier_name }}"
-                data-currency="{{ doc.currency }}"
-                data-balance="{{ doc.payment_balance|unlocalize }}"
-                title="Registrar pago" aria-label="Registrar pago"><i class="ti ti-cash"></i></button>
-              {% endif %}
-              {% if doc.document_status == 'REGISTERED' and can_authorize_purchase_documents %}
-              <form method="post" action="{% url 'purchases:document_cancel' doc.pk %}" class="d-inline"
-                onsubmit="return confirm('¿Anular toda la compra? Se cancelará el documento y, si generó inventario, se registrará su reversión.')">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-warning" title="Anular compra"
-                  aria-label="Anular compra"><i class="ti ti-ban"></i></button>
-              </form>
-              {% endif %}
-              {% if doc.document_status == 'DRAFT' and can_manage_purchase_documents %}
-              <form method="post" action="{% url 'purchases:document_delete' doc.pk %}" class="d-inline"
-                onsubmit="return confirm('¿Eliminar definitivamente este documento borrador?')">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar borrador"
-                  aria-label="Eliminar borrador"><i class="ti ti-trash"></i></button>
-              </form>
-              {% endif %}
-            </div>
+            {% table_actions %}
+            <a href="{% url 'purchases:document_detail' doc.pk %}"
+            data-preview-url="{% url 'purchases:document_preview' doc.pk %}"
+            data-document-id="{{ doc.pk }}"
+            class="table-action js-document-preview" title="Ver detalles" aria-label="Ver detalles">
+            <i aria-hidden="true" class="ti ti-eye"></i>
+            <span class="table-action__label">Ver detalles</span></a>
+            {% secondary_actions %}
+            {% if doc.document_status == 'DRAFT' and can_manage_purchase_documents %}
+            <a href="
+            {% if doc.is_expense %}{% url 'purchases:expense_edit' doc.pk %}{% else %}
+            {% url 'purchases:document_edit' doc.pk %}{% endif %}
+            " class="table-action"
+            title="Editar documento" aria-label="Editar documento">
+            <i aria-hidden="true" class="ti ti-edit"></i>
+            <span class="table-action__label">Editar documento</span></a>
+            {% endif %}
+{% if doc.document_status == 'DRAFT' and can_authorize_purchase_documents %}
+            <form method="post" action="{% url 'purchases:document_register' doc.pk %}" class="d-inline"
+            onsubmit="return confirm('¿Registrar este documento de compra? Al confirmar, se actualizará el precio de compra de los productos del detalle.')">
+            {% csrf_token %}
+            <button type="submit" class="table-action" title="Registrar documento"
+            aria-label="Registrar documento"><i aria-hidden="true" class="ti ti-circle-check"></i><span class="table-action__label">Registrar documento</span></button>
+            </form>
+            {% endif %}
+            {% if doc.document_status == 'REGISTERED' and doc.payment_status != 'PAID' and can_manage_purchase_documents %}
+            <button type="button" class="table-action js-quick-payment"
+            data-payment-url="{% url 'purchases:payment_create' doc.pk %}"
+            data-detail-url="{% url 'purchases:payment_create' doc.pk %}"
+            data-document="{{ doc.series }}-{{ doc.number }}"
+            data-supplier="{{ doc.supplier_name }}"
+            data-currency="{{ doc.currency }}"
+            data-balance="{{ doc.payment_balance|unlocalize }}"
+            title="Registrar pago" aria-label="Registrar pago"><i aria-hidden="true" class="ti ti-cash"></i><span class="table-action__label">Registrar pago</span></button>
+            {% endif %}
+            {% if doc.document_status == 'REGISTERED' and can_authorize_purchase_documents %}
+            <form method="post" action="{% url 'purchases:document_cancel' doc.pk %}" class="d-inline"
+            onsubmit="return confirm('¿Anular toda la compra? Se cancelará el documento y, si generó inventario, se registrará su reversión.')">
+            {% csrf_token %}
+            <button type="submit" class="table-action table-action--danger" title="Anular compra"
+            aria-label="Anular compra"><i aria-hidden="true" class="ti ti-ban"></i><span class="table-action__label">Anular compra</span></button>
+            </form>
+            {% endif %}
+            {% if doc.document_status == 'DRAFT' and can_manage_purchase_documents %}
+            <form method="post" action="{% url 'purchases:document_delete' doc.pk %}" class="d-inline"
+            onsubmit="return confirm('¿Eliminar definitivamente este documento borrador?')">
+            {% csrf_token %}
+            <button type="submit" class="table-action table-action--danger" title="Eliminar borrador"
+            aria-label="Eliminar borrador"><i aria-hidden="true" class="ti ti-trash"></i><span class="table-action__label">Eliminar borrador</span></button>
+            </form>
+            {% endif %}
+            {% endtable_actions %}
           </td>
         </tr>{% empty %}<tr>
           <td colspan="14" class="text-center text-muted py-4">No se encontraron documentos de compra.</td>

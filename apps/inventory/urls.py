@@ -20,7 +20,7 @@ from .views import (
     pricelist_bulk_import, pricelist_bulk_template,
     pricelist_bulk_import_pl, pricelist_bulk_template_pl,
     price_report,
-    product_create, product_delete, product_list, product_update,
+    product_create, product_delete, product_detail, product_list, product_set_active, product_update,
     product_quick_create, product_search, product_stock, product_stock_by_warehouse,
     stock_comparative_report,
     stock_report,
@@ -116,6 +116,8 @@ urlpatterns = [
     # Products
     path("products/", product_list, name="product_list"),
     path("products/new/", product_create, name="product_create"),
+    path("products/<uuid:pk>/", product_detail, name="product_detail"),
+    path("products/<uuid:pk>/status/", product_set_active, name="product_set_active"),
     path("products/<uuid:pk>/edit/", product_update, name="product_update"),
     path("products/<uuid:pk>/delete/", product_delete, name="product_delete"),
 

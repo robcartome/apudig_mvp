@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load table_actions %}
 {% block title %}{{ customer }} — APUDIG{% endblock %}
 {% block page_title %}<h2 class="page-title">{{ customer.legal_name }}</h2>{% endblock %}
 
@@ -105,7 +105,7 @@
               <th>Cargo</th>
               <th>Teléfono</th>
               <th>Email</th>
-              <th></th>
+              <th>ACCIONES</th>
             </tr>
           </thead>
           <tbody>
@@ -116,14 +116,17 @@
               <td class="text-muted small">{{ c.phone|default:"—" }}</td>
               <td class="text-muted small">{{ c.email|default:"—" }}</td>
               <td class="text-end">
-                <form method="post" action="{% url 'partners:contact_delete' c.pk %}"
-                      onsubmit="return confirm('¿Eliminar contacto?')">
-                  {% csrf_token %}
-                  <button type="submit" class="btn btn-sm btn-outline-danger">
-                    <i class="ti ti-trash"></i>
-                  </button>
-                </form>
-              </td>
+            {% table_actions %}
+            {% secondary_actions %}
+            <form method="post" action="{% url 'partners:contact_delete' c.pk %}"
+            onsubmit="return confirm('¿Eliminar contacto?')">
+            {% csrf_token %}
+            <button type="submit" class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar">
+            <i aria-hidden="true" class="ti ti-trash"></i>
+            <span class="table-action__label">Eliminar</span></button>
+            </form>
+            {% endtable_actions %}
+          </td>
             </tr>
             {% empty %}
             <tr>

@@ -1,4 +1,4 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}{% load table_actions %}
 {% block title %}Configuración — Administración{% endblock %}
 {% block page_title %}<h2 class="page-title">Administración</h2>{% endblock %}
 
@@ -221,23 +221,23 @@
       <thead>
         <tr>
           {% if item == "almacenes" %}
-          <th>Nombre</th><th>Sucursal</th><th>Predeterminado</th><th>Activo</th><th class="w-1">Acciones</th>
+          <th>Nombre</th><th>Sucursal</th><th>Predeterminado</th><th>Activo</th><th class="w-1">ACCIONES</th>
           {% elif item == "ubicaciones" %}
-          <th>Almacén</th><th>Código</th><th>Nombre</th><th>Activo</th><th class="w-1">Acciones</th>
+          <th>Almacén</th><th>Código</th><th>Nombre</th><th>Activo</th><th class="w-1">ACCIONES</th>
           {% elif item == "categorias" %}
-          <th>Código</th><th>Nombre</th><th>Activo</th><th class="w-1">Acciones</th>
+          <th>Código</th><th>Nombre</th><th>Activo</th><th class="w-1">ACCIONES</th>
           {% elif item == "marcas" %}
-          <th>Nombre</th><th>Activo</th><th class="w-1">Acciones</th>
+          <th>Nombre</th><th>Activo</th><th class="w-1">ACCIONES</th>
           {% elif item == "unidades" %}
-          <th>Código</th><th>Nombre</th><th class="w-1">Acciones</th>
+          <th>Código</th><th>Nombre</th><th class="w-1">ACCIONES</th>
           {% elif item == "condiciones_pago" %}
-          <th>Nombre</th><th class="text-center">Modalidad</th><th class="text-center">Vuelto</th><th class="text-center">Días</th><th class="text-center">Activo</th><th class="w-1">Acciones</th>
+          <th>Nombre</th><th class="text-center">Modalidad</th><th class="text-center">Vuelto</th><th class="text-center">Días</th><th class="text-center">Activo</th><th class="w-1">ACCIONES</th>
           {% elif item == "medios_pago" %}
-          <th>Nombre</th><th>Tipo</th><th>Cuenta bancaria</th><th class="text-center">Activo</th><th class="w-1">Acciones</th>
+          <th>Nombre</th><th>Tipo</th><th>Cuenta bancaria</th><th class="text-center">Activo</th><th class="w-1">ACCIONES</th>
           {% elif item == "categorias_gasto" %}
-          <th>Código</th><th>Nombre</th><th class="text-center">Estado</th><th class="w-1">Acciones</th>
+          <th>Código</th><th>Nombre</th><th class="text-center">Estado</th><th class="w-1">ACCIONES</th>
           {% elif item == "cuentas_bancarias" %}
-          <th>Banco / cuenta</th><th>Número</th><th>Moneda</th><th>Tipo</th><th>Cuenta contable</th><th class="text-end">Límite</th><th class="text-center">Estado</th><th class="w-1">Acciones</th>
+          <th>Banco / cuenta</th><th>Número</th><th>Moneda</th><th>Tipo</th><th>Cuenta contable</th><th class="text-end">Límite</th><th class="text-center">Estado</th><th class="w-1">ACCIONES</th>
           {% endif %}
         </tr>
       </thead>
@@ -253,8 +253,11 @@
             {% else %}<span class="badge bg-secondary-lt text-secondary">Inactivo</span>{% endif %}
           </td>
           <td>
-            <a href="{% url 'inventory:warehouse_update' obj.pk %}" class="btn btn-sm btn-outline-primary me-1"><i class="ti ti-pencil"></i></a>
-            <a href="{% url 'inventory:warehouse_delete' obj.pk %}" class="btn btn-sm btn-outline-danger"><i class="ti ti-trash"></i></a>
+            {% table_actions %}
+            {% secondary_actions %}
+            <a href="{% url 'inventory:warehouse_update' obj.pk %}" class="table-action" title="Editar" aria-label="Editar"><i aria-hidden="true" class="ti ti-pencil"></i><span class="table-action__label">Editar</span></a>
+<a href="{% url 'inventory:warehouse_delete' obj.pk %}" class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar"><i aria-hidden="true" class="ti ti-trash"></i><span class="table-action__label">Eliminar</span></a>
+            {% endtable_actions %}
           </td>
 
           {% elif item == "ubicaciones" %}
@@ -266,8 +269,11 @@
             {% else %}<span class="badge bg-secondary-lt text-secondary">Inactivo</span>{% endif %}
           </td>
           <td>
-            <a href="{% url 'inventory:warehouse_location_update' obj.pk %}" class="btn btn-sm btn-outline-primary me-1"><i class="ti ti-pencil"></i></a>
-            <a href="{% url 'inventory:warehouse_location_delete' obj.pk %}" class="btn btn-sm btn-outline-danger"><i class="ti ti-trash"></i></a>
+            {% table_actions %}
+            {% secondary_actions %}
+            <a href="{% url 'inventory:warehouse_location_update' obj.pk %}" class="table-action" title="Editar" aria-label="Editar"><i aria-hidden="true" class="ti ti-pencil"></i><span class="table-action__label">Editar</span></a>
+<a href="{% url 'inventory:warehouse_location_delete' obj.pk %}" class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar"><i aria-hidden="true" class="ti ti-trash"></i><span class="table-action__label">Eliminar</span></a>
+            {% endtable_actions %}
           </td>
 
           {% elif item == "categorias" %}
@@ -278,8 +284,11 @@
             {% else %}<span class="badge bg-secondary-lt text-secondary">Inactivo</span>{% endif %}
           </td>
           <td>
-            <a href="{% url 'inventory:category_update' obj.pk %}" class="btn btn-sm btn-outline-primary me-1"><i class="ti ti-pencil"></i></a>
-            <a href="{% url 'inventory:category_delete' obj.pk %}" class="btn btn-sm btn-outline-danger"><i class="ti ti-trash"></i></a>
+            {% table_actions %}
+            {% secondary_actions %}
+            <a href="{% url 'inventory:category_update' obj.pk %}" class="table-action" title="Editar" aria-label="Editar"><i aria-hidden="true" class="ti ti-pencil"></i><span class="table-action__label">Editar</span></a>
+<a href="{% url 'inventory:category_delete' obj.pk %}" class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar"><i aria-hidden="true" class="ti ti-trash"></i><span class="table-action__label">Eliminar</span></a>
+            {% endtable_actions %}
           </td>
 
           {% elif item == "marcas" %}
@@ -289,16 +298,22 @@
             {% else %}<span class="badge bg-secondary-lt text-secondary">Inactivo</span>{% endif %}
           </td>
           <td>
-            <a href="{% url 'inventory:brand_update' obj.pk %}" class="btn btn-sm btn-outline-primary me-1"><i class="ti ti-pencil"></i></a>
-            <a href="{% url 'inventory:brand_delete' obj.pk %}" class="btn btn-sm btn-outline-danger"><i class="ti ti-trash"></i></a>
+            {% table_actions %}
+            {% secondary_actions %}
+            <a href="{% url 'inventory:brand_update' obj.pk %}" class="table-action" title="Editar" aria-label="Editar"><i aria-hidden="true" class="ti ti-pencil"></i><span class="table-action__label">Editar</span></a>
+<a href="{% url 'inventory:brand_delete' obj.pk %}" class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar"><i aria-hidden="true" class="ti ti-trash"></i><span class="table-action__label">Eliminar</span></a>
+            {% endtable_actions %}
           </td>
 
           {% elif item == "unidades" %}
           <td><code>{{ obj.code }}</code></td>
           <td>{{ obj.name }}</td>
           <td>
-            <a href="{% url 'inventory:unit_update' obj.pk %}" class="btn btn-sm btn-outline-primary me-1"><i class="ti ti-pencil"></i></a>
-            <a href="{% url 'inventory:unit_delete' obj.pk %}" class="btn btn-sm btn-outline-danger"><i class="ti ti-trash"></i></a>
+            {% table_actions %}
+            {% secondary_actions %}
+            <a href="{% url 'inventory:unit_update' obj.pk %}" class="table-action" title="Editar" aria-label="Editar"><i aria-hidden="true" class="ti ti-pencil"></i><span class="table-action__label">Editar</span></a>
+<a href="{% url 'inventory:unit_delete' obj.pk %}" class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar"><i aria-hidden="true" class="ti ti-trash"></i><span class="table-action__label">Eliminar</span></a>
+            {% endtable_actions %}
           </td>
 
           {% elif item == "condiciones_pago" %}
@@ -315,8 +330,11 @@
             {% else %}<span class="badge bg-secondary-lt text-secondary">Inactivo</span>{% endif %}
           </td>
           <td>
-            <a href="{% url 'sales:payment_method_update' obj.pk %}" class="btn btn-sm btn-outline-primary me-1"><i class="ti ti-pencil"></i></a>
-            <a href="{% url 'sales:payment_method_delete' obj.pk %}" class="btn btn-sm btn-outline-danger"><i class="ti ti-trash"></i></a>
+            {% table_actions %}
+            {% secondary_actions %}
+            <a href="{% url 'sales:payment_method_update' obj.pk %}" class="table-action" title="Editar" aria-label="Editar"><i aria-hidden="true" class="ti ti-pencil"></i><span class="table-action__label">Editar</span></a>
+<a href="{% url 'sales:payment_method_delete' obj.pk %}" class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar"><i aria-hidden="true" class="ti ti-trash"></i><span class="table-action__label">Eliminar</span></a>
+            {% endtable_actions %}
           </td>
 
           {% elif item == "medios_pago" %}
@@ -328,17 +346,23 @@
             {% else %}<span class="badge bg-secondary-lt text-secondary">Inactivo</span>{% endif %}
           </td>
           <td>
-            <a href="{% url 'sales:means_of_payment_update' obj.pk %}" class="btn btn-sm btn-outline-primary me-1"><i class="ti ti-pencil"></i></a>
-            <a href="{% url 'sales:means_of_payment_delete' obj.pk %}" class="btn btn-sm btn-outline-danger"><i class="ti ti-trash"></i></a>
+            {% table_actions %}
+            {% secondary_actions %}
+            <a href="{% url 'sales:means_of_payment_update' obj.pk %}" class="table-action" title="Editar" aria-label="Editar"><i aria-hidden="true" class="ti ti-pencil"></i><span class="table-action__label">Editar</span></a>
+<a href="{% url 'sales:means_of_payment_delete' obj.pk %}" class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar"><i aria-hidden="true" class="ti ti-trash"></i><span class="table-action__label">Eliminar</span></a>
+            {% endtable_actions %}
           </td>
           {% elif item == "categorias_gasto" %}
           <td><code>{{ obj.code }}</code></td><td>{{ obj.name }}</td>
           <td class="text-center">{% if obj.active %}<span class="badge bg-success-lt text-success">Activo</span>{% else %}<span class="badge bg-secondary-lt text-secondary">Inactivo</span>{% endif %}</td>
-          <td><div class="d-flex gap-1">
-            <a href="{% url 'purchases:expense_category_update' obj.pk %}" class="btn btn-sm btn-outline-primary" title="Editar"><i class="ti ti-pencil"></i></a>
-            <form method="post" action="{% url 'purchases:expense_category_toggle' obj.pk %}">{% csrf_token %}<button class="btn btn-sm {% if obj.active %}btn-outline-secondary{% else %}btn-outline-success{% endif %}" title="{% if obj.active %}Desactivar{% else %}Activar{% endif %}"><i class="ti {% if obj.active %}ti-toggle-right{% else %}ti-toggle-left{% endif %}"></i></button></form>
-            <a href="{% url 'purchases:expense_category_delete' obj.pk %}" class="btn btn-sm btn-outline-danger" title="Eliminar"><i class="ti ti-trash"></i></a>
-          </div></td>
+          <td>
+            {% table_actions %}
+            {% secondary_actions %}
+            <a href="{% url 'purchases:expense_category_update' obj.pk %}" class="table-action" title="Editar" aria-label="Editar"><i aria-hidden="true" class="ti ti-pencil"></i><span class="table-action__label">Editar</span></a>
+<form method="post" action="{% url 'purchases:expense_category_toggle' obj.pk %}">{% csrf_token %}<button class="table-action" title="{% if obj.active %}Desactivar{% else %} Activar{% endif %}" aria-label="{% if obj.active %}Desactivar{% else %} Activar{% endif %}"><i aria-hidden="true" class="ti {% if obj.active %}ti-toggle-right{% else %} ti-toggle-left{% endif %}"></i><span class="table-action__label">{% if obj.active %}Desactivar{% else %} Activar{% endif %}</span></button></form>
+            <a href="{% url 'purchases:expense_category_delete' obj.pk %}" class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar"><i aria-hidden="true" class="ti ti-trash"></i><span class="table-action__label">Eliminar</span></a>
+            {% endtable_actions %}
+          </td>
           {% elif item == "cuentas_bancarias" %}
           <td><strong>{{ obj.bank.name }}</strong><div class="small text-muted">{{ obj.name }}</div></td>
           <td><code>{{ obj.masked_number }}</code>{% if obj.cci %}<div class="small text-muted">CCI registrado</div>{% endif %}</td>
@@ -347,10 +371,13 @@
           <td>{% if obj.accounting_account %}<code>{{ obj.accounting_account }}</code>{% else %}—{% endif %}</td>
           <td class="text-end">{% if obj.max_transfer_amount %}{{ obj.currency|currency_symbol }} {{ obj.max_transfer_amount|floatformat:2 }}{% else %}<span class="text-muted">Sin límite</span>{% endif %}</td>
           <td class="text-center">{% if obj.active %}<span class="badge bg-success-lt text-success">Activa</span>{% else %}<span class="badge bg-secondary-lt text-secondary">Inactiva</span>{% endif %}</td>
-          <td><div class="d-flex gap-1">
-            <a href="{% url 'treasury:bank_account_update' obj.pk %}" class="btn btn-sm btn-outline-primary" title="Editar"><i class="ti ti-pencil"></i></a>
-            <form method="post" action="{% url 'treasury:bank_account_toggle' obj.pk %}">{% csrf_token %}<button class="btn btn-sm {% if obj.active %}btn-outline-secondary{% else %}btn-outline-success{% endif %}" title="{% if obj.active %}Desactivar{% else %}Activar{% endif %}"><i class="ti {% if obj.active %}ti-toggle-right{% else %}ti-toggle-left{% endif %}"></i></button></form>
-          </div></td>
+          <td>
+            {% table_actions %}
+            {% secondary_actions %}
+            <a href="{% url 'treasury:bank_account_update' obj.pk %}" class="table-action" title="Editar" aria-label="Editar"><i aria-hidden="true" class="ti ti-pencil"></i><span class="table-action__label">Editar</span></a>
+<form method="post" action="{% url 'treasury:bank_account_toggle' obj.pk %}">{% csrf_token %}<button class="table-action" title="{% if obj.active %}Desactivar{% else %} Activar{% endif %}" aria-label="{% if obj.active %}Desactivar{% else %} Activar{% endif %}"><i aria-hidden="true" class="ti {% if obj.active %}ti-toggle-right{% else %} ti-toggle-left{% endif %}"></i><span class="table-action__label">{% if obj.active %}Desactivar{% else %} Activar{% endif %}</span></button></form>
+            {% endtable_actions %}
+          </td>
           {% endif %}
         </tr>
         {% empty %}
