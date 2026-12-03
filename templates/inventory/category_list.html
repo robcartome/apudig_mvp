@@ -38,6 +38,7 @@
         <tr>
           <th>Código</th>
           <th>Nombre</th>
+          <th>Familia / prefijo</th>
           <th class="text-center">Estado</th>
           <th class="text-center">Productos</th>
           <th>ACCIONES</th>
@@ -48,6 +49,7 @@
         <tr>
           <td>{{ obj.code }}</td>
           <td>{{ obj.name }}</td>
+          <td>{{ obj.family|default:"Sin familia" }}{% if obj.numbering_prefix %}<div class="text-muted">{{ obj.numbering_prefix }}</div>{% endif %}</td>
           <td class="text-center">
             {% if obj.active %}
             <span class="badge bg-success-lt">Activa</span>
@@ -72,7 +74,7 @@
         </tr>
         {% empty %}
         <tr>
-          <td colspan="5" class="text-center text-muted py-4">
+          <td colspan="6" class="text-center text-muted py-4">
             No hay categorías{% if query %} que coincidan con "{{ query }}"{% endif %}.
           </td>
         </tr>

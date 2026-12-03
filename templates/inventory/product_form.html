@@ -21,11 +21,10 @@
 
 <form method="post" enctype="multipart/form-data" novalidate>
 {% csrf_token %}
-{% if form.errors or unit_formset.errors or supplier_formset.errors %}
+{% if form.only_duplicate_sku_error and not unit_formset.total_error_count and not supplier_formset.total_error_count %}
+<div class="alert alert-warning" role="alert"><i class="ti ti-info-circle me-1" aria-hidden="true"></i>Este SKU ya está registrado.</div>
+{% elif form.errors or unit_formset.errors or supplier_formset.errors %}
   {% include "components/form_errors_alert.html" %}
-{% endif %}
-{% if form.non_field_errors %}
-<div class="alert alert-danger">{{ form.non_field_errors.0 }}</div>
 {% endif %}
 <div class="row">
 
@@ -43,9 +42,20 @@
 
         <div class="row">
           <div class="col-md-6 mb-3">
-            <label class="form-label required">SKU</label>
-            {{ form.sku }}
-            {% if form.sku.errors %}<div class="text-danger small mt-1">{{ form.sku.errors.0 }}</div>{% endif %}
+            <label class="form-label required" for="id_sku">SKU
+              <i class="ti ti-help-circle text-muted" tabindex="0" role="img" aria-label="El código automático se asigna al guardar y puede cambiar si otro usuario registra un producto. Los productos utilizados conservan su SKU." title="El código automático se asigna al guardar y puede cambiar si otro usuario registra un producto. Los productos utilizados conservan su SKU."></i>
+            </label>
+            <div id="product-code-mode" hidden>
+              {{ form.code_mode }}
+            </div>
+            <noscript><style>#product-code-mode { display: block !important; }</style>{{ form.code_mode.label_tag }}</noscript>
+            <div class="input-group">
+              {{ form.sku }}
+              <button type="button" id="toggle-product-code" class="btn btn-outline-secondary" hidden><i aria-hidden="true" class="ti ti-pencil"></i></button>
+            </div>
+            <div id="product-code-status" class="form-hint" aria-live="polite" data-url="{% url 'inventory:api_product_code_preview' %}" data-editing="{% if object %}true{% else %}false{% endif %}" data-bound="{% if form.is_bound %}true{% else %}false{% endif %}"></div>
+            {{ form.code_mode.errors }}
+            {% if form.sku.errors and not form.only_duplicate_sku_error %}<div class="text-danger small mt-1">{{ form.sku.errors.0 }}</div>{% endif %}
           </div>
           <div class="col-md-6 mb-3">
             <label class="form-label">Código de barras</label>
@@ -280,17 +290,22 @@
     <div class="card mb-3">
       <div class="card-header"><h3 class="card-title">Clasificación</h3></div>
       <div class="card-body">
+        {% if not form.family.field.queryset.exists or not form.category.field.queryset.exists %}
+        <div class="alert alert-warning" role="status">
+          {% if not form.family.field.queryset.exists %}No hay familias disponibles. <a href="{% url 'inventory:family_create' %}">Crear familia</a>.{% endif %}
+          {% if not form.category.field.queryset.exists %}No hay categorías disponibles. <a href="{% url 'inventory:category_create' %}">Crear categoría</a>.{% endif %}
+          Puedes guardar el producto con un SKU manual y clasificarlo después.
+        </div>
+        {% endif %}
+        <div class="form-hint mb-3">La familia y la categoría son opcionales. El SKU automático requiere una familia y categoría numerada y habilitada.</div>
         <div class="mb-3">
+          <label class="form-label" for="id_family">Familia</label>
+          {{ form.family }}{{ form.family.errors }}
+        </div><div class="mb-3">
           <label class="form-label">Categoría</label>
-          {{ form.category }}
-          <select id="category-select" class="remote-select-js w-100"
-                  data-url="{% url 'inventory:api_category_search' %}"
-                  data-hidden-id="{{ form.category.id_for_label }}"
-                  data-placeholder="Buscar categoría…">
-            {% if form.instance.category_id %}
-            <option value="{{ form.instance.category_id }}" selected>{{ form.instance.category }}</option>
-            {% endif %}
-          </select>
+          {{ form.category }}{{ form.category.errors }}
+          {{ form.category_families|json_script:"product-category-families" }}
+
         </div>
         <div class="mb-3">
           <label class="form-label">Marca</label>

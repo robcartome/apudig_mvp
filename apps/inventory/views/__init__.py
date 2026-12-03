@@ -12,6 +12,7 @@ from .api import (
     supplier_search,
 )
 from .masters import (
+    family_list, family_create, family_update, family_delete,
     admin_panel,
     bulk_import,
     bulk_import_errors,
@@ -81,6 +82,10 @@ from .reports import (
 )
 
 __all__ = [
+    "family_list",
+    "family_create",
+    "family_update",
+    "family_delete",
     "admin_panel",
     "adjustment_create",
     "brand_search",

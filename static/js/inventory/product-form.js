@@ -37,6 +37,95 @@
 
   document.querySelectorAll('.remote-select-js').forEach(initRemoteSelect2);
 
+  const familySelect = document.getElementById('id_family');
+  const categorySelect = document.getElementById('id_category');
+  const categoryMap = document.getElementById('product-category-families');
+  if (familySelect && categorySelect && categoryMap) {
+    const families = JSON.parse(categoryMap.textContent);
+    const options = Array.from(categorySelect.options).map(option => option.cloneNode(true));
+    function filterCategories(clear) {
+      const current = clear ? '' : categorySelect.value;
+      categorySelect.replaceChildren(...options.filter(option => !option.value || families[option.value] === familySelect.value).map(option => option.cloneNode(true)));
+      categorySelect.value = current;
+    }
+    familySelect.addEventListener('change', () => filterCategories(true));
+    filterCategories(false);
+  }
+
+  const mode = document.getElementById('id_code_mode');
+  const sku = document.getElementById('id_sku');
+  const status = document.getElementById('product-code-status');
+  const toggle = document.getElementById('toggle-product-code');
+  if (mode && sku && status && toggle && categorySelect) {
+    let suggested = '', latest = '', enabled = false, requestNumber = 0;
+    const editing = status.dataset.editing === 'true';
+    let manualValue = mode.value === 'automatic' ? '' : sku.value;
+    if (mode.value === 'automatic') sku.value = '';
+    let userChose = editing || status.dataset.bound === 'true';
+    if (!userChose) mode.value = 'manual';
+    toggle.hidden = false;
+
+    function applyMode() {
+      const automatic = mode.value === 'automatic';
+      sku.readOnly = automatic;
+      sku.placeholder = automatic ? (suggested || 'Seleccione una categoría habilitada') : 'Ingrese el SKU';
+      const action = automatic ? 'Ingresar código manualmente' : 'Crear código automático';
+      const detail = latest ? ' Último código registrado: ' + latest + '.' : ' No hay un código anterior registrado.';
+      toggle.title = action + detail;
+      toggle.setAttribute('aria-label', action + detail);
+      toggle.querySelector('i').className = automatic ? 'ti ti-pencil' : 'ti ti-history';
+
+    }
+    sku.addEventListener('input', () => { manualValue = sku.value; userChose = true; });
+    toggle.addEventListener('click', () => {
+      userChose = true;
+      if (mode.value === 'automatic') {
+        mode.value = 'manual';
+        sku.value = manualValue;
+        applyMode();
+        sku.focus();
+      } else if (!enabled) {
+        status.textContent = 'El código automático requiere una familia y categoría habilitada. Ingresa un SKU manual.';
+      } else {
+        manualValue = sku.value;
+        mode.value = 'automatic';
+        sku.value = '';
+        applyMode();
+      }
+    });
+    async function refreshSuggestion() {
+      const request = ++requestNumber;
+      suggested = ''; latest = ''; enabled = false;
+      if (!categorySelect.value) {
+        if (mode.value === 'automatic') { mode.value = 'manual'; sku.value = manualValue; }
+        status.textContent = 'El código automático requiere una familia y categoría habilitada; puedes ingresar un SKU manual.';
+        applyMode(); return;
+      }
+      try {
+        const response = await fetch(status.dataset.url + '?category=' + encodeURIComponent(categorySelect.value), {credentials: 'same-origin'});
+        const result = await response.json();
+        if (request !== requestNumber) return;
+        if (!response.ok) {
+          if (mode.value === 'automatic') { mode.value = 'manual'; sku.value = manualValue; }
+          status.textContent = 'El código automático requiere una familia y categoría habilitada; puedes ingresar un SKU manual.';
+          applyMode(); return;
+        }
+        suggested = result.suggested_code;
+        latest = result.highest_code || '';
+        enabled = result.enabled && !result.exhausted;
+        if (!enabled && mode.value === 'automatic') { mode.value = 'manual'; sku.value = manualValue; }
+        if (!userChose && !editing) mode.value = enabled ? 'automatic' : 'manual';
+        status.textContent = !result.enabled ? 'La generación automática aún no está habilitada para esta categoría.' : result.exhausted ? 'La categoría alcanzó su límite de códigos.' : result.capacity_warning ? 'La categoría se acerca al límite de códigos.' : '';
+        applyMode();
+      } catch (_) {
+        if (request === requestNumber) { status.textContent = 'No se pudo consultar el código sugerido.'; applyMode(); }
+      }
+    }
+    categorySelect.addEventListener('change', refreshSuggestion);
+    familySelect.addEventListener('change', refreshSuggestion);
+    applyMode(); refreshSuggestion();
+  }
+
   const MAX_IMAGE_DIMENSION = 1920;
   const TARGET_IMAGE_SIZE = 1.2 * 1024 * 1024;
   const MAX_TOTAL_IMAGE_SIZE = 4 * 1024 * 1024;

@@ -9,7 +9,7 @@ from apps.core.currency import currency_choices
 
 from apps.partners.models import Carrier, Customer, DocumentType, Supplier
 
-from .models import Brand, Category, Movement, MovementDetail, MovementType, PriceList, Product, ProductPrice, ProductSupplier, ProductUnit, Unit, Warehouse, WarehouseLocation
+from .models import ProductFamily, Brand, Category, Movement, MovementDetail, MovementType, PriceList, Product, ProductPrice, ProductSupplier, ProductUnit, Unit, Warehouse, WarehouseLocation
 from .product_image_storage import ProductImageStorageError, inspect_product_image
 
 _text = {"class": "form-control"}
@@ -17,26 +17,87 @@ _select = {"class": "form-select"}
 _check = {"class": "form-check-input"}
 
 
+class ProductFamilyForm(forms.ModelForm):
+    class Meta:
+        model = ProductFamily
+        labels = {"code": "Código", "name": "Nombre", "active": "Activa"}
+        fields = ("code", "name", "active")
+        widgets = {"code": forms.TextInput(attrs=_text), "name": forms.TextInput(attrs=_text), "active": forms.CheckboxInput(attrs=_check)}
+
+    def __init__(self, *args, company=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance.company = company
+        if not self.instance._state.adding and (self.instance.last_category_number or self.instance.categories.exists()):
+            self.fields["code"].disabled = True
+
+    def clean(self):
+        data = super().clean()
+        if not self.instance.company_id:
+            raise forms.ValidationError("Selecciona una empresa.")
+        if ProductFamily.objects.filter(company=self.instance.company, code=data.get("code")).exclude(pk=self.instance.pk).exists():
+            self.add_error("code", "El código ya existe en esta empresa.")
+        return data
+
+
 class CategoryForm(forms.ModelForm):
+    enable_product_codes = forms.BooleanField(required=False, label="Generar SKU automáticamente para esta categoría", widget=forms.CheckboxInput(attrs=_check), help_text="La categoría debe tener familia y numeración. La siguiente numeración considera los SKU existentes de la empresa.")
+    numbering_mode = forms.ChoiceField(label="Numeración", required=False, choices=(("legacy", "Conservar código / sin numeración"), ("automatic", "Automática"), ("manual", "Correlativo manual")), widget=forms.Select(attrs=_select))
+
     class Meta:
         model = Category
-        fields = ("code", "name", "active")
-        widgets = {
-            "code": forms.TextInput(attrs={**_text, "placeholder": "Ej: ELEC"}),
-            "name": forms.TextInput(attrs={**_text, "placeholder": "Electrónica"}),
-            "active": forms.CheckboxInput(attrs=_check),
-        }
+        labels = {"family": "Familia", "code": "Código existente (solo heredados)", "name": "Nombre", "active": "Activa"}
+        fields = ("family", "code", "name", "sequence_number", "active")
+        widgets = {"family": forms.Select(attrs=_select), "code": forms.TextInput(attrs=_text), "name": forms.TextInput(attrs=_text), "sequence_number": forms.NumberInput(attrs={**_text, "min": 1, "max": 99}), "active": forms.CheckboxInput(attrs=_check)}
 
     def __init__(self, *args, company=None, **kwargs):
         super().__init__(*args, **kwargs)
         self._company = company
+        self.instance.company = company
+        self.fields["code"].required = False
+        self.fields["family"].queryset = ProductFamily.objects.filter(company=company).filter(Q(active=True) | Q(pk=self.instance.family_id)) if company else ProductFamily.objects.none()
+        self.numbering_families = {str(f.pk): {"code": f.code, "next": f.last_category_number + 1} for f in self.fields["family"].queryset}
+        self.fields["sequence_number"].label = "Correlativo (01 a 99)"
+        self.fields["enable_product_codes"].initial = self.instance.product_codes_enabled if not self.instance._state.adding else True
+        if self.instance._state.adding:
+            self.fields["numbering_mode"].initial = "automatic"
+        if self.instance.sequence_number is not None:
+            for name in ("family", "code", "sequence_number", "numbering_mode"):
+                self.fields[name].disabled = True
+            self.fields["numbering_mode"].initial = "legacy"
+        self.order_fields(("family", "name", "numbering_mode", "sequence_number", "code", "enable_product_codes", "active"))
+
+    def clean(self):
+        data = super().clean()
+        if not self._company:
+            raise forms.ValidationError("Selecciona una empresa.")
+        mode = data.get("numbering_mode") or "legacy"
+        if self.instance.sequence_number is None:
+            if mode in ("automatic", "manual") and not data.get("family"):
+                self.add_error("family", "Selecciona una familia.")
+            if mode == "manual" and data.get("sequence_number") is None:
+                self.add_error("sequence_number", "Introduce un correlativo.")
+            if mode == "legacy":
+                data["sequence_number"] = None
+            if mode == "automatic":
+                data["sequence_number"] = None
+        if (mode == "legacy" or not self.instance._state.adding) and not data.get("code"):
+            self.add_error("code", "Introduce el código existente.")
+        code = data.get("code")
+        if code and Category.objects.filter(company=self._company, code=code).exclude(pk=self.instance.pk).exists():
+            self.add_error("code", "El código ya existe en esta empresa.")
+        return data
+
+    def _get_validation_exclusions(self):
+        exclusions = super()._get_validation_exclusions()
+        if not self.cleaned_data.get("code"):
+            exclusions.add("code")
+        return exclusions
 
     def save(self, commit=True):
+        from .services import save_category
         instance = super().save(commit=False)
-        if self._company is not None:
-            instance.company = self._company
         if commit:
-            instance.save()
+            return save_category(instance, company=self._company, automatic=self.cleaned_data.get("numbering_mode") == "automatic", sequence_number=self.cleaned_data.get("sequence_number"), enable_product_codes=self.cleaned_data.get("enable_product_codes", False))
         return instance
 
 
@@ -119,6 +180,8 @@ class WarehouseLocationForm(forms.ModelForm):
 
 
 class ProductForm(forms.ModelForm):
+    code_mode = forms.ChoiceField(label="Código interno", choices=(("manual", "Manual / conservar"), ("automatic", "Automático")), required=False, widget=forms.Select(attrs=_select))
+    family = forms.ModelChoiceField(queryset=ProductFamily.objects.none(), required=False, label="Familia", widget=forms.Select(attrs=_select))
     image_file = forms.FileField(
         required=False,
         label="Imagen del producto",
@@ -160,7 +223,7 @@ class ProductForm(forms.ModelForm):
             "price_purchase": forms.NumberInput(attrs={**_text, "step": "0.01", "placeholder": "0"}),
             "price_sale": forms.NumberInput(attrs={**_text, "step": "0.01"}),
             "tax_affectation": forms.Select(attrs={"class": "form-select"}),
-            "category": forms.HiddenInput(),
+            "category": forms.Select(attrs=_select),
             "brand": forms.HiddenInput(),
             "unit": forms.Select(attrs={"class": "form-select form-select-sm"}),
             "tracks_inventory": forms.CheckboxInput(attrs=_check),
@@ -191,25 +254,65 @@ class ProductForm(forms.ModelForm):
 
     def __init__(self, *args, company=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["sku"].required = False
         self._company = company
+        if company is not None:
+            self.instance.company = company
         if not self.is_bound and not self.instance.pk:
             self.fields["unit"].initial = Unit.objects.filter(code="NIU").first()
         max_mb = settings.PRODUCT_IMAGE_MAX_SIZE / (1024 * 1024)
         help_text = f"JPEG, PNG o WebP. Máximo {max_mb:g} MB."
         for field_name in ("image_file", "secondary_image_file", "tertiary_image_file"):
             self.fields[field_name].help_text = help_text
+        self.fields["category"].queryset = Category.objects.none()
         if company is not None:
-            self.fields["category"].queryset = Category.objects.filter(
-                company=company, active=True
-            ).order_by("name")
-            self.fields["brand"].queryset = Brand.objects.filter(
-                company=company, active=True
-            ).order_by("name")
+            current = self.instance.category if self.instance.category_id else None
+            current_family_id = current.family_id if current else None
+            self.fields["family"].queryset = ProductFamily.objects.filter(company=company).filter(Q(active=True) | Q(pk=current_family_id))
+            if not self.is_bound:
+                self.initial["family"] = current_family_id
+            categories = Category.objects.filter(company=company).filter(Q(active=True) | Q(pk=self.instance.category_id)).select_related("family")
+            self.fields["category"].queryset = categories.order_by("name")
+            self.category_families = {str(c.pk): str(c.family_id) if c.family_id else "" for c in categories}
+            self.fields["brand"].queryset = Brand.objects.filter(company=company, active=True).order_by("name")
+        else:
+            self.fields["brand"].queryset = Brand.objects.none()
+            self.category_families = {}
+
+    def clean(self):
+        data = super().clean()
+        family, category = data.get("family"), data.get("category")
+        if not self._company:
+            raise forms.ValidationError("Selecciona una empresa.")
+        if category and category.family_id != (family.pk if family else None):
+            self.add_error("category", "La categoría no corresponde a la familia seleccionada.")
+        if data.get("sku") in {"VARIOS-COT", "VARIOS-POS"} and (self.instance._state.adding or self.instance.sku != data.get("sku")):
+            self.add_error("sku", "Código reservado para operaciones técnicas.")
+        automatic = data.get("code_mode") == "automatic"
+        if automatic:
+            if not self.instance._state.adding:
+                from .product_codes import has_product_operations
+                if has_product_operations(self.instance):
+                    self.add_error("code_mode", "El SKU de un producto con operaciones no puede cambiarse.")
+            if not family or not category or not category.family_id:
+                self.add_error("category", "El código automático requiere una familia y categoría. También puedes ingresar un SKU manual.")
+            elif not category.product_codes_enabled or not category.active or not family.active:
+                self.add_error("category", "La generación automática no está habilitada para esta categoría. Ingresa un SKU manual.")
+            data["sku"] = ""
+        elif not data.get("sku"):
+            self.add_error("sku", "Introduce un código manual.")
+        return data
+
+    @property
+    def only_duplicate_sku_error(self):
+        errors = self.errors.as_data()
+        return set(errors) == {"sku"} and all(error.code == "duplicate_sku" for error in errors["sku"])
 
     def save(self, commit=True):
         instance = super().save(commit=False)
         if self._company is not None:
             instance.company = self._company
+        instance._automatic_code = self.cleaned_data.get("code_mode") == "automatic"
         if commit:
             instance.save()
         return instance

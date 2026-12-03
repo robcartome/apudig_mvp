@@ -1,16 +1,58 @@
 import uuid
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
+from django.db.models.deletion import ProtectedError
+from django.db.models.signals import pre_delete
+from django.dispatch import receiver
 from django.conf import settings
 from django.db import models, transaction
 from django.db.models import Max, Q
 from django.utils import timezone
 
-from apps.core.managers import CompanyScopedManager
+from apps.core.managers import CompanyScopedManager, CompanyScopedQuerySet
 from apps.core.models import TimeStampedModel
 
 
 # ── Maestros ──────────────────────────────────────────────────────────────────
+
+class ProductFamily(TimeStampedModel):
+    objects = CompanyScopedManager()
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey("companies.Company", on_delete=models.PROTECT, related_name="product_families")
+    code = models.CharField(max_length=2, validators=[RegexValidator(r"^[A-Z0-9]{2}$", "Usa dos caracteres: letras mayúsculas de A a Z o dígitos de 0 a 9.")])
+    name = models.CharField(max_length=255)
+    active = models.BooleanField(default=True)
+    last_category_number = models.PositiveSmallIntegerField(default=0, editable=False)
+
+    class Meta:
+        db_table = "product_families"
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=("company", "code"), name="uniq_family_company_code"),
+            models.CheckConstraint(condition=Q(last_category_number__lte=99), name="family_counter_range"),
+            models.CheckConstraint(condition=Q(code__regex=r"^[A-Z0-9]{2}$"), name="family_code_format"),
+        ]
+
+    def __str__(self):
+        return f"{self.code} — {self.name}"
+
+    def clean(self):
+        super().clean()
+        old = type(self).objects.filter(pk=self.pk).first()
+        if old and (old.last_category_number or old.categories.exists()):
+            if (self.code, self.company_id) != (old.code, old.company_id):
+                raise ValidationError("No se puede cambiar el código o empresa de una familia utilizada.")
+
+    def save(self, *args, **kwargs):
+        with transaction.atomic(using=kwargs.get("using")):
+            old = type(self).objects.select_for_update().filter(pk=self.pk).first()
+            if old:
+                self.last_category_number = old.last_category_number
+            self.full_clean()
+            return super().save(*args, **kwargs)
+
 
 class Category(TimeStampedModel):
     objects = CompanyScopedManager()
@@ -19,6 +61,10 @@ class Category(TimeStampedModel):
         "companies.Company", on_delete=models.CASCADE,
         related_name="categories", null=True, blank=True,
     )
+    family = models.ForeignKey(ProductFamily, on_delete=models.PROTECT, related_name="categories", null=True, blank=True)
+    sequence_number = models.PositiveSmallIntegerField(null=True, blank=True)
+    product_codes_enabled = models.BooleanField(default=False, help_text="Confirmar conciliación antes de habilitar códigos automáticos.")
+    product_code_limit = models.PositiveSmallIntegerField(default=999, choices=((999, "999"), (9999, "9999")))
     code = models.CharField(max_length=50)
     name = models.CharField(max_length=255)
     active = models.BooleanField(default=True)
@@ -27,9 +73,50 @@ class Category(TimeStampedModel):
         db_table = "categories"
         ordering = ["name"]
         unique_together = (("company", "code"),)
+        constraints = [
+            models.CheckConstraint(condition=Q(product_code_limit__in=(999, 9999)), name="category_product_code_limit"),
+            models.UniqueConstraint(fields=("family", "sequence_number"), name="uniq_family_category_number"),
+            models.CheckConstraint(condition=Q(sequence_number__isnull=True) | Q(family__isnull=False, sequence_number__gte=1, sequence_number__lte=99), name="category_number_range"),
+        ]
 
     def __str__(self) -> str:
         return self.name
+
+    @property
+    def numbering_prefix(self):
+        return f"{self.family.code}{self.sequence_number:02d}" if self.family_id and self.sequence_number else ""
+
+    def clean(self):
+        super().clean()
+        if self.family_id and (not self.company_id or self.family.company_id != self.company_id):
+            raise ValidationError({"family": "La familia debe pertenecer a la misma empresa."})
+        if self.product_codes_enabled and (not self.family_id or self.sequence_number is None):
+            raise ValidationError("Configura la numeración de categoría antes de habilitar SKU automáticos.")
+        old = type(self).objects.filter(pk=self.pk).first()
+        if old and old.sequence_number is not None:
+            if (self.company_id, self.family_id, self.sequence_number, self.code) != (old.company_id, old.family_id, old.sequence_number, old.code):
+                raise ValidationError("La numeración consolidada no se puede modificar; desactiva la categoría.")
+
+    def save(self, *args, **kwargs):
+        if self.company_id and self.family_id and not getattr(self, "_number_reserved", False):
+            from .services import save_category
+            return save_category(self, company=self.company, sequence_number=self.sequence_number)
+        self.clean()
+        return super().save(*args, **kwargs)
+
+
+@receiver(pre_delete, sender=ProductFamily)
+def protect_used_family(sender, instance, using, **kwargs):
+    family = ProductFamily.objects.using(using).select_for_update().get(pk=instance.pk)
+    if family.last_category_number or family.categories.exists():
+        raise ProtectedError("Desactiva la familia: conserva relaciones o numeración.", [instance])
+
+
+@receiver(pre_delete, sender=Category)
+def protect_numbered_category(sender, instance, using, **kwargs):
+    category = Category.objects.using(using).select_for_update().get(pk=instance.pk)
+    if category.sequence_number is not None or category.products.exists():
+        raise ProtectedError("Desactiva la categoría: conserva productos o numeración.", [instance])
 
 
 class Brand(TimeStampedModel):
@@ -96,8 +183,29 @@ class PriceList(TimeStampedModel):
         return self.name
 
 
+class ProductQuerySet(CompanyScopedQuerySet):
+    def update(self, **kwargs):
+        if {"sku", "company", "company_id"}.intersection(kwargs):
+            raise ValidationError("Para cambiar la identidad usa product.save() y sus validaciones.")
+        return super().update(**kwargs)
+
+    def bulk_create(self, objs, **kwargs):
+        if any(kwargs.get(option) for option in ("ignore_conflicts", "update_conflicts")):
+            raise ValidationError("Las altas de productos no pueden omitir conflictos de identidad.")
+        objs = list(objs)
+        with transaction.atomic(using=self.db):
+            for obj in sorted(objs, key=lambda item: (str(item.company_id), str(item.pk))):
+                obj.save(force_insert=True, using=self.db)
+        return objs
+
+
+class ProductManager(CompanyScopedManager):
+    def get_queryset(self):
+        return ProductQuerySet(self.model, using=self._db)
+
+
 class Product(TimeStampedModel):
-    objects = CompanyScopedManager()
+    objects = ProductManager()
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     company = models.ForeignKey(
         "companies.Company", on_delete=models.CASCADE,
@@ -149,6 +257,26 @@ class Product(TimeStampedModel):
                 name="idx_product_company_barcode",
             ),
         ]
+
+    def clean(self):
+        super().clean()
+        if self.category_id and str(self.category.company_id) != str(self.company_id):
+            raise ValidationError({"category": "La categoría debe pertenecer a la empresa del producto."})
+        if self.sku:
+            from .product_codes import validate_product_identity
+            old = type(self).objects.filter(pk=self.pk).first()
+            validate_product_identity(self, old)
+
+    def save(self, *args, **kwargs):
+        from .product_codes import save_product
+        try:
+            return save_product(self, automatic=getattr(self, "_automatic_code", False), save_args=args, save_kwargs=kwargs)
+        finally:
+            self._automatic_code = False
+
+    @property
+    def deletion_blocked(self):
+        return any(value for name, value in self.__dict__.items() if name.startswith("has_operation_") or name == "has_stock_usage")
 
     def __str__(self) -> str:
         return f"[{self.sku}] {self.name}"
@@ -741,3 +869,7 @@ class MovementAuditLog(models.Model):
     class Meta:
         db_table = "movement_audit_logs"
         ordering = ["-changed_at"]
+
+
+from .product_codes import protect_product_deletion
+pre_delete.connect(protect_product_deletion, sender=Product)

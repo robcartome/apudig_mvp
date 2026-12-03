@@ -1282,6 +1282,8 @@ class PosApiTest(TestCase):
             "/api/v1/pos/sales/checkout/",
             self._checkout_payload(session_id),
         )
+        self.product.active = False
+        self.product.save(update_fields=["active"])
         line_id = checkout.json()["lines"][0]["id"]
         return_key = uuid.uuid4()
         payload = {
