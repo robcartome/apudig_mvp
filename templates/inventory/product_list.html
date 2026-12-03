@@ -82,15 +82,22 @@
               <i aria-hidden="true" class="ti ti-eye"></i><span class="table-action__label">Ver detalles</span>
             </a>
             {% endif %}
-            {% secondary_actions %}
             <a href="{% url 'inventory:product_update' obj.pk %}" class="table-action" title="Editar" aria-label="Editar">
               <i aria-hidden="true" class="ti ti-edit"></i>
               <span class="table-action__label">Editar</span>
             </a>
+            {% secondary_actions %}
+            {% if obj.deletion_blocked %}
+            <span class="table-action text-muted" aria-disabled="true" title="Tiene operaciones o existencias. Puede desactivarlo."><i class="ti ti-lock"></i><span class="table-action__label">Eliminar no disponible</span></span>
+            {% else %}
             <a href="{% url 'inventory:product_delete' obj.pk %}" class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar">
               <i aria-hidden="true" class="ti ti-trash"></i>
               <span class="table-action__label">Eliminar</span>
             </a>
+            {% endif %}
+            {% if can_manage_products %}
+            <form method="post" action="{% url 'inventory:product_set_active' obj.pk %}">{% csrf_token %}<input type="hidden" name="active" value="{% if obj.active %}false{% else %}true{% endif %}"><button class="table-action" type="submit"><i class="ti ti-power"></i><span class="table-action__label">{% if obj.active %}Desactivar{% else %}Activar{% endif %}</span></button></form>
+            {% endif %}
             {% endtable_actions %}
           </td>
         </tr>

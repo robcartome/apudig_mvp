@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} — APUDIG{% endblock %}
+{% block page_title %}<h2 class="page-title">{{ title }}</h2>{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-md-7"><div class="card"><div class="card-body">
+<form method="post" novalidate>{% csrf_token %}
+{{ form.non_field_errors }}
+{% for field in form %}<div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}<div class="text-danger small">{{ field.errors }}</div>{% if field.help_text %}<div class="form-hint">{{ field.help_text }}</div>{% endif %}</div>{% endfor %}
+<p class="form-hint">Código: dos caracteres: letras mayúsculas (A a Z) o números (0 a 9). Edita el estado para activar o desactivar. El código queda protegido al utilizar la familia.</p>
+<div class="d-flex gap-2"><button class="btn btn-primary" type="submit">Guardar</button><a class="btn btn-outline-secondary" href="{% url cancel_url %}">Cancelar</a></div>
+</form></div></div></div></div>
+{% endblock %}

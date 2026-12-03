@@ -432,6 +432,8 @@ class SalesDocumentServiceTest(TestCase):
             register_inventory_movement=True,
         )
         issued = issue_sales_document(document.pk)
+        self.product.active = False
+        self.product.save(update_fields=["active"])
         void_sales_document(issued.pk, reason="Prueba")
         stock = StockByWarehouse.objects.get(
             product=self.product, warehouse=self.warehouse

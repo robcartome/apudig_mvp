@@ -3,6 +3,7 @@ from django.contrib import admin
 from .models import (
     Brand,
     Category,
+    ProductFamily,
     Movement,
     MovementDetail,
     PriceList,
@@ -16,11 +17,58 @@ from .models import (
 )
 
 
-@admin.register(Category)
-class CategoryAdmin(admin.ModelAdmin):
-    list_display = ("code", "name", "active")
+class GlobalClassificationAdmin(admin.ModelAdmin):
+    """These masters require global administration in Django admin.
+
+    Company administrators use the tenant-scoped MVT maintenance instead.
+    """
+    def has_module_permission(self, request):
+        return request.user.is_superuser
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return request.user.is_superuser
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser and (obj is None or not self.is_protected(obj))
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)
+        return actions
+
+
+@admin.register(ProductFamily)
+class ProductFamilyAdmin(GlobalClassificationAdmin):
+    list_display = ("code", "name", "company", "active", "last_category_number")
     search_fields = ("code", "name")
-    list_filter = ("active",)
+    list_filter = ("company", "active")
+    readonly_fields = ("last_category_number",)
+
+    def is_protected(self, obj):
+        return obj.last_category_number or obj.categories.exists()
+
+    def get_readonly_fields(self, request, obj=None):
+        return self.readonly_fields + (("code", "company") if obj and self.is_protected(obj) else ())
+
+
+@admin.register(Category)
+class CategoryAdmin(GlobalClassificationAdmin):
+    list_display = ("code", "name", "family", "numbering_prefix", "company", "active")
+    search_fields = ("code", "name")
+    list_filter = ("company", "active")
+    readonly_fields = ("sequence_number", "numbering_prefix")
+
+    def is_protected(self, obj):
+        return obj.sequence_number is not None or obj.products.exists()
+
+    def get_readonly_fields(self, request, obj=None):
+        return self.readonly_fields + (("code", "company", "family") if obj and obj.sequence_number is not None else ())
 
 
 @admin.register(Brand)
@@ -43,7 +91,15 @@ class PriceListAdmin(admin.ModelAdmin):
 
 
 @admin.register(Product)
-class ProductAdmin(admin.ModelAdmin):
+class ProductAdmin(GlobalClassificationAdmin):
+    def get_readonly_fields(self, request, obj=None):
+        from .product_codes import has_product_operations
+        return ("sku", "company") if obj and has_product_operations(obj) else ()
+
+    def is_protected(self, obj):
+        from .product_codes import can_delete_product
+        return not can_delete_product(obj)[0]
+
     list_display = ("sku", "name", "price_sale", "price_purchase", "category", "brand", "unit", "active")
     list_filter = ("active", "category", "brand")
     search_fields = ("name", "sku", "barcode")

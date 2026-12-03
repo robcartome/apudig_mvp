@@ -239,7 +239,7 @@ class ProductImageTest(TestCase):
         upload_mock.return_value = ProductImageUpload(expected_key, expected_thumbnail_key)
         response = self.client.post(
             reverse("inventory:product_create"),
-            data={**self.product_data(), "image_file": make_image()},
+            data={**self.product_data(), "creation_token": self.client.get(reverse("inventory:product_create")).context["form"]["creation_token"].value(), "image_file": make_image()},
         )
         self.assertRedirects(response, reverse("inventory:product_list"))
         product = Product.objects.get(sku="IMG-01")
@@ -268,6 +268,7 @@ class ProductImageTest(TestCase):
             reverse("inventory:product_create"),
             data={
                 **self.product_data(sku="IMG-03"),
+                "creation_token": self.client.get(reverse("inventory:product_create")).context["form"]["creation_token"].value(),
                 "image_file": make_image("main.png"),
                 "secondary_image_file": make_image("secondary.png"),
                 "tertiary_image_file": make_image("tertiary.png"),

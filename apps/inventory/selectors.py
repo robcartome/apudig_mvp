@@ -6,7 +6,7 @@ from decimal import Decimal
 from django.db.models import Exists, OuterRef, Prefetch, Q, Sum
 from django.utils import timezone
 
-from .models import Brand, Category, Movement, MovementDetail, MovementType, PriceList, Product, ProductPrice, ProductSupplier, StockByWarehouse, StoreProductConfig, Unit, Warehouse
+from .models import ProductFamily, Brand, Category, Movement, MovementDetail, MovementType, PriceList, Product, ProductPrice, ProductSupplier, StockByWarehouse, StoreProductConfig, Unit, Warehouse
 from .valuation import inventory_valuation
 
 
@@ -984,3 +984,10 @@ def get_movement_traceability_report(
         "rows": rows,
     }
 
+
+
+def get_product_families(*, company_id, query=""):
+    qs = ProductFamily.objects.filter(company_id=company_id) if company_id else ProductFamily.objects.none()
+    if query:
+        qs = qs.filter(Q(code__icontains=query) | Q(name__icontains=query))
+    return qs.order_by("name")

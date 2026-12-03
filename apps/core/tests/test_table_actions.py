@@ -152,14 +152,14 @@ class TableActionsTest(SimpleTestCase):
         self.assertEqual([item["title"] for item in actions["secondary"]], ["Editar", "Eliminar"])
         self.assertIn("data-table-actions-toggle", html)
 
-    def test_product_details_are_the_only_quick_action(self):
+    def test_product_details_and_edit_are_quick_actions(self):
         html = self.render_actions(
             "inventory/product_list.html", obj=SimpleNamespace(pk=RECORD_PK, name="Producto"),
             can_view_product_details=True,
         )
         actions = ActionParser(html).actions
-        self.assertEqual([item["title"] for item in actions["quick"]], ["Ver detalles"])
-        self.assertEqual([item["title"] for item in actions["secondary"]], ["Editar", "Eliminar"])
+        self.assertEqual([item["title"] for item in actions["quick"]], ["Ver detalles", "Editar"])
+        self.assertEqual([item["title"] for item in actions["secondary"]], ["Eliminar"])
 
     def test_all_templates_reserve_quick_slot_for_details_icons(self):
         for path in (Path(settings.BASE_DIR) / "templates").rglob("*.html"):
@@ -167,6 +167,6 @@ class TableActionsTest(SimpleTestCase):
             for block in re.findall(r'{% table_actions %}(.*?){% secondary_actions %}', source, re.S):
                 actions = re.findall(r'<a\b.*?</a\s*>|<button\b.*?</button>', block, re.S)
                 with self.subTest(template=path.name):
-                    self.assertLessEqual(len(actions), 1)
+                    self.assertLessEqual(len(actions), 2 if path.name == "product_list.html" else 1)
                     for action in actions:
-                        self.assertRegex(action, r'\bti-eye\b')
+                        self.assertRegex(action, r'\bti-(eye|edit)\b' if path.name == 'product_list.html' else r'\bti-eye\b')

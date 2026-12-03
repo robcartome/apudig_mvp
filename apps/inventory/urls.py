@@ -1,6 +1,8 @@
 from django.urls import path
 
+from .views.masters import product_code_preview
 from .views import (
+    family_list, family_create, family_update, family_delete,
     admin_panel,
     bulk_import,
     bulk_import_errors,
@@ -40,6 +42,7 @@ from .views import (
 app_name = "inventory"
 
 urlpatterns = [
+    path("api/products/code-preview/", product_code_preview, name="api_product_code_preview"),
     path("import/<str:entity>/", bulk_import, name="bulk_import"),
     path("import/<str:entity>/template/", bulk_import_template, name="bulk_import_template"),
     path("import/errors/<str:token>/", bulk_import_errors, name="bulk_import_errors"),
@@ -79,6 +82,11 @@ urlpatterns = [
     path("movements/exit/", exit_create, name="exit_create"),
     path("movements/transfer/", transfer_create, name="transfer_create"),
     path("movements/adjustment/", adjustment_create, name="adjustment_create"),
+
+    path("families/", family_list, name="family_list"),
+    path("families/new/", family_create, name="family_create"),
+    path("families/<uuid:pk>/edit/", family_update, name="family_update"),
+    path("families/<uuid:pk>/delete/", family_delete, name="family_delete"),
 
     # Categories
     path("categories/", category_list, name="category_list"),

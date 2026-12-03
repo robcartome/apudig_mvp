@@ -7,6 +7,10 @@ Patrón por entidad:
   Update → GET+POST /inventory/<entidad>/<pk>/editar/
   Delete → POST     /inventory/<entidad>/<pk>/eliminar/
 """
+from functools import wraps
+from django.core.exceptions import ValidationError
+from django.db.models.deletion import ProtectedError
+from apps.users.permissions import user_can_access_context
 import csv
 import io
 from uuid import uuid4
@@ -25,8 +29,8 @@ from apps.core.mixins import ActiveCompanyRequiredMixin, CompanyScopedMixin
 from apps.companies.models import Company, Store
 from apps.users.permissions import user_has_company_permission
 
-from ..forms import BulkImportForm, BrandForm, CategoryForm, ProductForm, ProductSupplierFormSet, ProductUnitFormSet, UnitForm, WarehouseForm, WarehouseLocationForm
-from ..models import Brand, Category, Product, ProductSupplier, ProductUnit, Unit, Warehouse, WarehouseLocation, PriceList, ProductPrice
+from ..forms import ProductFamilyForm, BulkImportForm, BrandForm, CategoryForm, ProductForm, ProductSupplierFormSet, ProductUnitFormSet, UnitForm, WarehouseForm, WarehouseLocationForm
+from ..models import ProductFamily, Brand, Category, Product, ProductSupplier, ProductUnit, Unit, Warehouse, WarehouseLocation, PriceList, ProductPrice
 from ..importers import (
     ENTITY_LABELS,
     build_import_template_workbook,
@@ -38,6 +42,7 @@ from ..product_image_storage import (
     upload_product_image,
 )
 from ..selectors import (
+    get_product_families,
     get_brands,
     get_categories,
     get_products,
@@ -50,6 +55,7 @@ from ..selectors import (
     search_units,
     search_warehouses,
 )
+from ..product_codes import with_product_usage, product_code_suggestion, delete_product
 from ..services import set_product_active
 
 
@@ -162,6 +168,9 @@ def bulk_import(request, entity: str):
         if err:
             return err
 
+    if entity in {"products", "categories"} and (not user_can_access_context(request.user, company.pk, getattr(request, "active_store_id", None)) or not user_has_company_permission(request.user, company.pk, "manage.inventory.products", getattr(request, "active_store_id", None))):
+        return HttpResponseForbidden("No tienes permiso para importar productos o categorías.")
+
     label = ENTITY_LABELS[entity]
     form = BulkImportForm(request.POST or None, request.FILES or None)
     error_token = ""
@@ -259,6 +268,82 @@ def bulk_import_errors(request, token: str):
 # CATEGORIES
 # ══════════════════════════════════════════════════════════════════════════════
 
+def classification_permission(manage=False):
+    def decorate(view):
+        @wraps(view)
+        def wrapped(request, *args, **kwargs):
+            if not request.user.is_authenticated:
+                return redirect("login")
+            company, err = _require_company(request)
+            if err:
+                return err
+            store_id = getattr(request, "active_store_id", None)
+            permission = "manage.inventory.products" if manage else "read.inventory.products"
+            if not user_can_access_context(request.user, company.pk, store_id) or not user_has_company_permission(request.user, company.pk, permission, store_id):
+                return HttpResponseForbidden("No tienes permiso para mantener esta clasificación.")
+            return view(request, *args, **kwargs)
+        return wrapped
+    return decorate
+
+
+def _save_classification_form(form):
+    try:
+        with transaction.atomic():
+            form.save()
+    except ValidationError as exc:
+        form.add_error(None, " ".join(exc.messages))
+    except IntegrityError:
+        form.add_error(None, "El código o correlativo ya existe en esta empresa. Revisa los datos.")
+    else:
+        return True
+    return False
+
+
+@classification_permission()
+def family_list(request):
+    company, _ = _require_company(request)
+    query = request.GET.get("q", "").strip()
+    qs = get_product_families(company_id=company.pk, query=query)
+    return render(request, "inventory/family_list.html", {"page_obj": _paginate(request, qs), "query": query})
+
+
+@classification_permission(manage=True)
+def family_create(request):
+    return _family_form(request)
+
+
+@classification_permission(manage=True)
+def family_update(request, pk):
+    return _family_form(request, pk)
+
+
+def _family_form(request, pk=None):
+    company, _ = _require_company(request)
+    obj = get_object_or_404(ProductFamily, pk=pk, company=company) if pk else None
+    form = ProductFamilyForm(request.POST or None, instance=obj, company=company)
+    if request.method == "POST" and form.is_valid() and _save_classification_form(form):
+        messages.success(request, "Familia guardada.")
+        return redirect("inventory:family_list")
+    return render(request, "inventory/family_form.html", {"form": form, "title": "Editar familia" if pk else "Nueva familia", "cancel_url": "inventory:family_list"})
+
+
+@classification_permission(manage=True)
+def family_delete(request, pk):
+    company, _ = _require_company(request)
+    obj = get_object_or_404(ProductFamily, pk=pk, company=company)
+    if request.method == "POST":
+        try:
+            with transaction.atomic():
+                obj.delete()
+        except ProtectedError:
+            messages.error(request, "La familia tiene relaciones o numeración. Desactívala desde Editar.")
+        else:
+            messages.success(request, "Familia eliminada.")
+        return redirect("inventory:family_list")
+    return render(request, "inventory/confirm_delete.html", {"object": obj, "cancel_url": "inventory:family_list"})
+
+
+@classification_permission()
 def category_list(request):
     if not request.user.is_authenticated:
         from django.shortcuts import redirect as _r
@@ -267,13 +352,14 @@ def category_list(request):
     if err:
         return err
     query = request.GET.get("q", "")
-    qs = search_categories(query, company_id=company.pk) if query else get_categories(company_id=company.pk)
+    qs = (search_categories(query, company_id=company.pk) if query else get_categories(company_id=company.pk)).select_related("family")
     page_obj = _paginate(request, qs)
     return render(request, "inventory/category_list.html", {
         "page_obj": page_obj, "query": query,
     })
 
 
+@classification_permission(manage=True)
 def category_create(request):
     if not request.user.is_authenticated:
         return redirect("login")
@@ -281,8 +367,7 @@ def category_create(request):
     if err:
         return err
     form = CategoryForm(request.POST or None, company=company)
-    if request.method == "POST" and form.is_valid():
-        form.save()
+    if request.method == "POST" and form.is_valid() and _save_classification_form(form):
         messages.success(request, "Categoría creada correctamente.")
         return redirect("inventory:category_list")
     return render(request, "inventory/category_form.html", {
@@ -290,6 +375,7 @@ def category_create(request):
     })
 
 
+@classification_permission(manage=True)
 def category_update(request, pk):
     if not request.user.is_authenticated:
         return redirect("login")
@@ -298,8 +384,7 @@ def category_update(request, pk):
         return err
     obj = get_object_or_404(Category, pk=pk, company=company)
     form = CategoryForm(request.POST or None, instance=obj, company=company)
-    if request.method == "POST" and form.is_valid():
-        form.save()
+    if request.method == "POST" and form.is_valid() and _save_classification_form(form):
         messages.success(request, "Categoría actualizada.")
         return redirect("inventory:category_list")
     return render(request, "inventory/category_form.html", {
@@ -307,6 +392,7 @@ def category_update(request, pk):
     })
 
 
+@classification_permission(manage=True)
 def category_delete(request, pk):
     if not request.user.is_authenticated:
         return redirect("login")
@@ -315,8 +401,13 @@ def category_delete(request, pk):
         return err
     obj = get_object_or_404(Category, pk=pk, company=company)
     if request.method == "POST":
-        obj.delete()
-        messages.success(request, "Categoría eliminada.")
+        try:
+            with transaction.atomic():
+                obj.delete()
+        except ProtectedError:
+            messages.error(request, "La categoría conserva productos o numeración. Desactívala desde Editar.")
+        else:
+            messages.success(request, "Categoría eliminada.")
         return redirect("inventory:category_list")
     return render(request, "inventory/confirm_delete.html", {
         "object": obj, "cancel_url": "inventory:category_list",
@@ -526,7 +617,7 @@ def product_list(request):
         return err
     query = request.GET.get("q", "")
     qs = search_products(query, company_id=company.pk) if query else get_products(company_id=company.pk)
-    page_obj = _paginate(request, qs)
+    page_obj = _paginate(request, with_product_usage(qs))
     return render(request, "inventory/product_list.html", {
         "page_obj": page_obj, "query": query,
         "can_manage_products": user_has_company_permission(
@@ -585,6 +676,7 @@ def product_set_active(request, pk):
 
 
 @transaction.atomic
+@classification_permission(manage=True)
 def product_create(request):
     if not request.user.is_authenticated:
         return redirect("login")
@@ -592,7 +684,7 @@ def product_create(request):
     if err:
         return err
     price_lists = PriceList.objects.filter(company=company, active=True).order_by("-is_default", "-name")
-    form = ProductForm(request.POST or None, request.FILES or None, company=company)
+    form = ProductForm(request.POST or None, request.FILES or None, company=company, protect_creation=True)
     unit_formset = ProductUnitFormSet(
         request.POST or None, prefix="units", queryset=ProductUnit.objects.none()
     )
@@ -639,6 +731,12 @@ def product_create(request):
                     ProductPrice.objects.create(product=product, price_list=price_list, amount=amount, currency="PEN")
         except ProductImageStorageError as exc:
             form.add_error("image_file", str(exc))
+        except ValidationError as exc:
+            if hasattr(exc, "error_dict"):
+                for field, errors in exc.error_dict.items():
+                    form.add_error(field if field in form.fields else None, errors)
+            else:
+                form.add_error(None, exc)
         except IntegrityError as exc:
             if uploaded_key:
                 try:
@@ -674,6 +772,7 @@ def product_create(request):
 
 
 @transaction.atomic
+@classification_permission(manage=True)
 def product_update(request, pk):
     if not request.user.is_authenticated:
         return redirect("login")
@@ -740,6 +839,12 @@ def product_update(request, pk):
                         ProductPrice.objects.create(product=product, price_list=price_list, amount=amount, currency="PEN")
         except ProductImageStorageError as exc:
             form.add_error("image_file", str(exc))
+        except ValidationError as exc:
+            if hasattr(exc, "error_dict"):
+                for field, errors in exc.error_dict.items():
+                    form.add_error(field if field in form.fields else None, errors)
+            else:
+                form.add_error(None, exc)
         except IntegrityError as exc:
             _handle_product_supplier_integrity_error(request, supplier_formset, exc)
         else:
@@ -771,6 +876,7 @@ def product_update(request, pk):
     })
 
 
+@classification_permission(manage=True)
 def product_delete(request, pk):
     if not request.user.is_authenticated:
         return redirect("login")
@@ -782,7 +888,7 @@ def product_delete(request, pk):
         product_sku = obj.sku
         product_name = obj.name
         try:
-            obj.delete()
+            delete_product(company, obj)
             messages.success(
                 request,
                 format_html(
@@ -791,8 +897,8 @@ def product_delete(request, pk):
                     product_name,
                 ),
             )
-        except Exception:
-            messages.error(request, "No se puede eliminar: tiene stock o movimientos asociados.")
+        except (ProtectedError, ValidationError, IntegrityError):
+            messages.error(request, "No se puede eliminar: tiene operaciones o existencias. Puede desactivarlo.")
         return redirect("inventory:product_list")
     return render(request, "inventory/confirm_delete.html", {
         "object": obj, "cancel_url": "inventory:product_list",
@@ -888,3 +994,15 @@ def admin_panel(request):
         "movement_lock_enabled": bool(store.lock_movement_edits) if store else True,
         "active_store": store,
     })
+
+
+@classification_permission(manage=True)
+def product_code_preview(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Método no permitido."}, status=405)
+    company, _ = _require_company(request)
+    try:
+        category = get_object_or_404(Category.objects.select_related("family"), pk=request.GET.get("category"), company=company)
+        return JsonResponse(product_code_suggestion(category))
+    except ValidationError as exc:
+        return JsonResponse({"error": " ".join(exc.messages)}, status=400)
