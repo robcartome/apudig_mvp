@@ -684,7 +684,7 @@ def product_create(request):
     if err:
         return err
     price_lists = PriceList.objects.filter(company=company, active=True).order_by("-is_default", "-name")
-    form = ProductForm(request.POST or None, request.FILES or None, company=company)
+    form = ProductForm(request.POST or None, request.FILES or None, company=company, protect_creation=True)
     unit_formset = ProductUnitFormSet(
         request.POST or None, prefix="units", queryset=ProductUnit.objects.none()
     )

@@ -10,7 +10,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.companies.models import CompanyOperationalSettings, Store
+from apps.companies.models import Company, CompanyOperationalSettings, Store
 
 from .models import (
     Movement,
@@ -571,6 +571,8 @@ def save_category(category, *, company, automatic=False, sequence_number=None, e
 
     if company is None or not company.pk:
         raise ValidationError("Selecciona una empresa.")
+    # Share the product writer's lock before registering/enabling a prefix.
+    Company.objects.select_for_update().get(pk=company.pk)
     category.company = company
     family = None
     if category.family_id:
@@ -595,22 +597,11 @@ def save_category(category, *, company, automatic=False, sequence_number=None, e
         if old is None:
             category.code = f"{family.code}{number:02d}"
         ProductFamily.objects.filter(pk=family.pk).update(last_category_number=number, updated_at=timezone.now())
-    if enable_product_codes is not None:
-        if enable_product_codes and not category.sequence_number:
-            raise ValidationError("Para generar SKU automáticamente, asigna una familia y numeración a la categoría.")
-        if enable_product_codes and not (old and old.product_codes_enabled):
-            from .product_codes import STRUCTURED
-            prefix = category.numbering_prefix
-            skus = Product.objects.filter(company=company, sku__istartswith=prefix).values_list("sku", flat=True)
-            seen = set()
-            for sku in skus:
-                match = STRUCTURED.fullmatch(sku.upper())
-                if match and match[1] == prefix:
-                    number = int(match[2])
-                    if number < 1 or number > category.product_code_limit or sku.upper() != f"{prefix}{number:03d}" or number in seen:
-                        raise ValidationError("Existen SKU con este prefijo que requieren revisión antes de activar la generación automática.")
-                    seen.add(number)
-        category.product_codes_enabled = enable_product_codes
+    if enable_product_codes is None:
+        enable_product_codes = category.product_codes_enabled
+    if enable_product_codes and not category.sequence_number:
+        raise ValidationError("Para generar SKU automáticamente, asigna una familia y numeración a la categoría.")
+    category.product_codes_enabled = enable_product_codes
     category.full_clean()
     category._number_reserved = True
     try:

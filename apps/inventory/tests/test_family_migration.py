@@ -26,6 +26,7 @@ class FamilyMigrationTests(TransactionTestCase):
             self.assertIsNone(restored.company_id)
             self.assertIsNone(restored.family_id)
             self.assertIsNone(restored.sequence_number)
+            self.assertFalse(restored.product_codes_enabled)
             restored_product = apps.get_model("inventory", "Product").objects.get(pk=product.pk)
             self.assertEqual(restored_product.sku, "free-old-sku")
             self.assertEqual(restored_product.category_id, category.pk)

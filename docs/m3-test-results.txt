@@ -1,3 +1,19 @@
+M3 — Revisión final, 2026-12-03 (posterior a la evidencia histórica de abajo)
+
+Base revisada: sku_automatico, commit 8f11572; sin nuevas tablas ni migraciones.
+PostgreSQL local y de pruebas: 17.9; no se verificó el servidor de producción.
+95 pruebas integradas PostgreSQL OK; pasada final enfocada de 60 OK (se solapan).
+Diez casos de concurrencia PostgreSQL OK, incluido reenvío de identidad de alta.
+Suite SQLite del commit original: 752 pruebas, 74 fallos, 24 errores, 9 omitidas.
+Suite SQLite revisada: 759 pruebas, 74 fallos, 24 errores, 10 omitidas.
+Comparación por identificador: las mismas 98 incidencias; cero incidencias nuevas.
+Overrides en ambos procesos de test: StaticFilesStorage y MD5PasswordHasher.
+Check y makemigrations --check --dry-run locales OK. JavaScript de doble envío OK.
+Diagnóstico: copia local migrada en transacción READ ONLY; 193 productos, 64 categorías.
+Migraciones 0023/0024/0025 siguen pendientes en la base original, sin cambios de datos.
+Detalle de hallazgos, máximos, riesgos y recomendación: product-families-categories-codes-plan.md.
+
+EVIDENCIA HISTÓRICA ANTERIOR (no sustituye los resultados finales de arriba)
 M3 — Resultados de verificación, 2026-12-03
 
 Suite completa: 743 descubiertas, 734 ejecutadas, 9 omitidas. 77 fallos, 24 errores.

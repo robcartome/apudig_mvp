@@ -21,8 +21,10 @@
 
 <form method="post" enctype="multipart/form-data" novalidate>
 {% csrf_token %}
+{{ form.creation_token }}
+{{ form.creation_token.errors }}
 {% if form.only_duplicate_sku_error and not unit_formset.total_error_count and not supplier_formset.total_error_count %}
-<div class="alert alert-warning" role="alert"><i class="ti ti-info-circle me-1" aria-hidden="true"></i>Este SKU ya está registrado.</div>
+<div class="alert alert-warning" role="alert"><i class="ti ti-info-circle me-1" aria-hidden="true"></i>{{ form.sku.errors.0 }}</div>
 {% elif form.errors or unit_formset.errors or supplier_formset.errors %}
   {% include "components/form_errors_alert.html" %}
 {% endif %}

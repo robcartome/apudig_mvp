@@ -1,7 +1,9 @@
 from decimal import Decimal
+from uuid import UUID
 
 from django import forms
 from django.conf import settings
+from django.core import signing
 from django.db.models import Q
 from django.utils import timezone
 
@@ -180,6 +182,7 @@ class WarehouseLocationForm(forms.ModelForm):
 
 
 class ProductForm(forms.ModelForm):
+    creation_token = forms.CharField(widget=forms.HiddenInput)
     code_mode = forms.ChoiceField(label="Código interno", choices=(("manual", "Manual / conservar"), ("automatic", "Automático")), required=False, widget=forms.Select(attrs=_select))
     family = forms.ModelChoiceField(queryset=ProductFamily.objects.none(), required=False, label="Familia", widget=forms.Select(attrs=_select))
     image_file = forms.FileField(
@@ -252,8 +255,15 @@ class ProductForm(forms.ModelForm):
     def clean_tertiary_image_file(self):
         return self._clean_product_image("tertiary_image_file")
 
-    def __init__(self, *args, company=None, **kwargs):
+    def __init__(self, *args, company=None, protect_creation=False, **kwargs):
         super().__init__(*args, **kwargs)
+        if protect_creation and self.instance._state.adding and company:
+            self.fields["creation_token"].initial = signing.dumps(
+                {"product": str(self.instance.pk), "company": str(company.pk)},
+                salt="inventory.product.create",
+            )
+        else:
+            self.fields.pop("creation_token")
         self.fields["sku"].required = False
         self._company = company
         if company is not None:
@@ -279,6 +289,19 @@ class ProductForm(forms.ModelForm):
             self.fields["brand"].queryset = Brand.objects.none()
             self.category_families = {}
 
+    def clean_creation_token(self):
+        token = self.cleaned_data["creation_token"]
+        try:
+            identity = signing.loads(token, salt="inventory.product.create", max_age=86400)
+            if identity["company"] != str(self._company.pk):
+                raise ValueError
+            self.instance.pk = UUID(identity["product"])
+        except (signing.BadSignature, KeyError, ValueError, TypeError):
+            raise forms.ValidationError("El formulario venció o no es válido. Abre un formulario nuevo.")
+        if Product.objects.filter(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Este formulario ya creó un producto. Abre un formulario nuevo para otra alta.")
+        return token
+
     def clean(self):
         data = super().clean()
         family, category = data.get("family"), data.get("category")
@@ -289,6 +312,7 @@ class ProductForm(forms.ModelForm):
         if data.get("sku") in {"VARIOS-COT", "VARIOS-POS"} and (self.instance._state.adding or self.instance.sku != data.get("sku")):
             self.add_error("sku", "Código reservado para operaciones técnicas.")
         automatic = data.get("code_mode") == "automatic"
+        self.instance._automatic_code = automatic
         if automatic:
             if not self.instance._state.adding:
                 from .product_codes import has_product_operations

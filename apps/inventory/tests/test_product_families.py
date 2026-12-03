@@ -112,6 +112,9 @@ class ProductFamilyTests(TestCase):
         self.assertEqual(self.family.last_category_number, 0)
 
     def test_category_form_automatic_and_manual(self):
+        self.assertTrue(CategoryForm(company=self.company)["enable_product_codes"].value())
+        legacy = Category.objects.create(company=self.company, code="LEG", name="Legacy")
+        self.assertFalse(CategoryForm(instance=legacy, company=self.company)["enable_product_codes"].value())
         for mode, number, expected in (("automatic", "", "HE01"), ("manual", 6, "HE06")):
             form = CategoryForm({"family": self.family.pk, "name": "X", "numbering_mode": mode, "sequence_number": number, "active": True}, company=self.company)
             self.assertTrue(form.is_valid(), form.errors)
@@ -174,12 +177,26 @@ class ProductFamilyTests(TestCase):
 
     def test_read_only_diagnostic(self):
         Category.objects.create(code="HE02", name="Legacy")
+        unit = Unit.objects.create(code="AUD", name="Audit")
+        Product.objects.create(company=self.company, unit=unit, name="Legacy", sku="zz011000")
         out = StringIO()
         call_command("audit_product_classification", stdout=out)
         report = json.loads(out.getvalue())
         self.assertEqual(report["categories_without_company"], 1)
         self.assertEqual(report["structured_category_candidates"], 1)
+        self.assertEqual(report["products_without_category"], 1)
+        self.assertEqual(report["structured_product_candidates"], 1)
+        self.assertEqual(report["categories_pending_enablement"], 1)
+        self.assertEqual(report["existing_prefix_maxima"], [{"company": str(self.company.pk), "prefix": "ZZ01", "highest_number": 1000, "known": False}])
         self.assertEqual(ProductFamily.objects.get(pk=self.family.pk).last_category_number, 0)
+
+    def test_diagnostic_refuses_pending_inventory_migrations(self):
+        from unittest.mock import patch, Mock
+        from django.core.management.base import CommandError
+        with patch("apps.inventory.management.commands.audit_product_classification.MigrationExecutor") as executor:
+            executor.return_value.migration_plan.return_value = [(Mock(app_label="inventory"), False)]
+            with self.assertRaisesMessage(CommandError, "migraciones de inventario pendientes"):
+                call_command("audit_product_classification", stdout=StringIO())
 
 
 class ClassificationViewsTests(TestCase):

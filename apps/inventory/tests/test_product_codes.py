@@ -215,7 +215,7 @@ class ProductCodeTests(TestCase):
         for instance in (None, editable):
             form = ProductForm(data, company=self.company, instance=instance)
             self.assertFalse(form.is_valid())
-            self.assertEqual(form.errors["sku"], ["Este SKU ya está registrado."])
+            self.assertEqual(form.errors["sku"], ["Este SKU ya está registrado para el producto: Tool."])
             self.assertTrue(form.only_duplicate_sku_error)
 
     def test_manual_product_without_classification_can_be_classified_later(self):
@@ -287,3 +287,65 @@ class ProductCodeTests(TestCase):
             save_product(product, automatic=True)
         product.refresh_from_db()
         self.assertEqual(product.sku, "MANUAL-OLD")
+
+    def test_empty_sku_cannot_bypass_identity_validation(self):
+        for used in (False, True):
+            product = self.product(f"EMPTY-{used}")
+            if used:
+                self.movement(product)
+            original = product.sku
+            product.sku = ""
+            with self.assertRaises(ValidationError):
+                product.save()
+            product.refresh_from_db()
+            self.assertEqual(product.sku, original)
+
+    def test_direct_activation_checks_historical_conflicts(self):
+        self.product("ZZ010001")
+        family = ProductFamily.objects.create(company=self.company, code="ZZ", name="Legacy")
+        category = save_category(Category(family=family, name="Legacy"), company=self.company, automatic=True)
+        category.product_codes_enabled = True
+        with self.assertRaises(ValidationError):
+            category.save()
+        category.refresh_from_db()
+        self.assertFalse(category.product_codes_enabled)
+        self.assertTrue(Product.objects.filter(sku="ZZ010001").exists())
+
+    def test_creation_form_replay_does_not_allocate_another_sku(self):
+        user = User.objects.create_superuser(email="replay@example.com", password="pass")
+        self.client.force_login(user)
+        session = self.client.session
+        session.update({"active_company_id": str(self.company.pk), "active_store_id": str(self.store.pk)})
+        session.save()
+        url = reverse("inventory:product_create")
+        token = self.client.get(url).context["form"]["creation_token"].value()
+        data = {"creation_token": token, "code_mode": "automatic", "name": "Auto", "category": self.category.pk, "family": self.family.pk, "unit": self.unit.pk, "price_purchase": 0, "price_sale": 0, "tax_affectation": "10", "units-TOTAL_FORMS": 0, "units-INITIAL_FORMS": 0}
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        self.assertContains(self.client.post(url, data), "Este formulario ya creó un producto")
+        self.assertEqual(list(Product.objects.values_list("sku", flat=True)), ["HE01001"])
+        self.assertEqual(product_code_suggestion(self.category)["suggested_code"], "HE01002")
+        data["creation_token"] = token + "tampered"
+        self.assertEqual(self.client.post(url, data).status_code, 200)
+        self.assertEqual(Product.objects.count(), 1)
+
+    def test_creation_token_is_scoped_to_company_and_expires(self):
+        from django.core import signing
+        from unittest.mock import patch
+        from apps.inventory.forms import ProductForm
+        data = {"code_mode": "manual", "sku": "NEW", "name": "Tool", "unit": self.unit.pk, "price_purchase": 0, "price_sale": 0, "tax_affectation": "10"}
+        token = ProductForm(company=self.company, protect_creation=True)["creation_token"].value()
+        other = Company.objects.create(name="Other", ruc="20100000009")
+        form = ProductForm({**data, "creation_token": token}, company=other, protect_creation=True)
+        self.assertFalse(form.is_valid())
+        self.assertIn("creation_token", form.errors)
+        with patch("django.core.signing.time.time", return_value=0):
+            expired = signing.dumps({"product": str(self.category.pk), "company": str(self.company.pk)}, salt="inventory.product.create")
+        form = ProductForm({**data, "creation_token": expired}, company=self.company, protect_creation=True)
+        self.assertFalse(form.is_valid())
+        self.assertIn("creation_token", form.errors)
+
+    def test_capacity_warning_at_ninety_percent(self):
+        self.product("HE01899")
+        self.assertFalse(product_code_suggestion(self.category)["capacity_warning"])
+        self.product("HE01900")
+        self.assertTrue(product_code_suggestion(self.category)["capacity_warning"])

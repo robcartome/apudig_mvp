@@ -135,11 +135,12 @@
   const HEIC_IMAGE_TYPES = ['image/heic', 'image/heif'];
   const productForm = document.querySelector('form[enctype="multipart/form-data"]');
   let pendingImageProcesses = 0;
+  let submitting = false;
 
   function updateFormBusyState() {
     if (!productForm) return;
     productForm.querySelectorAll('button[type="submit"]').forEach(function (button) {
-      button.disabled = pendingImageProcesses > 0;
+      button.disabled = submitting || pendingImageProcesses > 0;
     });
   }
 
@@ -386,7 +387,7 @@
 
   if (productForm) {
     productForm.addEventListener('submit', function (event) {
-      if (pendingImageProcesses > 0) {
+      if (submitting || pendingImageProcesses > 0) {
         event.preventDefault();
         return;
       }
@@ -408,7 +409,15 @@
           firstStatus.classList.add('text-danger');
           firstStatus.classList.remove('text-muted');
         }
+        return;
       }
+      if (event.defaultPrevented) return;
+      submitting = true;
+      updateFormBusyState();
+    });
+    window.addEventListener('pageshow', function () {
+      submitting = false;
+      updateFormBusyState();
     });
   }
 }());

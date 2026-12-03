@@ -4,7 +4,9 @@ Actualizado: 2026-12-03. Alcance exclusivo: Django `apudig_mvp`.
 
 M0, M1 y M2 implementados. M3 implementado con la alternativa A del complemento:
 configuración en Category y máximo numérico calculado desde Product. La generación
-automática queda deshabilitada por defecto. No hay activación de datos de clientes,
+automática queda deshabilitada por defecto en el modelo y en categorías heredadas;
+el formulario de categoría nueva ofrece habilitarla, sujeto a prefijo válido y revisión
+de conflictos. No hay activación de datos de clientes,
 conciliación definitiva de M4 ni despliegue. Las reglas que siguen sustituyen las
 propuestas anteriores de contador de productos irreversible, rechazo de huecos,
 y obligatoriedad de ProductCodeSequence. No se implementa ProductCodeAllocation.
@@ -350,8 +352,10 @@ No se ejecutó contra producción. Las pruebas usan únicamente bases desechable
 ## Validación manual en copia local
 
 1. Aplicar migraciones en una copia de prueba; crear familia HE y categoría HE01.
-2. Verificar que automático falla hasta revisar datos y habilitar la categoría
-   explícitamente en el formulario de mantenimiento de la categoría. No hacerlo en datos de clientes sin M4.
+2. Si la categoría se creó desde ORM sin habilitación, verificar que automático falla
+   hasta revisar datos y habilitarla. El formulario de categoría nueva marca la casilla
+   por defecto; desmarcarla para mantenerla pendiente. Las categorías existentes
+   mantienen su estado. No habilitar datos de clientes sin el mapeo validado de M4.
 3. Crear automático: HE01001. Manual HE01050 y HE01010. Comprobar siguiente 51.
 4. Eliminar 50 sin operaciones: siguiente 11. Desactivar 10 no reduce el máximo.
 5. Crear compra, venta o movimiento con un producto. Probar borrar desde listado,
@@ -367,12 +371,14 @@ No se ejecutó contra producción. Las pruebas usan únicamente bases desechable
 
 ## M4 y M5 pendientes
 
-M4: diagnóstico con datos reales, mapeos autorizados, colisiones exactas y de case,
+M4: mapeos autorizados, colisiones exactas y de case,
 revisión de SKU libres que parezcan estructurados, conciliación y activación por
 categoría; importaciones extendidas y límites operativos de lotes. M3 no ejecuta
-estos trabajos. M5: PostgreSQL 16 objetivo, regresión integral con fixtures saneados,
-revisión visual interactiva, medición del bloqueo por empresa y despliegue revisado.
-La validación local disponible usa PostgreSQL 18.1; no equivale a haber probado 16.
+estos trabajos. El diagnóstico local final se documenta abajo. M5: regresión integral
+con fixtures saneados y despliegue revisado sobre la versión efectivamente utilizada.
+La revisión visual está aprobada por el usuario; no requiere nuevos diseños ni cambios
+de distribución. PostgreSQL 18.1 corresponde a la validación histórica de M3; la revisión
+final usa PostgreSQL 17.9 local. No equivale a probar 15 o 16 ni al servidor desplegado.
 
 
 ## Resultados reales de validación M3
@@ -410,9 +416,163 @@ abaratar fixtures de usuarios; la configuración de aplicación no se modificó.
 La suite general sigue fallando por incidencias previas; no se declara el proyecto
 listo para producción. No se realizó comprobación visual interactiva de navegador;
 los templates se compilan y las respuestas HTTP y el componente de acciones tienen
-pruebas. Sigue pendiente la revisión visual indicada en M5 y PostgreSQL 16 objetivo.
+pruebas. Esa observación corresponde a la entrega anterior: la revisión visual ya fue
+aprobada por el usuario. La versión del despliegue debe confirmarse antes de liberarlo.
 
 
 Al editar un producto sin operaciones, se puede solicitar explícitamente un SKU
 automático al asignar una categoría habilitada. El SKU previo se conserva por
 defecto; si existen operaciones el servidor rechaza el cambio de SKU.
+
+## Cierre funcional final de M3 — 2026-12-03
+
+Revisión realizada sobre `sku_automatico`, a partir de `8f11572`. M0/M1/M2 y M3
+conservan la arquitectura aprobada: ProductFamily, configuración en Category,
+Product como fuente de verdad y servicio product_codes.py. No se añadieron modelos,
+campos, dependencias, formatos, importadores ni cambios de diseño. No hubo despliegue.
+
+### Reglas y correcciones mínimas
+
+Quedan verificadas generación por máximo numérico + 1, huecos manuales inferiores y
+superiores, activos/inactivos/reclasificados, recálculo tras eliminar el máximo sin
+operaciones, conservación al desactivar, protección de SKU y borrado de productos
+utilizados, conservación histórica, aislamiento por empresa, sugerencias sin reserva,
+alerta al 90%, agotamiento en 999 y ampliación administrativa explícita a 9999.
+
+Se corrigieron dos omisiones detectadas: un SKU vacío ya no elude la validación de
+identidad al guardar; la activación desde ORM/admin revisa los mismos conflictos
+históricos que el mantenimiento MVT. Esa validación se ejecuta desde Category.clean
+y se vuelve a comprobar bajo transacción al guardar. Registrar/habilitar categorías
+toma primero la fila Company, compartiendo el orden de bloqueo con los productos.
+
+La diferencia de valores iniciales es deliberada: Category.product_codes_enabled
+sigue en False, por seguridad para ORM, importaciones y datos heredados. CategoryForm
+marca la habilitación solo en categorías nuevas; exige familia/numeración válida y
+rechaza conflictos al guardar. Editar una categoría existente conserva su valor.
+Las migraciones 0023–0025 no habilitan ni reclasifican registros existentes.
+
+### Protección contra altas accidentales
+
+- El formulario de producto bloquea nuevos envíos y deshabilita guardar mientras
+  procesa el primero. Volver a la página restaura el estado; errores de imágenes
+  no dejan el formulario bloqueado.
+- El alta MVT incluye una identidad firmada por empresa, con vigencia de 24 horas,
+  que reutiliza el UUID del producto. Un POST repetido se rechaza; bajo concurrencia,
+  el servicio vuelve a comprobarlo después del bloqueo Company. No asigna otro SKU
+  ni modifica el primer producto. Funciona también sin JavaScript y conserva el
+  token en errores de validación. Un formulario nuevo representa un alta nueva.
+- No hay bucles de búsqueda de SKU ni reintentos automáticos en el generador:
+  consulta el máximo y realiza una asignación; unicidad y validación rechazan
+  conflictos. GET no reserva números. No se amplía capacidad automáticamente.
+- Las API manuales rechazan SKU duplicados. La creación rápida sin SKU conserva
+  P-XXXXXXXX: reintentos independientes pueden crear productos distintos. No se
+  agregó idempotencia universal a API, importaciones ni admin.
+- Pendientes no bloqueantes: límites de frecuencia y tamaño de lotes, idempotencia
+  de integraciones y controles de importación M4. La firma del formulario no es
+  una cuota ni una reserva permanente después de eliminar físicamente el producto.
+  No se añadieron Redis, Celery, auditoría nueva ni almacenamiento de tokens.
+
+### Diagnóstico local y migraciones
+
+Se comprobó configuración de desarrollo (DEBUG=True, localhost:5433) y respuesta
+del servidor local PostgreSQL 17.9, dirección de loopback. La base de aplicación
+`apudig_mvp` tiene pendientes **inventory.0023, 0024 y 0025**. No se aplicaron allí.
+El comando ahora rechaza explícitamente un esquema de inventario pendiente.
+
+Para completar el diagnóstico sin alterar la aplicación se obtuvo una copia con
+pg_dump y se restauró en `classification_review` de un clúster desechable, limitado
+a 127.0.0.1:55439. Solo esa copia recibió las tres migraciones. Después se ejecutó
+audit_product_classification en una transacción PostgreSQL `READ ONLY`. Por tanto,
+los resultados siguientes describen una instantánea local migrada, no una auditoría
+completa ejecutada contra el esquema original pendiente ni contra producción.
+Al terminar se detuvo el clúster y se eliminaron su directorio de datos y el dump
+temporal. La base original permanece sin cambios.
+
+| Diagnóstico | Resultado |
+| --- | ---: |
+| Productos / categorías | 193 / 64 |
+| Categorías sin familia | 64 |
+| Productos sin categoría | 5 |
+| Categorías / productos sin empresa | 1 / 0 |
+| Relaciones categoría–familia / producto–categoría entre empresas diferentes | 0 / 0 |
+| Códigos de categoría con estructura candidata | 63 |
+| SKU con estructura candidata | 189 |
+| SKU con prefijo desconocido | 189 |
+| SKU estructurados no canónicos | 1 |
+| Grupos de colisión exacta o por mayúsculas | 0 |
+| Categorías pendientes de habilitación | 64 |
+| Categorías con prefijo registrado | 0 |
+
+Máximos numéricos canónicos observados por prefijo histórico: GA01=6, RA01=1,
+RA02=113, RA03=64 y RA07=22. Son cinco prefijos candidatos sin familia/numeración
+registrada: **no constituyen un mapeo aprobado ni una autorización de alta automática**.
+El diagnóstico ahora informa también productos sin categoría, pendientes de
+habilitación y máximos de prefijos aún desconocidos; reconoce sufijos de cuatro
+dígitos y variantes de case. No se modificaron SKU ni se conciliaron datos.
+
+### Rendimiento, versión y pruebas de cierre
+
+La consulta existente filtra por empresa y prefijo y recorre los SKU candidatos
+para comparar enteros. En la copia local, sugerencia para GA01: 0,762 ms; EXPLAIN
+ANALYZE de su consulta: 0,049 ms, dos coincidencias entre 193 productos. PostgreSQL
+eligió recorrido secuencial en esta tabla pequeña. Es una medición puntual, no una
+prueba de carga; no demuestra necesidad de nuevos índices ni de refactorización.
+Se conserva la serialización por Company y categorías ordenadas, con empresas
+independientes usando filas diferentes. Sigue pendiente medir contención a escala.
+
+El servidor de aplicación y el clúster de pruebas utilizados son **PostgreSQL 17.9**.
+Los Compose del repositorio declaran versiones distintas: postgres:16 en
+docker-compose_apudig.yml y postgres:15 en docker-compose_bd.yml. Docker no estaba
+en ejecución. No hay evidencia del servidor de producción: **no se confirma su
+versión real ni se cambiaron imágenes, volúmenes o configuración de despliegue**.
+
+- Pasada integrada PostgreSQL: **95 pruebas OK**, incluyendo imágenes con R2
+  simulado, acciones, precios y los dos casos históricos de reversión/devolución
+  con producto desactivado.
+- Pasada final PostgreSQL de códigos, familias, diagnóstico, migración y
+  concurrencia: **60 pruebas OK**. Se solapa con la anterior; no deben sumarse.
+  Incluye diez pruebas de concurrencia: siete de productos y tres de categorías,
+  con conexiones independientes; una verifica el reenvío del mismo UUID de alta.
+- Suite completa SQLite: original **752 pruebas, 74 fallos, 24 errores y 9 omitidas**;
+  revisada **759 pruebas, 74 fallos, 24 errores y 10 omitidas**. Comparación por
+  identificador: **las mismas 98 incidencias, cero nuevas**. La omisión adicional es
+  el nuevo caso de concurrencia, ejecutado y aprobado en PostgreSQL.
+- El entorno hereda almacenamiento estático con manifiesto; la primera ejecución
+  directa de 44 pruebas encontró cuatro errores por assets sin recoger. Para
+  comparar ambos códigos se usó StaticFilesStorage y MD5PasswordHasher solo en el
+  proceso de pruebas, sin cambiar la configuración de aplicación. Los fallos
+  preexistentes de vistas incluyen fixtures sin contexto/permisos válidos: no
+  prueban una regresión del generador. Los flujos M3 tienen casos con contexto válido.
+- Django check y makemigrations --check --dry-run con configuración local: **OK**,
+  sin nuevas migraciones de modelo. git diff --check: **OK**. JavaScript: sintaxis
+  válida y ejecución del manejador para primer envío, doble envío, regreso a página
+  y exceso de tamaño. No se repitió la revisión visual ya aprobada por el usuario.
+
+Comando PostgreSQL de la pasada final:
+`manage.py test apps.inventory.tests.test_product_codes apps.inventory.tests.test_product_code_concurrency apps.inventory.tests.test_product_families apps.inventory.tests.test_family_migration apps.inventory.tests.test_category_concurrency --settings=config.settings_test_postgres --noinput`.
+La configuración de pruebas usa únicamente el clúster desechable. Para reproducir
+la comparación sin recoger estáticos, aplicar los dos overrides anteriores solo
+en el proceso de test. La lista histórica de incidencias permanece en
+[m3-test-results.txt](m3-test-results.txt); sus cifras anteriores son otra ejecución.
+
+### Estado y recomendación
+
+**M3 cerrado funcionalmente con las correcciones anteriores y pruebas aprobadas;
+habilitación de los datos locales pendiente.** No se identificaron fallos nuevos
+en los flujos cubiertos. M0/M1/M2 se conservan; la aprobación visual sigue vigente.
+
+Bloqueantes para habilitar los datos: migraciones 0023–0025 pendientes en la base
+original, mapeo validado de las 64 categorías sin familia, revisión de la categoría
+sin empresa y del SKU no canónico antes de registrar sus prefijos. Los cinco
+productos sin categoría pueden seguir en modo manual; clasificarlos requiere
+decisión explícita. No activar masivamente ni crear familias a partir de indicios.
+
+No bloqueantes para cerrar M3: límites operativos de lotes y frecuencia, idempotencia
+de integraciones, medición de contención con mayor volumen y conciliación/importador
+de M4. Para un despliegue siguen pendientes confirmar la versión real del servidor
+y evaluar las incidencias generales preexistentes; no se declara listo todo el ERP.
+
+Recomendación: aplicar las migraciones en un entorno autorizado, aprobar el mapeo,
+resolver las anomalías de cada prefijo y habilitar categorías individualmente.
+Se puede validar desde ahora una categoría nueva en una copia de pruebas con
+prefijo sin conflictos. No se autoriza ni se realizó activación de clientes o producción.

@@ -7,6 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from apps.companies.models import Company, Store, UserCompanyAccess
+from apps.inventory.forms import ProductForm
 from apps.inventory.models import Product, ProductSupplier, StockByWarehouse, Unit, Warehouse
 from apps.inventory.selectors import search_products
 from apps.partners.models import Supplier
@@ -273,6 +274,7 @@ class ProductSupplierViewTest(TestCase):
 
     def test_product_create_saves_multiple_supplier_relations_atomically(self):
         response = self.client.post(reverse("inventory:product_create"), self._product_payload(**{
+            "creation_token": ProductForm(company=self.company, protect_creation=True)["creation_token"].value(),
             "name": "Producto nuevo",
             "sku": "NEW-MULTI",
             "suppliers-TOTAL_FORMS": "2",

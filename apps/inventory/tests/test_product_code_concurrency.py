@@ -48,6 +48,19 @@ class ProductCodeConcurrencyTests(TransactionTestCase):
     def test_manual_vs_manual(self):
         self.assertEqual(sorted(self.race([lambda: self.create("HE01050"), lambda: self.create("HE01050")])), ["HE01050", "rejected"])
 
+    def test_same_creation_identity_cannot_create_twice(self):
+        from uuid import uuid4
+        identity = uuid4()
+        def create():
+            product = Product(pk=identity, company_id=self.company.pk, category_id=self.category.pk, unit_id=self.unit.pk, name="Replay")
+            try:
+                save_product(product, automatic=True)
+                return product.sku
+            except ValidationError:
+                return "rejected"
+        self.assertEqual(sorted(self.race([create, create])), ["HE01001", "rejected"])
+        self.assertEqual(Product.objects.count(), 1)
+
     def test_manual_vs_automatic(self):
         result = self.race([lambda: self.create("HE01050"), self.create])
         self.assertEqual(result[0], "HE01050")

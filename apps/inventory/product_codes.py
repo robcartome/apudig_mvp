@@ -66,8 +66,9 @@ def validate_product_identity(product, old=None):
         raise ValidationError("Introduce un SKU o selecciona generación automática.")
     if len(product.sku) > Product._meta.get_field("sku").max_length:
         raise ValidationError("El SKU no puede superar 100 caracteres.")
-    if Product.objects.filter(company_id=product.company_id, sku=product.sku).exclude(pk=product.pk).exists():
-        raise ValidationError({"sku": ValidationError("Este SKU ya está registrado.", code="duplicate_sku")})
+    existing = Product.objects.filter(company_id=product.company_id, sku=product.sku).exclude(pk=product.pk).first()
+    if existing:
+        raise ValidationError({"sku": ValidationError("Este SKU ya está registrado para el producto: %(name)s.", code="duplicate_sku", params={"name": existing.name})})
     # Normalize only registered structured prefixes; free/legacy SKU keep their spelling.
     match = STRUCTURED.fullmatch(product.sku.upper())
     if match and product.company_id:
@@ -75,11 +76,27 @@ def validate_product_identity(product, old=None):
         owner = next((c for c in categories if c.numbering_prefix == match[1]), None)
         if owner:
             product.sku = product.sku.upper()
-            if Product.objects.filter(company_id=product.company_id, sku__iexact=product.sku).exclude(pk=product.pk).exists():
-                raise ValidationError({"sku": ValidationError("Este SKU ya está registrado.", code="duplicate_sku")})
+            existing = Product.objects.filter(company_id=product.company_id, sku__iexact=product.sku).exclude(pk=product.pk).first()
+            if existing:
+                raise ValidationError({"sku": ValidationError("Este SKU ya está registrado para el producto: %(name)s.", code="duplicate_sku", params={"name": existing.name})})
             number = int(match[2])
             if str(owner.pk) != str(product.category_id) or not 1 <= number <= owner.product_code_limit or product.sku != f"{match[1]}{number:03d}":
                 raise ValidationError("El SKU estructurado debe corresponder a la categoría y capacidad autorizada.")
+
+
+def validate_category_activation(category, old=None):
+    from .models import Product
+    if not category.product_codes_enabled or (old and old.product_codes_enabled):
+        return
+    prefix = category.numbering_prefix
+    seen = set()
+    for sku in Product.objects.filter(company_id=category.company_id, sku__istartswith=prefix).values_list("sku", flat=True):
+        match = STRUCTURED.fullmatch(sku.upper())
+        if match and match[1] == prefix:
+            number = int(match[2])
+            if number < 1 or number > category.product_code_limit or sku.upper() != f"{prefix}{number:03d}" or number in seen:
+                raise ValidationError("Existen SKU con este prefijo que requieren revisión antes de activar la generación automática.")
+            seen.add(number)
 
 
 @transaction.atomic
@@ -87,6 +104,8 @@ def save_product(product, *, automatic=False, save_args=(), save_kwargs=None):
     from .models import Category, Product
     lock_product_company(product.company_id)
     old = Product.objects.select_for_update().filter(pk=product.pk).first()
+    if old and product._state.adding:
+        raise ValidationError("Este formulario ya creó un producto. Abre un formulario nuevo para otra alta.")
     if automatic:
         if not product.company_id:
             raise ValidationError("Selecciona una empresa activa para generar el código.")

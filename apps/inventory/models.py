@@ -96,6 +96,8 @@ class Category(TimeStampedModel):
         if old and old.sequence_number is not None:
             if (self.company_id, self.family_id, self.sequence_number, self.code) != (old.company_id, old.family_id, old.sequence_number, old.code):
                 raise ValidationError("La numeración consolidada no se puede modificar; desactiva la categoría.")
+        from .product_codes import validate_category_activation
+        validate_category_activation(self, old)
 
     def save(self, *args, **kwargs):
         if self.company_id and self.family_id and not getattr(self, "_number_reserved", False):
@@ -262,7 +264,7 @@ class Product(TimeStampedModel):
         super().clean()
         if self.category_id and str(self.category.company_id) != str(self.company_id):
             raise ValidationError({"category": "La categoría debe pertenecer a la empresa del producto."})
-        if self.sku:
+        if self.sku or not getattr(self, "_automatic_code", False):
             from .product_codes import validate_product_identity
             old = type(self).objects.filter(pk=self.pk).first()
             validate_product_identity(self, old)
