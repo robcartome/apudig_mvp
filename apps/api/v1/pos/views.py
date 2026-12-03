@@ -502,6 +502,8 @@ class PosProductCreateAPIView(PosAPIView):
         serializer = PosProductCreateRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        if data["sku"] in {"VARIOS-COT", "VARIOS-POS"}:
+            raise ValidationError({"sku": "Código reservado para operaciones técnicas."})
         unit = get_object_or_404(Unit.objects.all(), pk=data["unit_id"])
         category = None
         if data.get("category_id"):

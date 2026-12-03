@@ -224,17 +224,17 @@
         {# ─── Productos ─── #}
         {% with prod_name=request.resolver_match.url_name|default:'' %}
         <li class="nav-item">
-          <a class="nav-link {% if request.resolver_match.namespace == 'inventory' %}{% if 'product' in prod_name or 'pricelist' in prod_name or 'unit' in prod_name or 'category' in prod_name or prod_name == 'bulk_import' %}active{% endif %}{% endif %}"
+          <a class="nav-link {% if request.resolver_match.namespace == 'inventory' %}{% if 'product' in prod_name or 'pricelist' in prod_name or 'unit' in prod_name or 'category' in prod_name or 'family' in prod_name or prod_name == 'bulk_import' %}active{% endif %}{% endif %}"
              href="#sidebar-products"
              data-bs-toggle="collapse"
              data-section-url="{% url 'inventory:product_list' %}"
              data-tooltip-label="Artículos"
-             aria-expanded="{% if request.resolver_match.namespace == 'inventory' %}{% if 'product' in prod_name or 'pricelist' in prod_name or 'unit' in prod_name or 'category' in prod_name or prod_name == 'bulk_import' %}true{% else %}false{% endif %}{% else %}false{% endif %}">
+             aria-expanded="{% if request.resolver_match.namespace == 'inventory' %}{% if 'product' in prod_name or 'pricelist' in prod_name or 'unit' in prod_name or 'category' in prod_name or 'family' in prod_name or prod_name == 'bulk_import' %}true{% else %}false{% endif %}{% else %}false{% endif %}">
             <span class="nav-link-icon d-md-none d-lg-inline-block"><i class="ti ti-box fs-2"></i></span>
             <span class="nav-link-title">Artículos</span>
             <span class="nav-link-arrow"></span>
           </a>
-          <div class="collapse {% if request.resolver_match.namespace == 'inventory' %}{% if 'product' in prod_name or 'pricelist' in prod_name or 'unit' in prod_name or 'category' in prod_name or prod_name == 'bulk_import' %}show{% endif %}{% endif %}" id="sidebar-products">
+          <div class="collapse {% if request.resolver_match.namespace == 'inventory' %}{% if 'product' in prod_name or 'pricelist' in prod_name or 'unit' in prod_name or 'category' in prod_name or 'family' in prod_name or prod_name == 'bulk_import' %}show{% endif %}{% endif %}" id="sidebar-products">
             <ul class="navbar-nav ps-lg-3">
 
               <li class="nav-item mt-1"><span class="sidebar-section-label">Producto (bien o servicio)</span></li>
@@ -274,7 +274,10 @@
                    href="{% url 'inventory:unit_create' %}">+ Crear Unidad de Medida</a>
               </li>
 
-              <li class="nav-item mt-1"><span class="sidebar-section-label">Categoría del producto</span></li>
+              <li class="nav-item mt-1"><span class="sidebar-section-label">Familias y categorías</span></li>
+              <li class="nav-item">
+                <a class="nav-link {% if 'family' in prod_name %}active{% endif %}" href="{% url 'inventory:family_list' %}">Familias de productos</a>
+              </li>
               <li class="nav-item">
                 <a class="nav-link {% if prod_name == 'category_list' %}active{% endif %}"
                    href="{% url 'inventory:category_list' %}">Lista de Categorías</a>

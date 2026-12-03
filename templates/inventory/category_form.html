@@ -1,65 +1,31 @@
 {% extends "base.html" %}
 {% block title %}{{ title }} — APUDIG{% endblock %}
-
-{% block page_title %}
-<h2 class="page-title">{{ title }}</h2>
-{% endblock %}
-
+{% block page_title %}<h2 class="page-title">{{ title }}</h2>{% endblock %}
 {% block content %}
-<div class="page-header d-print-none mb-3">
-  <nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-0">
-      <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">Inicio</a></li>
-      <li class="breadcrumb-item"><a href="{% url cancel_url %}">Categorías</a></li>
-      <li class="breadcrumb-item active">{{ title }}</li>
-    </ol>
-  </nav>
-</div>
-
-<div class="row justify-content-center">
-  <div class="col-md-7">
-    <div class="card">
-      <div class="card-header">
-        <h3 class="card-title">{{ title }}</h3>
-      </div>
-      <div class="card-body">
-        <form method="post" novalidate>
-          {% csrf_token %}
-
-          <div class="mb-3">
-            <label class="form-label required">Código</label>
-            {{ form.code }}
-            {% if form.code.errors %}
-            <div class="text-danger small mt-1">{{ form.code.errors.0 }}</div>
-            {% endif %}
-          </div>
-
-          <div class="mb-3">
-            <label class="form-label required">Nombre</label>
-            {{ form.name }}
-            {% if form.name.errors %}
-            <div class="text-danger small mt-1">{{ form.name.errors.0 }}</div>
-            {% endif %}
-          </div>
-
-          <div class="mb-3">
-            <label class="form-check">
-              {{ form.active }}
-              <span class="form-check-label">Activa</span>
-            </label>
-          </div>
-
-          <div class="d-flex gap-2 mt-4">
-            <button type="submit" class="btn btn-primary">
-              <i class="ti ti-device-floppy me-1"></i>Guardar
-            </button>
-            <a href="{% url cancel_url %}" class="btn btn-outline-secondary">
-              <i class="ti ti-x me-1"></i>Cancelar
-            </a>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
-</div>
+<div class="row justify-content-center"><div class="col-md-7"><div class="card"><div class="card-body">
+<form method="post" novalidate>{% csrf_token %}
+{{ form.non_field_errors }}
+{% for field in form %}<div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}<div class="text-danger small">{{ field.errors }}</div>{% if field.help_text %}<div class="form-hint">{{ field.help_text }}</div>{% endif %}</div>{% endfor %}
+<p class="form-hint">Una categoría numerada conserva su familia, código y correlativo. Los códigos heredados se conservan al asignar familia o numeración.</p>
+<p id="category-code-preview" class="form-hint" aria-live="polite">El correlativo se confirma al guardar.</p>
+{% if form.instance.numbering_prefix %}<p>Prefijo de numeración: {{ form.instance.numbering_prefix }} · Código: {{ form.instance.code }}</p>{% endif %}
+{{ form.numbering_families|json_script:"category-family-preview" }}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const family = document.getElementById('id_family');
+  const mode = document.getElementById('id_numbering_mode');
+  const number = document.getElementById('id_sequence_number');
+  const code = document.getElementById('id_code');
+  const families = JSON.parse(document.getElementById('category-family-preview').textContent);
+  function preview() {
+    const selected = families[family.value];
+    const prefix = selected?.code || '';
+    const suggested = selected && selected.next <= 99 ? String(selected.next).padStart(2, '0') : ' (agotada o sin familia)';
+    document.getElementById('category-code-preview').textContent = mode.value === 'legacy' ? 'Código conservado: ' + code.value : 'Vista previa: ' + prefix + (mode.value === 'manual' && number.value ? number.value.padStart(2, '0') : suggested) + '. El correlativo se confirma al guardar.';
+  }
+  [family, mode, number, code].forEach(el => el.addEventListener('change', preview)); preview();
+});
+</script>
+<div class="d-flex gap-2"><button class="btn btn-primary" type="submit">Guardar</button><a class="btn btn-outline-secondary" href="{% url cancel_url %}">Cancelar</a></div>
+</form></div></div></div></div>
 {% endblock %}

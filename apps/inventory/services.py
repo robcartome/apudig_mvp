@@ -10,7 +10,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.companies.models import CompanyOperationalSettings, Store
+from apps.companies.models import Company, CompanyOperationalSettings, Store
 
 from .models import (
     Movement,
@@ -557,3 +557,58 @@ def set_default_price_list(pricelist: PriceList) -> PriceList:
     pricelist.is_default = True
     pricelist.save(update_fields=["is_default"])
     return pricelist
+
+
+@transaction.atomic
+def save_category(category, *, company, automatic=False, sequence_number=None, enable_product_codes=None):
+    """Reserve 01..99 under the family's row lock; never reuse consumed ranges.
+
+    A legacy code is retained when explicitly configuring its numbering.
+    Callers must provide the trusted company, never a tenant from a request body.
+    """
+    from django.core.exceptions import ValidationError
+    from .models import Category, ProductFamily
+
+    if company is None or not company.pk:
+        raise ValidationError("Selecciona una empresa.")
+    # Share the product writer's lock before registering/enabling a prefix.
+    Company.objects.select_for_update().get(pk=company.pk)
+    category.company = company
+    family = None
+    if category.family_id:
+        family = ProductFamily.objects.select_for_update().filter(pk=category.family_id, company=company).first()
+        if family is None:
+            raise ValidationError("La familia no pertenece a esta empresa.")
+        category.family = family
+    old = Category.objects.select_for_update().filter(pk=category.pk).first()
+    if old and old.company_id != company.pk:
+        raise ValidationError("La categoría no pertenece a esta empresa.")
+    if old and old.sequence_number is not None:
+        category.clean()
+    elif automatic or sequence_number is not None:
+        if not family or not family.active:
+            raise ValidationError("Selecciona una familia activa para numerar.")
+        number = family.last_category_number + 1 if automatic else sequence_number
+        if not isinstance(number, int) or not 1 <= number <= 99:
+            raise ValidationError("El correlativo debe estar entre 01 y 99; comprueba si la familia está agotada.")
+        if number <= family.last_category_number:
+            raise ValidationError("El correlativo ya fue consumido.")
+        category.sequence_number = number
+        if old is None:
+            category.code = f"{family.code}{number:02d}"
+        ProductFamily.objects.filter(pk=family.pk).update(last_category_number=number, updated_at=timezone.now())
+    if enable_product_codes is None:
+        enable_product_codes = category.product_codes_enabled
+    if enable_product_codes and not category.sequence_number:
+        raise ValidationError("Para generar SKU automáticamente, asigna una familia y numeración a la categoría.")
+    category.product_codes_enabled = enable_product_codes
+    category.full_clean()
+    category._number_reserved = True
+    try:
+        category.save()
+    finally:
+        category._number_reserved = False
+    return category
+
+
+from .product_codes import can_delete_product, delete_product, product_code_suggestion, save_product

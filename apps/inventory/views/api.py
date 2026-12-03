@@ -338,6 +338,11 @@ def product_quick_create(request):
         sku = "P-" + str(uuid_lib.uuid4())[:8].upper()
 
     company_id = _get_company_id(request)
+    from apps.users.permissions import user_can_access_context, user_has_company_permission
+    if not company_id or not user_can_access_context(request.user, company_id, getattr(request, "active_store_id", None)) or not user_has_company_permission(request.user, company_id, "manage.inventory.products", getattr(request, "active_store_id", None)):
+        return JsonResponse({"error": "Selecciona una empresa y verifica tus permisos."}, status=403)
+    if sku in {"VARIOS-COT", "VARIOS-POS"}:
+        return JsonResponse({"error": "Código reservado para operaciones técnicas."}, status=400)
     category = None
     if category_id:
         category = Category.objects.filter(pk=category_id, company_id=company_id, active=True).first()
@@ -426,6 +431,16 @@ def category_search(request):
     if not company_id:
         return JsonResponse({"results": []})
     qs = Category.objects.filter(company_id=company_id, active=True)
+    family_id = request.GET.get("family")
+    if family_id is not None:
+        if not family_id:
+            qs = qs.filter(family__isnull=True)
+        else:
+            from django.core.exceptions import ValidationError
+            try:
+                qs = qs.filter(family_id=family_id)
+            except (ValidationError, ValueError):
+                return JsonResponse({"results": []})
     if query:
         qs = qs.filter(Q(name__icontains=query) | Q(code__icontains=query))
     return JsonResponse({"results": [{"id": str(c.pk), "text": c.name} for c in qs.order_by("name")[:50]]})

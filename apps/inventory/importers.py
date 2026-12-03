@@ -323,6 +323,9 @@ def _import_products(rows: list[dict[str, Any]], company, result: ImportResult) 
         if not sku:
             result.errors.append(f"Fila {index}: sku es obligatorio.")
             continue
+        if sku in {"VARIOS-COT", "VARIOS-POS"}:
+            result.errors.append(f"Fila {index}: código reservado para operaciones técnicas.")
+            continue
         if not name:
             result.errors.append(f"Fila {index}: nombre es obligatorio.")
             continue
