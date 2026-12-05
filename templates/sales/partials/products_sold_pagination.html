@@ -1,0 +1,5 @@
+{% if page_obj.has_other_pages %}<div class="card-footer d-flex align-items-center gap-3">
+  {% if page_obj.has_previous %}<a class="btn btn-outline-secondary" href="?{{ report_query }}{% if group_token %}&amp;group={{ group_token|urlencode }}{% endif %}&amp;page={{ page_obj.previous_page_number }}">Anterior</a>{% endif %}
+  <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }} · 50 resultados por página</span>
+  {% if page_obj.has_next %}<a class="btn btn-outline-secondary" href="?{{ report_query }}{% if group_token %}&amp;group={{ group_token|urlencode }}{% endif %}&amp;page={{ page_obj.next_page_number }}">Siguiente</a>{% endif %}
+</div>{% endif %}

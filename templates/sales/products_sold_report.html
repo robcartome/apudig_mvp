@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Productos vendidos — APUDIG{% endblock %}
+{% block page_title %}<h2 class="page-title">Productos vendidos</h2>{% endblock %}
+{% block content %}
+<p class="text-muted">Reportes / Ventas / Productos vendidos · Empresa: {{ active_company.name }}</p>
+<div class="card mb-3"><div class="card-body">
+  <form method="get" class="row g-3">
+    {{ form.non_field_errors }}
+    {% for field in form %}<div class="col-sm-6 col-lg-4">
+      <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+      {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+    </div>{% endfor %}
+    <div class="col-12 d-flex gap-2 flex-wrap">
+      <button class="btn btn-primary" type="submit">Ver reporte</button>
+      <button class="btn btn-success" type="submit" name="export" value="xlsx">Descargar Excel</button>
+      <a href="{% url 'sales:products_sold_report' %}" class="btn btn-outline-secondary">Mes actual / limpiar</a>
+    </div>
+  </form>
+</div></div>
+<div class="alert alert-info">Cantidades por unidad, ordenadas de mayor a menor dentro de cada unidad. Las conversiones utilizan los valores históricos de la venta. Las notas de crédito con motivo 06 o 07 restan en su fecha de emisión; los ajustes monetarios no restan cantidades. Se excluyen borradores, anulados, cancelados, rechazados y facturas que consolidan tickets POS.</div>
+{% if report_valid %}
+<div class="row g-3 mb-3">
+  <div class="col-sm-4"><div class="card card-body"><div class="subheader">Productos registrados distintos</div><div class="h1 mb-0">{{ distinct_products }}</div></div></div>
+  <div class="col-sm-4"><div class="card card-body"><div class="subheader">Documentos</div><div class="h1 mb-0">{{ document_count }}</div></div></div>
+  <div class="col-sm-4"><div class="card card-body"><div class="subheader">Cantidad neta por unidad</div>{% for item in unit_totals %}<div>{{ item.report_unit }}: <strong>{{ item.quantity|floatformat:6 }}</strong></div>{% empty %}<span>Sin resultados</span>{% endfor %}</div></div>
+</div>
+<div class="card">
+  <div class="card-header"><h3 class="card-title">Productos y líneas libres</h3><span class="ms-auto text-muted">{{ page_obj.paginator.count }} grupos</span></div>
+  <div class="table-responsive"><table class="table table-vcenter table-striped mb-0">
+    <thead><tr><th>Ranking</th><th>SKU</th><th>Producto o descripción</th><th>Tipo</th><th>Unidad</th><th class="text-end">Cantidad neta vendida</th><th>Documentos</th></tr></thead>
+    <tbody>{% for row in rows %}<tr>
+      <td>{{ row.rank }}</td><td>{{ row.sku|default:"—" }}</td><td>{{ row.description }}</td>
+      <td>{% if row.report_product %}<span class="badge bg-blue-lt">Registrado</span>{% else %}<span class="badge bg-secondary-lt">Línea libre</span>{% endif %}</td>
+      <td>{{ row.report_unit }}</td><td class="text-end">{{ row.quantity|floatformat:6 }}</td>
+      <td><a class="btn btn-sm btn-outline-primary" href="?{{ report_query }}&amp;group={{ row.token|urlencode }}">Ver documentos ({{ row.document_count }})</a></td>
+    </tr>{% empty %}<tr><td colspan="7" class="text-center text-muted py-4">No hay productos vendidos con los filtros seleccionados.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% include "sales/partials/products_sold_pagination.html" %}
+</div>
+<p class="text-muted small mt-3">Las líneas libres conservan su descripción histórica y se agrupan por descripción normalizada y unidad. No existe una clasificación histórica que permita separar artículos y servicios libres: se incluyen ambos conceptos. Excel descarga todos los grupos filtrados.</p>
+{% endif %}
+{% endblock %}

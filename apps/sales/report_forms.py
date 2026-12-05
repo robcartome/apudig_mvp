@@ -57,3 +57,40 @@ class SalesReportForm(forms.Form):
         if store and warehouse and warehouse.store_id != store.pk:
             self.add_error("warehouse", "El almacén debe pertenecer a la tienda seleccionada.")
         return data
+
+
+class ProductsSoldReportForm(forms.Form):
+    date_from = forms.DateField(label="Desde", widget=forms.DateInput(attrs={"type": "date"}))
+    date_to = forms.DateField(label="Hasta", widget=forms.DateInput(attrs={"type": "date"}))
+    search = forms.CharField(label="Producto, descripción o SKU", required=False, max_length=100)
+    line_type = forms.ChoiceField(label="Tipo de línea", required=False, choices=[
+        ("", "Todos"), ("registered", "Productos registrados"), ("free", "Líneas libres"),
+    ])
+    store = forms.ModelChoiceField(label="Tienda", queryset=None, required=False, empty_label="Todas las tiendas autorizadas")
+    warehouse = forms.ModelChoiceField(label="Almacén", queryset=Warehouse.objects.none(), required=False, empty_label="Todos los almacenes")
+
+    def __init__(self, data=None, *, stores):
+        today = timezone.localdate()
+        values = data.copy() if data is not None else {}
+        values.setdefault("date_from", today.replace(day=1).isoformat())
+        values.setdefault("date_to", today.isoformat())
+        super().__init__(values)
+        self.fields["store"].queryset = stores
+        self.fields["warehouse"].queryset = Warehouse.objects.filter(store__in=stores).select_related("store")
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "form-control"
+
+    def clean(self):
+        data = super().clean()
+        start, end = data.get("date_from"), data.get("date_to")
+        if start and end:
+            if end.year == 9999:
+                self.add_error("date_to", "Seleccione una fecha anterior al año 9999.")
+            if start > end:
+                self.add_error("date_to", "La fecha final debe ser igual o posterior a la inicial.")
+            elif (end - start).days > 365:
+                self.add_error("date_to", "Seleccione un rango de hasta 366 días.")
+        store, warehouse = data.get("store"), data.get("warehouse")
+        if store and warehouse and warehouse.store_id != store.pk:
+            self.add_error("warehouse", "El almacén debe pertenecer a la tienda seleccionada.")
+        return data
