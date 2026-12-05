@@ -50,6 +50,14 @@ class ProductsSoldReportTests(TestCase):
         return Product.objects.create(company=self.company, sku="VARIOS-POS", name="Técnico",
                                       unit=self.unit, tracks_inventory=False, active=False)
 
+    def priced_export(self, **params):
+        response = self.client.get(self.url, {"export": "xlsx", "include_prices": "on", **params})
+        self.assertEqual(response.status_code, 200)
+        book = load_workbook(BytesIO(response.content))
+        sheet = book["Productos vendidos"]
+        values = list(sheet.values)
+        return book, [dict(zip(values[0], row)) for row in values[1:]]
+
     def test_defaults_use_local_month_to_today(self):
         response = self.client.get(self.url)
         data = response.context["form"].cleaned_data
@@ -251,3 +259,175 @@ class ProductsSoldReportTests(TestCase):
     def test_requires_login(self):
         self.client.logout()
         self.assertEqual(self.client.get(self.url).status_code, 302)
+
+    def test_product_picker_filters_exact_id_and_preserves_selection(self):
+        self.line(quantity=3)
+        second = Product.objects.create(company=self.company, sku="RPT-2", name="Producto reporte adicional", unit=self.unit)
+        self.line(product=second, quantity=9)
+        response = self.client.get(self.url, {"search": str(self.product.pk)})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["rows"]), 1)
+        self.assertEqual(response.context["rows"][0]["quantity"], 3)
+        self.assertContains(response, 'id="id_search"')
+        self.assertContains(response, 'product-picker.js')
+        self.assertContains(response, f'{self.product.sku} | {self.product.name}')
+        self.assertContains(response, 'css/components/alerts.css')
+        self.assertContains(response, '<details class="alert alert-info">')
+        _, exported = self.priced_export(search=str(self.product.pk))
+        self.assertEqual(len(exported), 1)
+        self.assertEqual(exported[0]["Cantidad neta"], 3)
+
+    def test_product_picker_rejects_foreign_or_technical_product(self):
+        foreign = Product.objects.create(company=self.foreign_company, sku="PICKER-PRIVATE", name="Privado", unit=self.unit)
+        for product in (foreign, self.free_product()):
+            response = self.client.get(self.url, {"search": str(product.pk), "export": "xlsx"})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("search", response.context["form"].errors)
+            self.assertNotContains(response, "PICKER-PRIVATE", status_code=400)
+
+    def test_product_picker_accepts_inactive_historical_product_and_free_text(self):
+        self.product.active = False
+        self.product.save(update_fields=["active"])
+        self.line(quantity=3)
+        self.line(product=self.free_product(), description="Codo especial", quantity=4)
+        self.assertEqual(self.rows(search=str(self.product.pk))[0]["quantity"], 3)
+        self.assertEqual(self.rows(search="Codo especial")[0]["quantity"], 4)
+
+    def test_product_picker_filters_exact_id_and_preserves_selection(self):
+        self.line(quantity=3)
+        second = Product.objects.create(company=self.company, sku="RPT-2", name="Producto reporte adicional", unit=self.unit)
+        self.line(product=second, quantity=9)
+        response = self.client.get(self.url, {"search": str(self.product.pk)})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["rows"]), 1)
+        self.assertEqual(response.context["rows"][0]["quantity"], 3)
+        self.assertContains(response, 'id="id_search"')
+        self.assertContains(response, 'product-picker.js')
+        self.assertContains(response, f'{self.product.sku} | {self.product.name}')
+        self.assertContains(response, 'css/components/alerts.css')
+        self.assertContains(response, '<details class="alert alert-info">')
+        _, exported = self.priced_export(search=str(self.product.pk))
+        self.assertEqual(len(exported), 1)
+        self.assertEqual(exported[0]["Cantidad neta"], 3)
+
+    def test_product_picker_rejects_foreign_or_technical_product(self):
+        foreign = Product.objects.create(company=self.foreign_company, sku="PICKER-PRIVATE", name="Privado", unit=self.unit)
+        for product in (foreign, self.free_product()):
+            response = self.client.get(self.url, {"search": str(product.pk), "export": "xlsx"})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("search", response.context["form"].errors)
+            self.assertNotContains(response, "PICKER-PRIVATE", status_code=400)
+
+    def test_product_picker_accepts_inactive_historical_product_and_free_text(self):
+        self.product.active = False
+        self.product.save(update_fields=["active"])
+        self.line(quantity=3)
+        self.line(product=self.free_product(), description="Codo especial", quantity=4)
+        self.assertEqual(self.rows(search=str(self.product.pk))[0]["quantity"], 3)
+        self.assertEqual(self.rows(search="Codo especial")[0]["quantity"], 4)
+
+    def test_priced_excel_groups_same_product_price_across_documents(self):
+        self.line(quantity=1, unit_price=2, tax_type="20", total=2)
+        self.line(quantity=2, unit_price=Decimal("1.50"), tax_type="20", total=3)
+        self.line(quantity=1, unit_price=2, tax_type="20", total=2)
+        book, rows = self.priced_export()
+        self.assertEqual(len(rows), 2)
+        by_price = {row["P. Venta (incl. IGV)"]: row for row in rows}
+        self.assertEqual(by_price[2]["Cantidad neta"], 2)
+        self.assertEqual(by_price[2]["Total vendido"], 4)
+        self.assertEqual(by_price[2]["Documentos"], 2)
+        self.assertEqual(by_price[1.5]["Cantidad neta"], 2)
+        self.assertEqual(by_price[1.5]["Total vendido"], 3)
+        self.assertEqual(sum(row["Cantidad en unidad del resumen"] for row in rows), self.rows()[0]["quantity"])
+        self.assertEqual(book["Productos vendidos"].freeze_panes, "A2")
+
+    def test_document_detail_separates_prices_and_sums_repeated_price(self):
+        document = self.document()
+        self.line(document, quantity=1, unit_price=2, tax_type="20", total=2)
+        self.line(document, quantity=2, unit_price=Decimal("1.5"), tax_type="20", total=3)
+        self.line(document, quantity=1, unit_price=2, tax_type="20", total=2)
+        row = self.rows()[0]
+        response = self.detail(row)
+        detail = list(response.context["page_obj"])
+        self.assertEqual(row["document_count"], 1)
+        self.assertEqual(len(detail), 2)
+        self.assertEqual({item["sale_price"]: item["sale_quantity"] for item in detail}, {Decimal("1.5"): 2, Decimal("2"): 2})
+        self.assertEqual(sum(item["quantity"] for item in detail), row["quantity"])
+        self.assertEqual(sum(item["sale_total"] for item in detail), 7)
+        self.assertContains(response, "P. Venta")
+
+    def test_prices_include_igv_at_document_display_precision(self):
+        self.line(quantity=1, unit_price=Decimal("1.694915"), igv_rate=18, total=2)
+        self.line(quantity=1, unit_price=Decimal("1.271186"), igv_rate=18, total=Decimal("1.5"))
+        self.line(quantity=1, unit_price=Decimal("1.2345"), tax_type="20", igv_rate=18, total=Decimal("1.23"))
+        self.line(quantity=1, unit_price=Decimal("1.2346"), tax_type="20", total=Decimal("1.23"))
+        _, rows = self.priced_export()
+        self.assertEqual({row["P. Venta (incl. IGV)"] for row in rows}, {2, 1.5, 1.2345, 1.2346})
+
+    def test_priced_export_preserves_commercial_units_and_base_reconciliation(self):
+        box = Unit.objects.create(code="PBOX", name="Caja")
+        self.line(quantity=2, unit_price=1, tax_type="20", total=2, stock_quantity=2)
+        self.line(unit=box, quantity=2, conversion_factor=12, stock_quantity=24,
+                  unit_price=12, tax_type="20", total=24)
+        _, rows = self.priced_export()
+        self.assertEqual(len(rows), 2)
+        by_unit = {row["Unidad de venta"]: row for row in rows}
+        self.assertEqual(by_unit[box.code]["P. Venta (incl. IGV)"], 12)
+        self.assertEqual(by_unit[box.code]["Cantidad neta"], 2)
+        self.assertEqual(by_unit[box.code]["Cantidad en unidad del resumen"], 24)
+        self.assertEqual(sum(row["Cantidad en unidad del resumen"] for row in rows), 26)
+        detail = list(self.detail(self.rows()[0]).context["page_obj"])
+        self.assertEqual(sum(item["sale_total"] for item in detail), sum(row["Total vendido"] for row in rows))
+
+    def test_priced_export_separates_currencies_and_preserves_discounts(self):
+        self.line(quantity=2, unit_price=2, tax_type="20", total=3, discount_amount=1)
+        self.line(self.document(currency="USD"), quantity=1, unit_price=2, tax_type="20", total=2)
+        _, rows = self.priced_export()
+        self.assertEqual(len(rows), 2)
+        by_currency = {row["Moneda"]: row for row in rows}
+        self.assertEqual(by_currency["PEN"]["P. Venta (incl. IGV)"], 2)
+        self.assertEqual(by_currency["PEN"]["Total vendido"], 3)
+        self.assertEqual(by_currency["USD"]["Total vendido"], 2)
+
+    def test_priced_export_free_lines_at_end_normalized_by_price_and_safe_text(self):
+        free = self.free_product()
+        self.line(product=free, description="=1+1", quantity=1, unit_price=2, tax_type="20", total=2)
+        self.line(product=free, description=" =1+1 ", quantity=2, unit_price=2, tax_type="20", total=4)
+        self.line(product=free, description="=1+1", quantity=1, unit_price=3, tax_type="20", total=3)
+        self.line(quantity=1, unit_price=2, tax_type="20", total=2)
+        book, rows = self.priced_export()
+        self.assertEqual([row["Tipo"] for row in rows], ["Registrado", "Línea libre", "Línea libre"])
+        self.assertEqual(rows[1]["Cantidad neta"], 3)
+        self.assertEqual(rows[1]["Total vendido"], 6)
+        self.assertEqual(rows[2]["P. Venta (incl. IGV)"], 3)
+        self.assertEqual(book["Productos vendidos"].cell(3, 3).data_type, "s")
+
+    def test_priced_return_reduces_quantity_and_amount_but_monetary_note_does_not(self):
+        original = self.document()
+        self.line(original, quantity=4, unit_price=2, tax_type="20", total=8)
+        self.line(self.document("07", reference_document=original, note_reason_code="07"),
+                  quantity=1, unit_price=2, tax_type="20", total=2)
+        self.line(self.document("07", reference_document=original, note_reason_code="04"),
+                  quantity=4, unit_price=2, tax_type="20", total=1)
+        self.line(self.document(status="VOIDED"), quantity=99, unit_price=2, tax_type="20", total=198)
+        _, rows = self.priced_export()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["Cantidad neta"], 3)
+        self.assertEqual(rows[0]["Total vendido"], 6)
+        self.assertEqual(rows[0]["Documentos"], 2)
+
+    def test_priced_export_is_optional_scoped_and_includes_all_price_groups(self):
+        document = self.document()
+        for price in range(1, 56):
+            self.line(document, quantity=1, unit_price=price, tax_type="20", total=price)
+        self.line(self.document(store=self.foreign_store), unit_price=999, tax_type="20", total=1998)
+        _, rows = self.priced_export(page=2, store=self.store.pk, search=self.product.sku)
+        self.assertEqual(len(rows), 55)
+        self.assertEqual(sum(row["Total vendido"] for row in rows), sum(range(1, 56)))
+        default = load_workbook(BytesIO(self.client.get(self.url, {"export": "xlsx"}).content))["Productos vendidos"]
+        self.assertEqual(default.max_row, 2)
+        self.assertNotIn("P. Venta (incl. IGV)", [cell.value for cell in default[1]])
+        response = self.client.get(self.url, {"include_prices": "on"})
+        self.assertEqual(len(response.context["rows"]), 1)
+        self.assertContains(response, 'type="checkbox"')
+        self.assertEqual(self.client.get(self.url, {"include_prices": "on", "export": "xlsx", "store": self.foreign_store.pk}).status_code, 400)

@@ -1,0 +1,40 @@
+/* Compact informational notices throughout the application. */
+.alert.alert-info {
+  --tblr-alert-padding-x: .75rem;
+  --tblr-alert-padding-y: .5rem;
+  padding: .5rem .75rem;
+  margin-bottom: .75rem;
+  font-size: .875rem;
+  line-height: 1.45;
+  background-color: rgba(66, 153, 225, .06);
+  border-color: rgba(66, 153, 225, .2);
+}
+
+.alert.alert-info .alert-title {
+  margin-bottom: .25rem;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.alert.alert-info p:last-child {
+  margin-bottom: 0;
+}
+
+.alert.alert-info.alert-dismissible {
+  padding-right: 2.75rem;
+}
+
+.alert.alert-info.alert-dismissible .btn-close {
+  top: 0;
+  right: .125rem;
+  padding: .75rem;
+}
+
+details.alert.alert-info {
+  display: block;
+}
+
+details.alert.alert-info > summary {
+  cursor: pointer;
+  font-weight: 500;
+}

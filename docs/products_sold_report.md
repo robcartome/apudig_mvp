@@ -79,14 +79,94 @@ dependencias adicionales, migraciones ni cambios en documentos históricos.
    desempate estable por identidad. El ranking es la posición en ese orden;
    no expresa comparación entre unidades distintas. Los indicadores muestran
    productos registrados distintos, documentos únicos y cantidades por unidad.
-10. Cada documento del detalle acumula todas las líneas del grupo y presenta
-    cantidades netas en la misma unidad del resumen. Resumen y detalle paginan
+10. Cada documento del detalle acumula las líneas del mismo precio, unidad de
+    venta y moneda; precios diferentes del mismo documento tienen filas distintas.
+    Se presentan cantidades comerciales y cantidades en la unidad del resumen.
+    Resumen y detalle paginan
     50 filas en SQL; no se precargan documentos ni pagos en la pantalla inicial.
     El enlace usa `sales:document_detail`; los documentos de otra tienda requieren
     seleccionarla como activa con el selector existente.
 11. Excel descarga todos los grupos filtrados, con las mismas cantidades y
     conteos, más una hoja de filtros/reglas. Usa `openpyxl` ya instalado y fuerza
     el texto a celdas de texto para evitar fórmulas introducidas en descripciones.
+
+### Precios de venta y Excel ampliado (05/12/2026)
+
+El detalle **Ver documentos** muestra siempre **P. Venta**, moneda, cantidad y
+unidad de venta, además de **Total vendido**. Si el mismo documento tiene varias
+líneas del producto al mismo precio, unidad y moneda, se acumulan; los precios
+distintos se separan. Se conserva también la cantidad y unidad del resumen para
+conciliar el total aunque se hayan vendido presentaciones como cajas.
+
+El filtro **Excel con precios de venta** (`include_prices=on`) afecta únicamente
+la descarga. Sin marcarlo se mantiene el Excel anterior de cantidades. Marcado,
+la descarga agrupa por producto real o descripción normalizada de línea libre,
+precio, unidad de venta, moneda y unidad resultante del resumen. No mezcla
+precios distintos ni monedas diferentes. Los productos registrados aparecen
+primero y las líneas libres al final, con descripción, cantidad, precio e importe.
+Incluye todas las filas de precios, independientemente de la página de pantalla.
+
+Por ejemplo, tres ventas del mismo producto: 1 a 2,00; 2 a 1,50; 1 a 2,00, en la
+misma unidad y moneda y sin descuentos, generan dos filas:
+
+| Cantidad | P. Venta | Total vendido |
+| ---: | ---: | ---: |
+| 2 | 1,50 | 3,00 |
+| 2 | 2,00 | 4,00 |
+
+El **P. Venta** reproduce el precio comercial histórico `SaleLineBase.price_unit`:
+`unit_price × (1 + igv_rate / 100)` si `tax_type=10`, y `unit_price` para las demás
+afectaciones. Se agrupa con cuatro decimales, igual que el precio mostrado en
+el detalle actual del comprobante, para evitar diferencias residuales al
+reconstruir IGV desde el valor unitario de seis decimales. No se usa el precio
+actual del catálogo ni se divide un precio de caja entre cantidades base sin
+explicarlo. Las cantidades comerciales conservan su unidad original.
+
+**Total vendido** suma los totales históricos de las líneas (`line.total`),
+después de los descuentos guardados. Por ello puede diferir de cantidad ×
+P. Venta. No incluye cargos de cabecera no distribuidos ni ajustes exclusivamente
+monetarios: mantiene el alcance del reporte de cantidades. Las devoluciones
+06/07 restan tanto su cantidad como su total de línea; su precio se conserva
+positivo. Si la devolución tiene un precio diferente, aparece en otra fila.
+
+La nueva descarga y el detalle reutilizan el alcance multiempresa, los permisos,
+fechas y estados existentes. No se incorporan APIs, dependencias ni migraciones.
+
+### Filtro reutilizable y avisos compactos (05/12/2026)
+
+El campo `search` usa el mismo `ProductPicker`/Select2 que los movimientos,
+con su endpoint existente de búsqueda de productos. En el reporte se desactiva
+la creación rápida y se omiten stock y precios de catálogo para no confundirlos
+con las cifras históricas. Elegir un producto envía su UUID y filtra por identidad
+exacta; el servidor valida que pertenezca a la empresa activa. La selección se
+conserva al paginar, consultar documentos y exportar. Se aceptan también productos
+históricos inactivos mediante su selección persistida.
+
+La opción **Buscar texto** del combo conserva las consultas anteriores por nombre,
+SKU o descripción de línea libre. El selector AJAX existente lista productos
+activos; para consultar artículos inactivos se puede buscar su nombre como texto.
+
+`static/css/components/alerts.css`, cargado en ambas plantillas base, hace más
+compactos todos los `alert-info` de ventas, compras, inventario, tesorería, POS
+y demás pantallas que usan esas bases. Reduce relleno, tamaño de texto e
+intensidad de fondo, manteniendo el contenido y cierre accesibles. Las reglas
+extensas de este reporte están plegadas inicialmente en un `<details>`.
+En el despliegue, ejecutar `collectstatic` como de costumbre para incluir los
+nuevos recursos `alerts.css` y `js/sales/products-sold-report.js`.
+
+Validación específica: **44 pruebas Django correctas** de los dos reportes en
+SQLite, incluidas selección exacta, texto libre y rechazo de productos ajenos;
+**3 comprobaciones JavaScript correctas** del componente compartido (filtro sin
+modal, creación predeterminada en movimientos y validación de configuración).
+Las comprobaciones JavaScript se pueden ejecutar con:
+
+```powershell
+node --test apps/core/tests/test_product_picker_js.cjs
+```
+
+La suite global diagnóstica ejecutó 790 pruebas y conservó los mismos 74 fallos,
+24 errores y 10 omisiones; los nombres de los fallos/errores coinciden con la
+verificación anterior. Log local: `.venv/products-report-picker-suite.log`.
 
 ## Archivos de implementación
 
@@ -147,6 +227,19 @@ python -c "import os; os.environ['DJANGO_SETTINGS_MODULE']='config.settings_test
 
 Los logs locales de la comparación están en `.venv/products-report-suite-fast.log`
 y `.venv/products-report-baseline-tests.log`; no forman parte del código entregado.
+
+### Verificación de la ampliación con precios (05/12/2026)
+
+- **41 pruebas correctas en SQLite y 41 en PostgreSQL 17**: los dos módulos de
+  reportes, con ocho pruebas nuevas de precios y exportación.
+- Suite global con el mismo ejecutor diagnóstico: **787 pruebas**, 74 fallos,
+  24 errores y 10 omitidas. Los nombres de las 98 pruebas con fallo/error
+  coinciden con la ejecución anterior de 779 pruebas: no aparecen fallos nuevos.
+- Se verificaron el ejemplo 2 unidades a 2,00 / 2 a 1,50, precios distintos en
+  un mismo documento, IGV y precisión, unidades comerciales frente a unidad
+  base, monedas, descuentos, líneas libres al final y texto seguro, devoluciones,
+  aislamiento de empresa y descarga completa de más de 50 grupos de precios.
+- Log global local: `.venv/products-report-prices-suite.log`.
 
 ## Límites conocidos
 

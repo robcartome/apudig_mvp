@@ -11,7 +11,7 @@ from apps.users.permissions import user_can_access_context, user_has_company_per
 from ..report_forms import ProductsSoldReportForm, SalesReportForm
 from ..product_report import (
     group_token, product_report_documents, product_report_lines,
-    product_report_summary, products_sold_xlsx, read_group_token,
+    product_report_price_summary, product_report_summary, products_sold_xlsx, read_group_token,
 )
 from ..reports import HEADERS, report_columns, sales_report_rows, sales_report_xlsx
 from ..selectors import get_sales_report_documents, get_sales_report_totals
@@ -66,7 +66,7 @@ def products_sold_report(request):
     if not allowed_ids:
         return HttpResponseForbidden("No tienes permiso para consultar ventas.")
     stores = candidates.filter(pk__in=allowed_ids)
-    form = ProductsSoldReportForm(request.GET, stores=stores)
+    form = ProductsSoldReportForm(request.GET, stores=stores, company_id=company_id)
     query = request.GET.copy()
     for name in ("page", "export", "group"):
         query.pop(name, None)
@@ -91,6 +91,8 @@ def products_sold_report(request):
             })
             return render(request, "sales/products_sold_documents.html", context)
         if request.GET.get("export") == "xlsx":
+            if form.cleaned_data["include_prices"]:
+                summary = product_report_price_summary(lines)
             return products_sold_xlsx(summary, {**form.cleaned_data, "company_id": company_id})
         page = Paginator(summary, 50).get_page(request.GET.get("page"))
         rows = list(page.object_list)
