@@ -8,6 +8,7 @@
  *       • product-picker:selected
  *       • product-picker:cleared
  *   - Handle quick product creation through a configurable modal
+ *   - Support read-only filters with allowCreate:false and optional text search
  *
  * Requires: jQuery, Select2, bootstrap, window.ApiService, window.Select2Plugin
  * Exposes: window.ProductPicker = { configure, init, destroy, open }
@@ -28,6 +29,10 @@ window.ProductPicker = (function ($) {
     saveButtonId: 'qc-btn-save',
     priceDecimals: 2,
     priceMode: 'purchase',
+    allowCreate: true,
+    allowSearchText: false,
+    showStock: true,
+    showPrice: true,
   };
 
   let settings = { ...DEFAULTS };
@@ -39,7 +44,7 @@ window.ProductPicker = (function ($) {
   }
 
   function ensureConfigured() {
-    if (!settings.searchUrl || !settings.createUrl) {
+    if (!settings.searchUrl || (settings.allowCreate && !settings.createUrl)) {
       throw new Error('ProductPicker requires searchUrl and createUrl.');
     }
   }
@@ -158,6 +163,10 @@ window.ProductPicker = (function ($) {
       </div>`);
     }
 
+    if (product._isSearch) {
+      return $('<div class="text-primary py-1">').text(`Buscar texto: ${product.text}`);
+    }
+
     const totalStock = (product.total_stock !== null && product.total_stock !== undefined) ? product.total_stock : '—';
     const stockClass = typeof totalStock === 'number'
       ? (totalStock > 0 ? 'text-success' : totalStock < 0 ? 'text-danger' : 'text-muted')
@@ -180,15 +189,15 @@ window.ProductPicker = (function ($) {
           >
             ${esc(product.sku || 'SIN-COD')} | ${esc(product.name || product.text)}
           </div>
-          <div class="text-muted" style="font-size:.72rem">
+          ${settings.showStock ? `<div class="text-muted" style="font-size:.72rem">
             Stock sucursal: <strong class="${stockClass}">${totalStock}</strong>
             ${esc(product.unit || '')}
-          </div>
+          </div>` : ''}
           ${supplierDetail}
         </div>
-        <div class="text-end text-muted flex-shrink-0" style="font-size:.72rem">
+        ${settings.showPrice ? `<div class="text-end text-muted flex-shrink-0" style="font-size:.72rem">
           ${priceLabel}<br><strong>${CurrencyDisplay.symbol('PEN')} ${parseFloat(priceValue ?? 0).toFixed(settings.priceDecimals)}</strong>
-        </div>
+        </div>` : ''}
       </div>`);
   }
 
@@ -200,6 +209,9 @@ window.ProductPicker = (function ($) {
     const hasCodeAndName = textParts.length > 1;
     const code = product.sku || optionData.sku || (hasCodeAndName ? textParts[0] : 'SIN-COD');
     const name = product.name || optionData.name || (hasCodeAndName ? textParts.slice(1).join(' | ') : product.text) || '';
+    if (!settings.showStock) {
+      return product.sku || optionData.sku || hasCodeAndName ? `${code} | ${name}` : name;
+    }
     const total = optionData.totalStock ?? product.total_stock ?? '—';
     return `${code} | ${name} | Stock sucursal: ${total}`;
   }
@@ -210,7 +222,7 @@ window.ProductPicker = (function ($) {
 
   function init(row) {
     ensureConfigured();
-    attachSaveHandler();
+    if (settings.allowCreate) attachSaveHandler();
 
     const $select = $(row).find('.product-select');
     if (!$select.length || $select.data('select2')) return;
@@ -247,8 +259,11 @@ window.ProductPicker = (function ($) {
             ...product,
           }));
 
-          if (term.length >= 3) {
+          if (settings.allowCreate && term.length >= 3) {
             results.push({ id: '__create__', text: term, _isCreate: true });
+          }
+          if (settings.allowSearchText && term) {
+            results.push({ id: term, text: term, _isSearch: true });
           }
 
           return { results };
@@ -260,9 +275,9 @@ window.ProductPicker = (function ($) {
 
     $select.on('select2:select', function (event) {
       const product = event.params.data;
-      const currentRow = $(this).closest('.line-row')[0];
+      const currentRow = $(this).closest('.line-row')[0] || row;
 
-      if (product.id === '__create__') {
+      if (settings.allowCreate && product._isCreate) {
         $(this).val(null).trigger('change');
         openCreateModal(currentRow, product.text);
         return;
@@ -272,7 +287,7 @@ window.ProductPicker = (function ($) {
     });
 
     $select.on('select2:clear', function () {
-      emitCleared($(this).closest('.line-row')[0]);
+      emitCleared($(this).closest('.line-row')[0] || row);
     });
   }
 
