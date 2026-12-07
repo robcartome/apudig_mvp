@@ -75,13 +75,12 @@
   display: block;
   margin: .55rem .25rem .15rem;
   padding: .35rem .55rem;
-  border-left: 3px solid var(--company-primary, #206bc4);
-  border-radius: 0 .3rem .3rem 0;
-  background: color-mix(in srgb, var(--company-primary, #206bc4) 9%, #fff);
+  border-radius: .45rem;
+  background: var(--tblr-bg-surface-secondary, #f4f6fa);
   font-size: .6875rem;
   font-weight: 700;
   text-transform: uppercase;
-  color: var(--company-primary, #206bc4);
+  color: var(--tblr-secondary, #626976);
   user-select: none;
 }
 
