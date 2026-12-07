@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="page-header d-print-none mb-3">
-  <div class="row align-items-center">
+  <div class="row align-items-center g-2">
     <div class="col">
       <nav aria-label="breadcrumb">
         <ol class="breadcrumb mb-0">
@@ -14,8 +14,8 @@
         </ol>
       </nav>
     </div>
-    <div class="col-auto">
-      <a href="{% url 'inventory:bulk_import' 'products' %}" class="btn btn-outline-primary me-2">
+    <div class="col-12 col-sm-auto d-flex flex-wrap gap-2">
+      <a href="{% url 'inventory:bulk_import' 'products' %}" class="btn btn-outline-primary">
         <i class="ti ti-upload me-1"></i>Importar Excel
       </a>
       <a href="{% url 'inventory:product_create' %}" class="btn btn-primary">

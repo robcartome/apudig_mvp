@@ -73,12 +73,14 @@
 /* ── Section sub-labels (Almacen / Productos) ── */
 .sidebar-section-label {
   display: block;
-  padding: .2rem .55rem;
-  font-size: .6rem;
+  margin: .55rem .25rem .15rem;
+  padding: .35rem .55rem;
+  border-radius: .45rem;
+  background: var(--tblr-bg-surface-secondary, #f4f6fa);
+  font-size: .6875rem;
   font-weight: 700;
-  letter-spacing: .08em;
   text-transform: uppercase;
-  color: var(--tblr-secondary);
+  color: var(--tblr-secondary, #626976);
   user-select: none;
 }
 
@@ -182,19 +184,19 @@
   color: var(--company-primary);
 }
 
-#sidebar .collapse .nav-link {
+#sidebar :is(.collapse, .collapsing) .nav-link {
   font-size: .8125rem;
   padding: .42rem .8rem;
   font-weight: 500;
   color: var(--tblr-secondary);
 }
 
-#sidebar .collapse > .navbar-nav {
+#sidebar :is(.collapse, .collapsing) > .navbar-nav {
   margin-top: .2rem;
   margin-bottom: .2rem;
 }
 
-#sidebar .collapse .nav-link.active {
+#sidebar :is(.collapse, .collapsing) .nav-link.active {
   background: color-mix(in srgb, var(--company-primary) 12%, #fff) !important;
   box-shadow: inset 3px 0 0 var(--company-primary);
   color: var(--company-primary) !important;
@@ -269,6 +271,8 @@
   padding:        .375rem;
   z-index:        9999;
   min-width:      13rem;
+  max-height:     calc(100vh - 1rem);
+  overflow-y:     auto;
   opacity:        0;
   transform:      translateX(-6px);
   transition:     opacity .15s ease, transform .15s ease;
@@ -300,6 +304,7 @@
 }
 .apudig-flyout a:hover  { background: rgba(0,0,0,.04); }
 .apudig-flyout a.active { background: color-mix(in srgb, var(--company-primary) 11%, #fff); color: var(--company-primary); font-weight: 700; }
+.apudig-flyout .sidebar-section-label { margin-top: .5rem; }
 
 /* ── Leaf tooltip (right of collapsed rail) ── */
 .apudig-sidebar-tooltip {
@@ -355,11 +360,13 @@
 @media (max-width: 991.98px) {
   #sidebar {
     position:   fixed !important;
+    display:    block;
     top:        0;
     left:       0;
     height:     100vh;
     z-index:    1040;
-    width:      232px !important;
+    width:      min(280px, 88vw) !important;
+    background: var(--tblr-bg-surface, #fff);
     transform:  translateX(-100%);
     transition: transform .3s cubic-bezier(.4,0,.2,1);
     overflow-y: auto;
@@ -368,10 +375,20 @@
   #sidebar.sidebar-mobile-open {
     transform: translateX(0);
   }
+  #sidebar > .container-fluid {
+    display: block;
+    width: 100%;
+    margin: 0;
+  }
+  #sidebar :is(.collapse, .collapsing) .nav-link { display: flex; align-items: center; min-height: 32px; }
   /* Show all nav items when sidebar is open on mobile */
   #sidebar.sidebar-mobile-open #navbar-menu {
-    display:        flex !important;
-    flex-direction: column;
+    display: block !important;
+    width: 100%;
+  }
+  #sidebar #navbar-menu > .navbar-nav { width: 100%; margin: 0; }
+  #sidebar #navbar-menu :is(.collapse, .collapsing) > .navbar-nav {
+    padding-left: 1rem;
   }
   /* .main-layout is flex:1 so it fills remaining width automatically */
   /* Prevent background scroll while sidebar is open */

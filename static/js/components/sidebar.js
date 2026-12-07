@@ -78,7 +78,9 @@
 
   function showFlyout(li, parentLink) {
     removeFlyout();
-    var subLinks = li.querySelectorAll('.navbar-nav a.nav-link');
+    var submenu = li.querySelector(':scope > .collapse');
+    if (!submenu) return;
+    var subLinks = submenu.querySelectorAll('a.nav-link');
     if (!subLinks.length) return;
 
     var panel = document.createElement('div');
@@ -91,7 +93,14 @@
                          (parentLink.dataset.tooltipLabel || '');
     panel.appendChild(header);
 
-    subLinks.forEach(function (a) {
+    submenu.querySelectorAll('.sidebar-section-label, a.nav-link').forEach(function (a) {
+      if (a.classList.contains('sidebar-section-label')) {
+        var section = document.createElement('span');
+        section.className = 'sidebar-section-label';
+        section.textContent = a.textContent.trim();
+        panel.appendChild(section);
+        return;
+      }
       var link = document.createElement('a');
       link.href = a.href;
       link.textContent = a.textContent.trim();
@@ -104,7 +113,7 @@
 
     /* vertical position: align top of flyout with the hovered item */
     var rect = li.getBoundingClientRect();
-    panel.style.top = Math.round(rect.top) + 'px';
+    panel.style.top = Math.max(8, Math.min(Math.round(rect.top), window.innerHeight - panel.offsetHeight - 8)) + 'px';
 
     /* show with transition */
     requestAnimationFrame(function () { panel.classList.add('visible'); });
