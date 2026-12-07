@@ -51,44 +51,6 @@
           </a>
         </li>
 
-        <li class="nav-item">
-          <a class="nav-link {% if '/partners/' in request.path %}active{% endif %}"
-             href="#sidebar-partners"
-             data-bs-toggle="collapse"
-             data-section-url="{% url 'partners:customer_list' %}"
-             data-tooltip-label="Socios"
-             aria-expanded="{% if '/partners/' in request.path %}true{% else %}false{% endif %}">
-            <span class="nav-link-icon d-md-none d-lg-inline-block"><i class="ti ti-users fs-2"></i></span>
-            <span class="nav-link-title">Socios de Negocio</span>
-            <span class="nav-link-arrow"></span>
-          </a>
-          <div class="collapse {% if '/partners/' in request.path %}show{% endif %}" id="sidebar-partners">
-            <ul class="navbar-nav ps-lg-3">
-              <li class="nav-item mt-1"><span class="sidebar-section-label">Clientes</span></li>
-              <li class="nav-item">
-                <a class="nav-link {% if 'customer' in request.resolver_match.url_name|default:'' and 'create' not in request.resolver_match.url_name|default:'' %}active{% endif %}"
-                   href="{% url 'partners:customer_list' %}">Lista de Clientes</a>
-              </li>
-              <li class="nav-item">
-                <a class="nav-link" href="{% url 'partners:customer_create' %}">+ Nuevo Cliente</a>
-              </li>
-              <li class="nav-item mt-1"><span class="sidebar-section-label">Proveedores</span></li>
-              <li class="nav-item">
-                <a class="nav-link {% if 'supplier' in request.resolver_match.url_name|default:'' and 'create' not in request.resolver_match.url_name|default:'' %}active{% endif %}"
-                   href="{% url 'partners:supplier_list' %}">Lista de Proveedores</a>
-              </li>
-              <li class="nav-item">
-                <a class="nav-link" href="{% url 'partners:supplier_create' %}">+ Nuevo Proveedor</a>
-              </li>
-              <li class="nav-item mt-1"><span class="sidebar-section-label">Transportistas</span></li>
-              <li class="nav-item">
-                <a class="nav-link {% if 'carrier' in request.resolver_match.url_name|default:'' %}active{% endif %}"
-                   href="{% url 'partners:carrier_list' %}">Lista de Transportistas</a>
-              </li>
-            </ul>
-          </div>
-        </li>
-
         {# ─── Ventas ─── #}
         {% if can_access_pos %}
         <li class="nav-item">
@@ -109,6 +71,43 @@
           </div>
         </li>
         {% endif %}
+
+        <li class="nav-item">
+          <a class="nav-link {% if '/sales/' in request.path and request.resolver_match.url_name != 'sales_report' and request.resolver_match.url_name != 'products_sold_report' %}active{% endif %}"
+             href="#sidebar-sales"
+             data-bs-toggle="collapse"
+             data-section-url="{% url 'sales:document_list' %}"
+             data-tooltip-label="Ventas"
+             aria-expanded="{% if '/sales/' in request.path and request.resolver_match.url_name != 'sales_report' and request.resolver_match.url_name != 'products_sold_report' %}true{% else %}false{% endif %}">
+            <span class="nav-link-icon d-md-none d-lg-inline-block"><i class="ti ti-receipt fs-2"></i></span>
+            <span class="nav-link-title">Ventas</span>
+            <span class="nav-link-arrow"></span>
+          </a>
+          <div class="collapse {% if '/sales/' in request.path and request.resolver_match.url_name != 'sales_report' and request.resolver_match.url_name != 'products_sold_report' %}show{% endif %}" id="sidebar-sales">
+            <ul class="navbar-nav ps-lg-3">
+              <li class="nav-item">
+                <a class="nav-link {% if request.resolver_match.namespace == 'sales' and 'document' in request.resolver_match.url_name|default:'' %}active{% endif %}"
+                   href="{% url 'sales:document_list' %}">Documentos de venta</a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link {% if 'quotation' in request.resolver_match.url_name|default:'' %}active{% endif %}"
+                   href="{% url 'sales:quotation_list' %}">Cotizaciones</a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link {% if 'order' in request.resolver_match.url_name|default:'' %}active{% endif %}"
+                   href="{% url 'sales:order_list' %}">Pedidos de Venta</a>
+              </li>
+            </ul>
+          </div>
+        </li>
+
+        {# Compras #}
+        <li class="nav-item">
+          <a class="nav-link {% if '/purchases/' in request.path %}active{% endif %}" href="{% url 'purchases:document_list' %}" data-tooltip-label="Compras">
+            <span class="nav-link-icon d-md-none d-lg-inline-block"><i class="ti ti-shopping-cart fs-2"></i></span>
+            <span class="nav-link-title">Compras</span>
+          </a>
+        </li>
 
         {% if can_access_treasury %}
         <li class="nav-item">
@@ -139,57 +138,20 @@
         </li>
         {% endif %}
 
-        <li class="nav-item">
-          <a class="nav-link {% if '/sales/' in request.path and request.resolver_match.url_name != 'sales_report' and request.resolver_match.url_name != 'products_sold_report' %}active{% endif %}"
-             href="#sidebar-sales"
-             data-bs-toggle="collapse"
-             data-section-url="{% url 'sales:order_list' %}"
-             data-tooltip-label="Ventas"
-             aria-expanded="{% if '/sales/' in request.path and request.resolver_match.url_name != 'sales_report' and request.resolver_match.url_name != 'products_sold_report' %}true{% else %}false{% endif %}">
-            <span class="nav-link-icon d-md-none d-lg-inline-block"><i class="ti ti-receipt fs-2"></i></span>
-            <span class="nav-link-title">Ventas</span>
-            <span class="nav-link-arrow"></span>
-          </a>
-          <div class="collapse {% if '/sales/' in request.path and request.resolver_match.url_name != 'sales_report' and request.resolver_match.url_name != 'products_sold_report' %}show{% endif %}" id="sidebar-sales">
-            <ul class="navbar-nav ps-lg-3">
-              <li class="nav-item">
-                <a class="nav-link {% if 'quotation' in request.resolver_match.url_name|default:'' %}active{% endif %}"
-                   href="{% url 'sales:quotation_list' %}">Cotizaciones</a>
-              </li>
-              <li class="nav-item">
-                <a class="nav-link {% if 'order' in request.resolver_match.url_name|default:'' %}active{% endif %}"
-                   href="{% url 'sales:order_list' %}">Pedidos de Venta</a>
-              </li>
-              <li class="nav-item">
-                <a class="nav-link {% if request.resolver_match.namespace == 'sales' and 'document' in request.resolver_match.url_name|default:'' %}active{% endif %}"
-                   href="{% url 'sales:document_list' %}">Documentos de venta</a>
-              </li>
-            </ul>
-          </div>
-        </li>
-
-        {# Compras #}
-        <li class="nav-item">
-          <a class="nav-link {% if '/purchases/' in request.path %}active{% endif %}" href="{% url 'purchases:document_list' %}" data-tooltip-label="Compras">
-            <span class="nav-link-icon d-md-none d-lg-inline-block"><i class="ti ti-shopping-cart fs-2"></i></span>
-            <span class="nav-link-title">Compras</span>
-          </a>
-        </li>
-
         {# ─── Inventario (movimientos) ─── #}
         {% with inv_name=request.resolver_match.url_name|default:'' %}
         <li class="nav-item">
-          <a class="nav-link {% if request.resolver_match.namespace == 'inventory' %}{% if 'movement' in inv_name or 'entry' in inv_name or 'exit' in inv_name or 'transfer' in inv_name or 'adjustment' in inv_name or inv_name == 'stock_report' %}active{% endif %}{% endif %}"
+          <a class="nav-link {% if request.resolver_match.namespace == 'inventory' %}{% if 'movement' in inv_name or 'entry' in inv_name or 'exit' in inv_name or 'transfer' in inv_name or 'adjustment' in inv_name %}active{% endif %}{% endif %}"
              href="#sidebar-inventory"
              data-bs-toggle="collapse"
              data-section-url="{% url 'inventory:movement_list' %}"
              data-tooltip-label="Inventario"
-             aria-expanded="{% if request.resolver_match.namespace == 'inventory' %}{% if 'movement' in inv_name or 'entry' in inv_name or 'exit' in inv_name or 'transfer' in inv_name or 'adjustment' in inv_name or inv_name == 'stock_report' %}true{% else %}false{% endif %}{% else %}false{% endif %}">
+             aria-expanded="{% if request.resolver_match.namespace == 'inventory' %}{% if 'movement' in inv_name or 'entry' in inv_name or 'exit' in inv_name or 'transfer' in inv_name or 'adjustment' in inv_name %}true{% else %}false{% endif %}{% else %}false{% endif %}">
             <span class="nav-link-icon d-md-none d-lg-inline-block"><i class="ti ti-package fs-2"></i></span>
             <span class="nav-link-title">Inventario</span>
             <span class="nav-link-arrow"></span>
           </a>
-          <div class="collapse {% if request.resolver_match.namespace == 'inventory' %}{% if 'movement' in inv_name or 'entry' in inv_name or 'exit' in inv_name or 'transfer' in inv_name or 'adjustment' in inv_name or inv_name == 'stock_report' %}show{% endif %}{% endif %}" id="sidebar-inventory">
+          <div class="collapse {% if request.resolver_match.namespace == 'inventory' %}{% if 'movement' in inv_name or 'entry' in inv_name or 'exit' in inv_name or 'transfer' in inv_name or 'adjustment' in inv_name %}show{% endif %}{% endif %}" id="sidebar-inventory">
             <ul class="navbar-nav ps-lg-3">
               <li class="nav-item">
                 <a class="nav-link {% if request.resolver_match.namespace == 'inventory' and 'movement' in inv_name %}active{% endif %}"
@@ -211,11 +173,6 @@
                 <a class="nav-link {% if inv_name == 'adjustment_create' %}active{% endif %}"
                    href="{% url 'inventory:adjustment_create' %}">+ Ajuste</a>
               </li>
-              <li class="nav-item mt-1"><span class="sidebar-section-label">Reportes</span></li>
-              <li class="nav-item">
-                <a class="nav-link {% if inv_name == 'stock_report' %}active{% endif %}"
-                   href="{% url 'inventory:stock_report' %}">Stock</a>
-              </li>
             </ul>
           </div>
         </li>
@@ -224,70 +181,45 @@
         {# ─── Productos ─── #}
         {% with prod_name=request.resolver_match.url_name|default:'' %}
         <li class="nav-item">
-          <a class="nav-link {% if request.resolver_match.namespace == 'inventory' %}{% if 'product' in prod_name or 'pricelist' in prod_name or 'unit' in prod_name or 'category' in prod_name or 'family' in prod_name or prod_name == 'bulk_import' %}active{% endif %}{% endif %}"
+          <a class="nav-link {% if request.resolver_match.namespace == 'inventory' %}{% if 'product' in prod_name or 'pricelist' in prod_name or 'unit' in prod_name or 'category' in prod_name or 'family' in prod_name or 'brand' in prod_name or prod_name == 'bulk_import' %}active{% endif %}{% endif %}"
              href="#sidebar-products"
              data-bs-toggle="collapse"
              data-section-url="{% url 'inventory:product_list' %}"
              data-tooltip-label="Artículos"
-             aria-expanded="{% if request.resolver_match.namespace == 'inventory' %}{% if 'product' in prod_name or 'pricelist' in prod_name or 'unit' in prod_name or 'category' in prod_name or 'family' in prod_name or prod_name == 'bulk_import' %}true{% else %}false{% endif %}{% else %}false{% endif %}">
+             aria-expanded="{% if request.resolver_match.namespace == 'inventory' %}{% if 'product' in prod_name or 'pricelist' in prod_name or 'unit' in prod_name or 'category' in prod_name or 'family' in prod_name or 'brand' in prod_name or prod_name == 'bulk_import' %}true{% else %}false{% endif %}{% else %}false{% endif %}">
             <span class="nav-link-icon d-md-none d-lg-inline-block"><i class="ti ti-box fs-2"></i></span>
             <span class="nav-link-title">Artículos</span>
             <span class="nav-link-arrow"></span>
           </a>
-          <div class="collapse {% if request.resolver_match.namespace == 'inventory' %}{% if 'product' in prod_name or 'pricelist' in prod_name or 'unit' in prod_name or 'category' in prod_name or 'family' in prod_name or prod_name == 'bulk_import' %}show{% endif %}{% endif %}" id="sidebar-products">
+          <div class="collapse {% if request.resolver_match.namespace == 'inventory' %}{% if 'product' in prod_name or 'pricelist' in prod_name or 'unit' in prod_name or 'category' in prod_name or 'family' in prod_name or 'brand' in prod_name or prod_name == 'bulk_import' %}show{% endif %}{% endif %}" id="sidebar-products">
             <ul class="navbar-nav ps-lg-3">
 
               <li class="nav-item mt-1"><span class="sidebar-section-label">Producto (bien o servicio)</span></li>
               <li class="nav-item">
-                <a class="nav-link {% if prod_name == 'product_list' %}active{% endif %}"
-                   href="{% url 'inventory:product_list' %}">Lista de Artículos</a>
+                <a class="nav-link {% if prod_name == 'product_list' or prod_name == 'bulk_import' and request.resolver_match.kwargs.entity == 'products' %}active{% endif %}"
+                   href="{% url 'inventory:product_list' %}">Lista de artículos</a>
               </li>
               <li class="nav-item">
                 <a class="nav-link {% if prod_name == 'product_create' %}active{% endif %}"
-                   href="{% url 'inventory:product_create' %}">+ Crear Artículo</a>
+                   href="{% url 'inventory:product_create' %}">+ Crear artículo</a>
               </li>
-              <li class="nav-item">
-                <a class="nav-link" href="{% url 'inventory:bulk_import' 'products' %}">&#x2601; Importar Artículos</a>
-              </li>
-
-              <li class="nav-item mt-1"><span class="sidebar-section-label">Precios del producto</span></li>
-              <li class="nav-item">
-                <a class="nav-link {% if prod_name == 'pricelist_list' %}active{% endif %}"
-                   href="{% url 'inventory:pricelist_list' %}">Lista de Precios</a>
-              </li>
-              <li class="nav-item">
-                <a class="nav-link {% if prod_name == 'pricelist_create' %}active{% endif %}"
-                   href="{% url 'inventory:pricelist_create' %}">+ Crear Lista de Precio</a>
-              </li>
-              <li class="nav-item">
-                <a class="nav-link {% if prod_name == 'pricelist_bulk_import' %}active{% endif %}"
-                   href="{% url 'inventory:pricelist_bulk_import' %}">Importar Lista de Precio</a>
-              </li>
-
-              <li class="nav-item mt-1"><span class="sidebar-section-label">Unidad de medida del producto</span></li>
-              <li class="nav-item">
-                <a class="nav-link {% if prod_name == 'unit_list' %}active{% endif %}"
-                   href="{% url 'inventory:unit_list' %}">Lista de Unidades de Medida</a>
-              </li>
-              <li class="nav-item">
-                <a class="nav-link {% if prod_name == 'unit_create' %}active{% endif %}"
-                   href="{% url 'inventory:unit_create' %}">+ Crear Unidad de Medida</a>
-              </li>
-
-              <li class="nav-item mt-1"><span class="sidebar-section-label">Familias y categorías</span></li>
+              <li class="nav-item mt-1"><span class="sidebar-section-label">Clasificación</span></li>
               <li class="nav-item">
                 <a class="nav-link {% if 'family' in prod_name %}active{% endif %}" href="{% url 'inventory:family_list' %}">Familias de productos</a>
               </li>
               <li class="nav-item">
-                <a class="nav-link {% if prod_name == 'category_list' %}active{% endif %}"
-                   href="{% url 'inventory:category_list' %}">Lista de Categorías</a>
+                <a class="nav-link {% if 'category' in prod_name or prod_name == 'bulk_import' and request.resolver_match.kwargs.entity == 'categories' %}active{% endif %}"
+                   href="{% url 'inventory:category_list' %}">Categorías</a>
               </li>
               <li class="nav-item">
-                <a class="nav-link {% if prod_name == 'category_create' %}active{% endif %}"
-                   href="{% url 'inventory:category_create' %}">+ Crear Categoría</a>
+                <a class="nav-link {% if 'brand' in prod_name %}active{% endif %}" href="{% url 'inventory:brand_list' %}">Marcas</a>
+              </li>
+              <li class="nav-item mt-1"><span class="sidebar-section-label">Precios y unidades</span></li>
+              <li class="nav-item">
+                <a class="nav-link {% if 'pricelist' in prod_name %}active{% endif %}" href="{% url 'inventory:pricelist_list' %}">Listas de precios</a>
               </li>
               <li class="nav-item">
-                <a class="nav-link" href="{% url 'inventory:bulk_import' 'categories' %}">&#x2601; Importar Categorías</a>
+                <a class="nav-link {% if 'unit' in prod_name or prod_name == 'bulk_import' and request.resolver_match.kwargs.entity == 'units' %}active{% endif %}" href="{% url 'inventory:unit_list' %}">Unidades de medida</a>
               </li>
 
             </ul>
@@ -297,21 +229,22 @@
 
         {# ─── Reportes ─── #}
         <li class="nav-item">
-          <a class="nav-link {% if '/reportes/' in request.path or request.resolver_match.url_name == 'sales_report' or request.resolver_match.url_name == 'products_sold_report' or request.resolver_match.url_name == 'price_history' or request.resolver_match.namespace == 'inventory' and request.resolver_match.url_name == 'price_report' %}active{% endif %}"
+          <a class="nav-link {% if '/reportes/' in request.path or request.resolver_match.url_name == 'sales_report' or request.resolver_match.url_name == 'products_sold_report' or request.resolver_match.url_name == 'price_history' or request.resolver_match.namespace == 'inventory' and request.resolver_match.url_name == 'stock_report' or request.resolver_match.namespace == 'inventory' and request.resolver_match.url_name == 'price_report' %}active{% endif %}"
              href="#sidebar-reports"
              data-bs-toggle="collapse"
              data-tooltip-label="Reportes"
-             aria-expanded="{% if '/reportes/' in request.path or request.resolver_match.url_name == 'sales_report' or request.resolver_match.url_name == 'products_sold_report' or request.resolver_match.url_name == 'price_history' or request.resolver_match.namespace == 'inventory' and request.resolver_match.url_name == 'price_report' %}true{% else %}false{% endif %}">
+             aria-expanded="{% if '/reportes/' in request.path or request.resolver_match.url_name == 'sales_report' or request.resolver_match.url_name == 'products_sold_report' or request.resolver_match.url_name == 'price_history' or request.resolver_match.namespace == 'inventory' and request.resolver_match.url_name == 'stock_report' or request.resolver_match.namespace == 'inventory' and request.resolver_match.url_name == 'price_report' %}true{% else %}false{% endif %}">
             <span class="nav-link-icon d-md-none d-lg-inline-block"><i class="ti ti-chart-bar fs-2"></i></span>
             <span class="nav-link-title">Reportes</span>
             <span class="nav-link-arrow"></span>
           </a>
-          <div class="collapse {% if '/reportes/' in request.path or request.resolver_match.url_name == 'sales_report' or request.resolver_match.url_name == 'products_sold_report' or request.resolver_match.url_name == 'price_history' or request.resolver_match.namespace == 'inventory' and request.resolver_match.url_name == 'price_report' %}show{% endif %}" id="sidebar-reports">
+          <div class="collapse {% if '/reportes/' in request.path or request.resolver_match.url_name == 'sales_report' or request.resolver_match.url_name == 'products_sold_report' or request.resolver_match.url_name == 'price_history' or request.resolver_match.namespace == 'inventory' and request.resolver_match.url_name == 'stock_report' or request.resolver_match.namespace == 'inventory' and request.resolver_match.url_name == 'price_report' %}show{% endif %}" id="sidebar-reports">
             <ul class="navbar-nav ps-lg-3">
               <li class="nav-item mt-1"><span class="sidebar-section-label">Reportes de venta</span></li>
               <li class="nav-item"><a class="nav-link {% if request.resolver_match.url_name == 'sales_report' %}active{% endif %}" href="{% url 'sales:sales_report' %}">Registro de ventas</a></li>
               <li class="nav-item"><a class="nav-link {% if request.resolver_match.url_name == 'products_sold_report' %}active{% endif %}" href="{% url 'sales:products_sold_report' %}">Productos vendidos</a></li>
               <li class="nav-item mt-1"><span class="sidebar-section-label">Reportes de inventario</span></li>
+              <li class="nav-item"><a class="nav-link {% if request.resolver_match.namespace == 'inventory' and request.resolver_match.url_name == 'stock_report' %}active{% endif %}" href="{% url 'inventory:stock_report' %}">Stock</a></li>
               <li class="nav-item">
                 <a class="nav-link {% if 'stock_report_detail' in request.resolver_match.url_name|default:'' %}active{% endif %}"
                    href="{% url 'inventory:stock_report_detail' %}">Stock por Almacén</a>
@@ -336,6 +269,38 @@
               <li class="nav-item">
                 <a class="nav-link {% if request.resolver_match.url_name == 'price_history' %}active{% endif %}"
                    href="{% url 'purchases:price_history' %}">Histórico de Precios de Compra</a>
+              </li>
+            </ul>
+          </div>
+        </li>
+
+        <li class="nav-item">
+          <a class="nav-link {% if '/partners/' in request.path %}active{% endif %}"
+             href="#sidebar-partners"
+             data-bs-toggle="collapse"
+             data-section-url="{% url 'partners:customer_list' %}"
+             data-tooltip-label="Socios"
+             aria-expanded="{% if '/partners/' in request.path %}true{% else %}false{% endif %}">
+            <span class="nav-link-icon d-md-none d-lg-inline-block"><i class="ti ti-users fs-2"></i></span>
+            <span class="nav-link-title">Socios de Negocio</span>
+            <span class="nav-link-arrow"></span>
+          </a>
+          <div class="collapse {% if '/partners/' in request.path %}show{% endif %}" id="sidebar-partners">
+            <ul class="navbar-nav ps-lg-3">
+              <li class="nav-item mt-1"><span class="sidebar-section-label">Clientes</span></li>
+              <li class="nav-item">
+                <a class="nav-link {% if 'customer' in request.resolver_match.url_name|default:'' and 'create' not in request.resolver_match.url_name|default:'' %}active{% endif %}"
+                   href="{% url 'partners:customer_list' %}">Lista de Clientes</a>
+              </li>
+              <li class="nav-item mt-1"><span class="sidebar-section-label">Proveedores</span></li>
+              <li class="nav-item">
+                <a class="nav-link {% if 'supplier' in request.resolver_match.url_name|default:'' and 'create' not in request.resolver_match.url_name|default:'' %}active{% endif %}"
+                   href="{% url 'partners:supplier_list' %}">Lista de Proveedores</a>
+              </li>
+              <li class="nav-item mt-1"><span class="sidebar-section-label">Transportistas</span></li>
+              <li class="nav-item">
+                <a class="nav-link {% if 'carrier' in request.resolver_match.url_name|default:'' %}active{% endif %}"
+                   href="{% url 'partners:carrier_list' %}">Lista de Transportistas</a>
               </li>
             </ul>
           </div>

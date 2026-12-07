@@ -43,12 +43,15 @@
   if (familySelect && categorySelect && categoryMap) {
     const families = JSON.parse(categoryMap.textContent);
     const options = Array.from(categorySelect.options).map(option => option.cloneNode(true));
+    $(familySelect).select2(window.Select2Plugin.build({ placeholder: 'Buscar familia', allowClear: true }));
+    $(categorySelect).select2(window.Select2Plugin.build({ placeholder: 'Buscar categoría', allowClear: true }));
     function filterCategories(clear) {
       const current = clear ? '' : categorySelect.value;
       categorySelect.replaceChildren(...options.filter(option => !option.value || families[option.value] === familySelect.value).map(option => option.cloneNode(true)));
       categorySelect.value = current;
+      $(categorySelect).trigger('change.select2');
     }
-    familySelect.addEventListener('change', () => filterCategories(true));
+    $(familySelect).on('change', () => filterCategories(true));
     filterCategories(false);
   }
 
@@ -121,8 +124,8 @@
         if (request === requestNumber) { status.textContent = 'No se pudo consultar el código sugerido.'; applyMode(); }
       }
     }
-    categorySelect.addEventListener('change', refreshSuggestion);
-    familySelect.addEventListener('change', refreshSuggestion);
+    $(categorySelect).on('change', refreshSuggestion);
+    $(familySelect).on('change', refreshSuggestion);
     applyMode(); refreshSuggestion();
   }
 
@@ -405,6 +408,8 @@
         event.preventDefault();
         const firstStatus = productForm.querySelector('.image-processing-status');
         if (firstStatus) {
+          const imageCard = firstStatus.closest('details');
+          if (imageCard) imageCard.open = true;
           firstStatus.textContent = 'Las imágenes seleccionadas superan 4 MB en total. Reduce o reemplaza una de ellas.';
           firstStatus.classList.add('text-danger');
           firstStatus.classList.remove('text-muted');
