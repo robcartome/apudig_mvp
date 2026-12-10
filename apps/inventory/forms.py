@@ -275,6 +275,7 @@ class ProductForm(forms.ModelForm):
         for field_name in ("image_file", "secondary_image_file", "tertiary_image_file"):
             self.fields[field_name].help_text = help_text
         self.fields["category"].queryset = Category.objects.none()
+        self.fields["category"].label_from_instance = lambda category: f"{category.code} — {category.name}" if category.code else category.name
         if company is not None:
             current = self.instance.category if self.instance.category_id else None
             current_family_id = current.family_id if current else None

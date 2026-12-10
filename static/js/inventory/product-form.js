@@ -11,6 +11,7 @@
       theme: 'bootstrap-5',
       width: '100%',
       dropdownParent: $('body'),
+      dropdownCssClass: 'product-classification-dropdown',
       placeholder: placeholder,
       allowClear: true,
       minimumInputLength: 0,
@@ -43,8 +44,8 @@
   if (familySelect && categorySelect && categoryMap) {
     const families = JSON.parse(categoryMap.textContent);
     const options = Array.from(categorySelect.options).map(option => option.cloneNode(true));
-    $(familySelect).select2(window.Select2Plugin.build({ placeholder: 'Buscar familia', allowClear: true }));
-    $(categorySelect).select2(window.Select2Plugin.build({ placeholder: 'Buscar categoría', allowClear: true }));
+    $(familySelect).select2(window.Select2Plugin.build({ placeholder: 'Buscar familia', allowClear: true, dropdownCssClass: 'product-classification-dropdown' }));
+    $(categorySelect).select2(window.Select2Plugin.build({ placeholder: 'Buscar categoría', allowClear: true, dropdownCssClass: 'product-classification-dropdown' }));
     function filterCategories(clear) {
       const current = clear ? '' : categorySelect.value;
       categorySelect.replaceChildren(...options.filter(option => !option.value || families[option.value] === familySelect.value).map(option => option.cloneNode(true)));
