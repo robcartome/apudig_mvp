@@ -231,6 +231,7 @@ class CashMovement(TimeStampedModel):
         related_name="cash_movements",
     )
     operation_reference = models.CharField(max_length=120, blank=True)
+    supplier = models.ForeignKey("partners.Supplier", on_delete=models.PROTECT, null=True, blank=True, related_name="drawer_vouchers")
     reason_code = models.CharField(max_length=40, blank=True)
     description = models.CharField(max_length=500)
     created_by = models.ForeignKey(
@@ -401,6 +402,7 @@ class SalesPayment(TimeStampedModel):
         max_length=20, choices=Purpose.choices, default=Purpose.SALE_CHECKOUT
     )
     idempotency_key = models.UUIDField(null=True, blank=True)
+    description = models.CharField(max_length=500, blank=True)
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     currency = models.CharField(max_length=3, default="PEN")
     exchange_rate = models.DecimalField(max_digits=10, decimal_places=6, default=1)

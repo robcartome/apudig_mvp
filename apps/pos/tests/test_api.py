@@ -202,6 +202,87 @@ class PosApiTest(TestCase):
         self.assertIn(response.status_code, (401, 403))
         self.assertEqual(response["X-ApuDig-Auth-Required"], "1")
 
+    def test_purchase_voucher_lists_supplier_documents_and_pays_once(self):
+        from apps.partners.models import Supplier
+        from apps.purchases.models import SupplierPayment
+        from apps.purchases.services import create_purchase_document_draft, register_purchase_document
+        self.user.is_superuser = True
+        self.user.save()
+        self.assertIn("manage.purchases.documents", self.client.get("/api/v1/pos/bootstrap/").json()["permissions"])
+        supplier = Supplier.objects.create(company=self.company, name="Proveedor vales", document_number="20988888881")
+        document = create_purchase_document_draft(
+            company_id=self.company.pk, store=self.store, supplier=supplier,
+            document_type=self.invoice_type, series="F010", number="101",
+            issue_date=timezone.localdate(), register_inventory_movement=False,
+            lines=[{"product": self.product, "quantity": 1, "unit_price": 100, "tax_type": "20", "igv_rate": 0}],
+        )
+        register_purchase_document(document.pk, company_id=self.company.pk)
+        session_id = self._open_session(opening="200.00")
+        url = f"/api/v1/pos/sessions/{session_id}/voucher-documents/"
+        pending = self.client.get(url, {"kind": "PAY_OUT", "party_id": str(supplier.pk)})
+        self.assertEqual(pending.status_code, 200, pending.content)
+        self.assertEqual(pending.json()["documents"][0]["balance"], "100.00")
+        payload = {"document_id": str(document.pk), "supplier_id": str(supplier.pk), "amount": "40.00",
+                   "means_of_payment_id": str(self.cash.pk), "idempotency_key": str(uuid.uuid4()), "description": "Pago parcial"}
+        first = self._post(url, payload)
+        repeated = self._post(url, payload)
+        self.assertEqual(first.status_code, 201, first.content)
+        self.assertEqual(repeated.status_code, 201, repeated.content)
+        self.assertEqual(first.json()["id"], repeated.json()["id"])
+        self.assertEqual(SupplierPayment.objects.count(), 1)
+        self.assertEqual(first.json()["drawer_cash_after"], "160.00")
+        pending = self.client.get(url, {"kind": "PAY_OUT", "party_id": str(supplier.pk)})
+        self.assertEqual(pending.json()["documents"][0]["balance"], "60.00")
+        payload.update(amount="61.00", idempotency_key=str(uuid.uuid4()))
+        self.assertEqual(self._post(url, payload).status_code, 400)
+        self.assertEqual(SupplierPayment.objects.count(), 1)
+        other_store = Store.objects.create(company=self.company, name="Otra sucursal vales")
+        document.store = other_store
+        document.save(update_fields=("store",))
+        payload.update(amount="10.00", idempotency_key=str(uuid.uuid4()))
+        self.assertEqual(self._post(url, payload).status_code, 404)
+        self.assertEqual(self.client.get(url, {"kind": "PAY_OUT"}).json()["documents"], [])
+
+    def test_purchase_voucher_requires_purchase_permission(self):
+        permission, _ = Permission.objects.get_or_create(
+            code="manage.purchases.documents", defaults={"action_name": "manage", "module": "purchases.documents", "description": "Gestionar compras"})
+        RolePermission.objects.filter(role__name="CASHIER", permission=permission).delete()
+        session_id = self._open_session()
+        response = self.client.get(f"/api/v1/pos/sessions/{session_id}/voucher-documents/", {"kind": "PAY_OUT"})
+        self.assertEqual(response.status_code, 403)
+
+    def test_income_voucher_lists_customer_credit_and_collection_counts_once(self):
+        self._grant_permission("CASHIER", "sell.pos.credit")
+        session_id = self._open_session()
+        payload = self._checkout_payload(session_id)
+        payload.update(payment_condition="CREDIT", payment_method_id=str(self.credit_method.pk),
+                       due_date=str(timezone.localdate() + timedelta(days=30)), payments=[])
+        sale = self._post("/api/v1/pos/sales/checkout/", payload)
+        self.assertEqual(sale.status_code, 201, sale.content)
+        url = f"/api/v1/pos/sessions/{session_id}/voucher-documents/"
+        pending = self.client.get(url, {"kind": "PAY_IN", "party_id": str(self.customer.pk)})
+        self.assertEqual(pending.status_code, 200, pending.content)
+        invoice = pending.json()["documents"][0]
+        self.assertEqual(Decimal(invoice["balance"]), Decimal("100"))
+        payload = {"document_id": invoice["id"], "movement_type": "PAY_IN",
+                   "means_of_payment_id": str(self.cash.pk), "amount": "40.00",
+                   "idempotency_key": str(uuid.uuid4()), "description": "Vale de ingreso por cobranza"}
+        for _ in range(2):
+            response = self._post(url, payload)
+            self.assertEqual(response.status_code, 201, response.content)
+        summary = self.client.get(f"/api/v1/pos/sessions/{session_id}/summary/").json()
+        self.assertEqual(Decimal(summary["expected_cash_total"]), Decimal("40"))
+        self.assertEqual(len(summary["collections"]), 1)
+        self.assertEqual(summary["collections"][0]["description"], "Vale de ingreso por cobranza")
+        self.assertEqual(len(summary["movement_details"]), 0)
+        pending = self.client.get(url, {"kind": "PAY_IN", "party_id": str(self.customer.pk)})
+        self.assertEqual(Decimal(pending.json()["documents"][0]["balance"]), Decimal("60"))
+        payload.update(amount="60.00", idempotency_key=str(uuid.uuid4()))
+        for _ in range(2):
+            response = self._post(url, payload)
+            self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(self.client.get(url, {"kind": "PAY_IN"}).json()["documents"], [])
+
     def _checkout_payload(self, session_id, *, key=None, unit_price=None):
         line = {
             "product_id": str(self.product.pk),

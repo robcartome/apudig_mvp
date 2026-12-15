@@ -1,0 +1,105 @@
+.supplier-payment-form .row.g-3 {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.supplier-payment-form .row.g-3 > * {
+  width: auto;
+  min-width: 0;
+  grid-column: span 2;
+}
+.supplier-payment-form .row.g-3 > [data-payment-source],
+.supplier-payment-form .row.g-3 > .col-12,
+.supplier-payment-form .row.g-3 > .col-md-8,
+.supplier-payment-form .row.g-3 > :has(> select[name='source_type']) {
+  grid-column: 1 / -1;
+}
+.supplier-payment-form .form-label {
+  font-size: 0.85rem;
+  margin-bottom: 0.35rem;
+}
+.supplier-payment-form .form-select,
+.supplier-payment-form .form-control {
+  font-size: 0.875rem;
+  min-height: 2.6rem;
+}
+.supplier-payment-form .form-hint {
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+#quickPaymentModal .modal-content {
+  max-height: calc(100dvh - 2rem);
+  overflow: hidden;
+}
+#quick-payment-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: inherit;
+}
+#quick-payment-form .modal-body {
+  overflow-y: auto;
+}
+#quick-payment-form .modal-header,
+#quick-payment-form .modal-footer {
+  flex-shrink: 0;
+}
+.payment-voucher-preview {
+  margin-top: 0.6rem;
+  padding: 0.75rem;
+  border: 1px solid var(--tblr-border-color, #dce3ec);
+  border-radius: 0.5rem;
+  background: var(--tblr-bg-surface-secondary, #f6f8fb);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.payment-voucher-preview strong,
+.payment-voucher-preview span {
+  display: block;
+}
+.payment-voucher-preview span {
+  margin-top: 0.2rem;
+  color: var(--tblr-secondary-color, #667085);
+}
+.payment-unassigned {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+  font-size: 0.8rem;
+}
+@media (max-width: 767.98px) {
+  .supplier-payment-form .row.g-3 {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.9rem;
+  }
+  .supplier-payment-form .row.g-3 > * {
+    grid-column: 1 !important;
+    margin-top: 0;
+  }
+  .supplier-payment-form .form-control,
+  .supplier-payment-form .form-select {
+    font-size: 1rem;
+    min-height: 2.8rem;
+  }
+  .supplier-payment-form .form-label {
+    font-size: 0.9rem;
+  }
+  .supplier-payment-form .form-hint {
+    font-size: 0.82rem;
+  }
+  #quickPaymentModal .modal-dialog {
+    margin: 0.5rem;
+  }
+  #quickPaymentModal .modal-content {
+    max-height: calc(100dvh - 1rem);
+  }
+  #quick-payment-form .modal-footer {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+  #quick-payment-details {
+    grid-column: 1 / -1;
+    margin: 0 !important;
+  }
+}

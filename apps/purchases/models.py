@@ -619,6 +619,10 @@ class SupplierPayment(TimeStampedModel):
         "treasury.CashSafeMovement", on_delete=models.PROTECT, null=True, blank=True,
         related_name="supplier_payment",
     )
+    drawer_movement = models.OneToOneField(
+        "pos.CashMovement", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="supplier_payment",
+    )
     reference = models.CharField(max_length=100, blank=True)
     notes = models.TextField(blank=True)
     status = models.CharField(
@@ -642,6 +646,10 @@ class SupplierPayment(TimeStampedModel):
             models.CheckConstraint(
                 condition=models.Q(bank_movement__isnull=True) | models.Q(cash_movement__isnull=True),
                 name="supplier_payment_one_treasury_source",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(drawer_movement__isnull=True) | models.Q(bank_movement__isnull=True, cash_movement__isnull=True),
+                name="supplier_payment_one_drawer_source",
             ),
         ]
 

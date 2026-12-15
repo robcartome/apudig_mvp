@@ -352,6 +352,7 @@ def purchase_document_list(request):
         "payment_means": MeansOfPayment.objects.filter(
             company_id=company_id, active=True
         ).order_by("name"),
+        "payment_drawer_form": SupplierPaymentForm(company_id=company_id, store_id=store.pk, allow_drawer=True),
         "payment_funds": TreasuryFund.objects.filter(company_id=company_id, store=store, active=True),
         "payment_bank_accounts": BankAccount.objects.filter(company_id=company_id, active=True, use_for_payments=True),
         "quick_payment_number": f"PAG-{SupplierPayment.objects.filter(company_id=company_id).count() + 1:06d}",
@@ -754,7 +755,7 @@ def _document_payment_context(document):
         SupplierPayment.objects.filter(
             allocations__installment__purchase_document=document
         )
-        .select_related("means_of_payment", "bank_movement__account__bank", "cash_movement__fund")
+        .select_related("means_of_payment", "bank_movement__account__bank", "cash_movement__fund", "drawer_movement__cash_session__register")
         .prefetch_related("allocations__installment")
         .distinct()
     )
@@ -1416,9 +1417,10 @@ def supplier_payment_create(request, document_pk):
         "amount": summary["balance"],
     }
     form = SupplierPaymentForm(request.POST or None, company_id=company_id, store_id=store.pk,
-                               currency=document.currency, initial=initial)
+                               currency=document.currency, initial=initial, allow_drawer=True, supplier_id=document.supplier_id)
     if request.method == "POST" and form.is_valid():
         treasury_permission = ("manage.treasury.cash_safe" if form.cleaned_data["source_type"] == "CASH"
+                               else "manage.pos.cash_movements" if form.cleaned_data["source_type"] in ("DRAWER", "DRAWER_EXISTING")
                                else "manage.treasury.bank_movements")
         if not user_has_company_permission(request.user, company_id, treasury_permission, store.pk):
             return HttpResponseForbidden("No tienes permiso para registrar este movimiento de Tesorería.")
@@ -1444,6 +1446,7 @@ def supplier_payment_create(request, document_pk):
                     exchange_rate=document.exchange_rate,
                     means_of_payment=form.cleaned_data["means_of_payment"], allocations=allocations,
                     cash_fund=form.cleaned_data.get("cash_fund"), bank_account=form.cleaned_data.get("bank_account"),
+                    cash_session=form.cleaned_data.get("cash_session"), drawer_movement=form.cleaned_data.get("drawer_movement"),
                     reference=form.cleaned_data.get("reference", ""), notes=form.cleaned_data.get("notes", ""),
                     created_by=request.user,
                 )
@@ -1540,7 +1543,8 @@ def supplier_payment_cancel(request, pk):
     document_id = allocation.installment.purchase_document_id if allocation else None
     target = redirect("purchases:document_detail", pk=document_id) if document_id else redirect("purchases:advance_list")
     permission = ("authorize.treasury.cash_safe" if payment.cash_movement_id else
-                  "manage.treasury.bank_movements" if payment.bank_movement_id else None)
+                  "manage.treasury.bank_movements" if payment.bank_movement_id else
+                  "manage.pos.cash_movements" if payment.drawer_movement_id else None)
     if permission and not user_has_company_permission(request.user, company_id, permission, store.pk):
         return HttpResponseForbidden("No tienes permiso para revertir este movimiento de Tesorería.")
     try:

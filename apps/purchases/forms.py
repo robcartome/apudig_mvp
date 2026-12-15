@@ -364,6 +364,17 @@ class PurchaseReceiptLineForm(forms.Form):
 PurchaseReceiptLineFormSet = forms.formset_factory(PurchaseReceiptLineForm, extra=0)
 
 
+class DrawerVoucherSelect(forms.Select):
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        movement = getattr(value, "instance", None)
+        if movement:
+            option["attrs"].update({"data-supplier": str(movement.supplier_id or ""),
+                "data-amount": str(movement.amount), "data-currency": movement.cash_session.currency,
+                "data-description": movement.description, "data-register": movement.cash_session.register.name})
+        return option
+
+
 class SupplierPaymentForm(forms.Form):
     payment_number = forms.CharField(max_length=30, widget=forms.TextInput(attrs=_text))
     payment_date = forms.DateTimeField(
@@ -382,10 +393,12 @@ class SupplierPaymentForm(forms.Form):
     )
     cash_fund = forms.ModelChoiceField(queryset=None, required=False, label="Fondo de efectivo", widget=forms.Select(attrs=_select))
     bank_account = forms.ModelChoiceField(queryset=None, required=False, label="Cuenta bancaria de origen", widget=forms.Select(attrs=_select))
+    cash_session = forms.ModelChoiceField(queryset=None, required=False, label="Gaveta abierta", widget=forms.Select(attrs=_select))
+    drawer_movement = forms.ModelChoiceField(queryset=None, required=False, label="Vale de salida existente", widget=DrawerVoucherSelect(attrs=_select))
     reference = forms.CharField(max_length=100, required=False, widget=forms.TextInput(attrs=_text))
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={**_text, "rows": 2}))
 
-    def __init__(self, *args, company_id=None, store_id=None, currency=None, **kwargs):
+    def __init__(self, *args, company_id=None, store_id=None, currency=None, allow_drawer=False, supplier_id=None, **kwargs):
         from apps.treasury.models import BankAccount, TreasuryFund
         super().__init__(*args, **kwargs)
         self.fields["means_of_payment"].queryset = MeansOfPayment.objects.filter(
@@ -394,6 +407,27 @@ class SupplierPaymentForm(forms.Form):
         self.fields["cash_fund"].queryset = TreasuryFund.objects.filter(
             company_id=company_id, store_id=store_id, active=True
         ).order_by("name")
+        from apps.pos.models import CashSession, CashMovement
+        self.fields["cash_session"].queryset = CashSession.objects.filter(
+            company_id=company_id, store_id=store_id, status="OPEN"
+        ).select_related("register") if allow_drawer else CashSession.objects.none()
+        if currency:
+            self.fields["cash_session"].queryset = self.fields["cash_session"].queryset.filter(currency=currency)
+        self.fields["drawer_movement"].queryset = CashMovement.objects.filter(
+            cash_session__company_id=company_id, cash_session__store_id=store_id,
+            movement_type="PAY_OUT", supplier_payment__isnull=True,
+        ).select_related("cash_session__register", "supplier") if allow_drawer else CashMovement.objects.none()
+        if supplier_id:
+            self.fields["drawer_movement"].queryset = self.fields["drawer_movement"].queryset.filter(Q(supplier_id=supplier_id) | Q(supplier__isnull=True))
+        if currency:
+            self.fields["drawer_movement"].queryset = self.fields["drawer_movement"].queryset.filter(cash_session__currency=currency)
+        self.fields["cash_session"].label_from_instance = lambda session: f"{session.register.name} · Sesión {session.session_number} · {session.currency}"
+        self.fields["drawer_movement"].label_from_instance = lambda m: f"VAL-{str(m.pk)[:8].upper()} · {m.cash_session.currency} {m.amount:.2f} · {timezone.localtime(m.created_at):%d/%m/%Y} · {m.supplier.name if m.supplier_id else 'Sin proveedor'}"
+        if allow_drawer:
+            self.fields["source_type"].choices = (*self.fields["source_type"].choices, ("DRAWER", "Pagar desde la gaveta"), ("DRAWER_EXISTING", "Usar vale de salida existente"))
+        else:
+            self.fields.pop("cash_session")
+            self.fields.pop("drawer_movement")
         accounts = BankAccount.objects.filter(company_id=company_id, active=True, use_for_payments=True)
         self.fields["bank_account"].queryset = (accounts.filter(currency=currency) if currency else accounts).select_related("bank")
 
@@ -407,6 +441,14 @@ class SupplierPaymentForm(forms.Form):
         if source == "CASH":
             cleaned["bank_account"] = None
         elif source == "BANK":
+            cleaned["cash_fund"] = None
+        for field_name, source_value in (("cash_session", "DRAWER"), ("drawer_movement", "DRAWER_EXISTING")):
+            if source == source_value and not cleaned.get(field_name):
+                self.add_error(field_name, "Selecciona el origen de la gaveta.")
+            elif source != source_value:
+                cleaned[field_name] = None
+        if source in ("DRAWER", "DRAWER_EXISTING"):
+            cleaned["bank_account"] = None
             cleaned["cash_fund"] = None
         return cleaned
 

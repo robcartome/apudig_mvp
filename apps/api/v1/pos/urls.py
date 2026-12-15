@@ -2,6 +2,7 @@ from django.urls import path
 
 from .views import (
     CashMovementAPIView,
+    VoucherDocumentsAPIView,
     CashSessionCloseAPIView,
     CashSessionOpenAPIView,
     CashSessionSummaryAPIView,
@@ -34,6 +35,7 @@ urlpatterns = [
     path("products/<uuid:product_id>/commercial/", PosProductCommercialAPIView.as_view(), name="api_v1_pos_product_commercial"),
     path("sessions/open/", CashSessionOpenAPIView.as_view(), name="api_v1_pos_session_open"),
     path("sessions/<uuid:session_id>/movements/", CashMovementAPIView.as_view(), name="api_v1_pos_cash_movement"),
+    path("sessions/<uuid:session_id>/voucher-documents/", VoucherDocumentsAPIView.as_view(), name="api_v1_pos_voucher_documents"),
     path("sessions/<uuid:session_id>/summary/", CashSessionSummaryAPIView.as_view(), name="api_v1_pos_cash_summary"),
     path("sessions/<uuid:session_id>/close/", CashSessionCloseAPIView.as_view(), name="api_v1_pos_session_close"),
     path("sales/checkout/", PosCheckoutAPIView.as_view(), name="api_v1_pos_checkout"),

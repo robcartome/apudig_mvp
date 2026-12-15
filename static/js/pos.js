@@ -434,8 +434,10 @@
     byId('open-consolidation').disabled =
       !state.session || !hasPermission('consolidate.pos.invoice');
     byId('open-reprints').disabled = !hasPermission('reprint.pos.receipt');
-    byId('quick-cash-movement').disabled =
-      !state.session || !hasPermission('manage.pos.cash_movements');
+    ['quick-income-voucher', 'quick-outgoing-voucher', 'open-income-voucher', 'open-outgoing-voucher'].forEach(id => {
+      byId(id).disabled = !state.session || !hasPermission('manage.pos.cash_movements');
+    });
+    byId('open-movement').disabled ||= !hasPermission('authorize.pos.cash_movement');
     byId('quick-sales-history').disabled = !hasPermission('reprint.pos.receipt');
     byId('sale-currency').disabled = Boolean(state.session);
     byId('open-collections').disabled = !state.session || !hasPermission('manage.pos.collections');
@@ -2293,31 +2295,190 @@
     }
   }
 
+  let voucherDocuments = [];
+  let voucherRequestKey = crypto.randomUUID();
+  let voucherFingerprint = '';
+  let voucherLoadVersion = 0;
+  let voucherSearchTimer;
+
+  function updateVoucherPurpose() {
+    clearTimeout(voucherSearchTimer);
+    const type = byId('movement-type').value;
+    const supported = ['PAY_IN', 'PAY_OUT'].includes(type);
+    const allowed = hasPermission(type === 'PAY_OUT' ? 'manage.purchases.documents' : 'manage.pos.collections');
+    byId('movement-purpose-wrap').hidden = !supported;
+    byId('movement-purpose').querySelector('[value="DOCUMENT"]').disabled = !allowed;
+    if (!supported || !allowed) byId('movement-purpose').value = 'GENERAL';
+    const linked = supported && byId('movement-purpose').value === 'DOCUMENT';
+    const generalSupplier = type === 'PAY_OUT' && !linked && allowed;
+    byId('movement-general-supplier').hidden = !generalSupplier;
+    if (generalSupplier) api(`/api/v1/pos/sessions/${state.session.id}/voucher-documents/?kind=PAY_OUT&suppliers_only=1`).then(data => {
+      const select = byId('movement-voucher-supplier');
+      const current = select.value;
+      select.replaceChildren(new Option('Sin proveedor', ''), ...data.parties.map(p => new Option(p.name, p.id)));
+      select.value = current;
+    }).catch(error => { byId('movement-feedback').textContent = error.message; byId('movement-feedback').hidden = false; });
+    const outgoing = type === 'PAY_OUT';
+    const income = type === 'PAY_IN';
+    byId('cash-movement-dialog').dataset.kind = income ? 'income' : 'outgoing';
+    byId('movement-title').textContent = income ? 'Vale de ingreso' : outgoing ? 'Vale de salida' : 'Depósitos y retiros';
+    byId('movement-subtitle').textContent = income ? 'Cobra un comprobante o registra otro ingreso.' : outgoing ? 'Paga una compra o registra otra salida.' : 'Registra dinero que sale de la gaveta.';
+    byId('movement-icon').className = `ti ${income ? 'ti-arrow-down-left' : 'ti-arrow-up-right'}`;
+    byId('movement-transfer-type-wrap').hidden = supported;
+    byId('movement-document-purpose-label').textContent = outgoing ? 'Pagar compra' : 'Cobrar venta';
+    byId('movement-general-purpose-label').textContent = outgoing ? 'Otra salida' : 'Otro ingreso';
+    document.querySelectorAll('[data-voucher-purpose]').forEach(button => {
+      button.disabled = button.dataset.voucherPurpose === 'DOCUMENT' && !allowed;
+      button.setAttribute('aria-pressed', String(button.dataset.voucherPurpose === byId('movement-purpose').value));
+    });
+    byId('movement-amount-label').textContent = linked ? outgoing ? 'Importe a pagar' : 'Importe a cobrar' : income ? 'Importe recibido' : 'Importe de salida';
+    byId('movement-submit').textContent = linked ? outgoing ? 'Registrar pago' : 'Registrar cobro' : income ? 'Registrar ingreso' : 'Registrar salida';
+    byId('movement-description-label').textContent = linked ? 'Comentario (opcional)' : 'Motivo';
+    byId('movement-description').required = !linked;
+    byId('movement-comment-details').open = !linked;
+    byId('movement-comment-details').dataset.linked = String(linked);
+    byId('movement-description').placeholder = linked ? 'Agrega una nota si lo necesitas' : income ? 'Ej.: fondo para cambio' : 'Ej.: compra de útiles';
+    byId('movement-extra-details').hidden = linked;
+    byId('movement-feedback').hidden = true;
+    byId('movement-document-fields').hidden = !linked;
+    byId('movement-party-label').textContent = type === 'PAY_OUT' ? 'Proveedor' : 'Cliente';
+    byId('movement-purpose').querySelector('[value="DOCUMENT"]').textContent = type === 'PAY_OUT' ? 'Pagar factura de compra' : 'Cobrar venta a crédito';
+    byId('movement-party').required = linked;
+    byId('movement-document').required = linked;
+    byId('movement-reason-code').disabled = linked;
+    [...byId('movement-reason-code').options].forEach(option => {
+      option.hidden = (income && ['MINOR_EXPENSE', 'SAFE_WITHDRAWAL', 'BANK_DEPOSIT'].includes(option.value)) || (outgoing && option.value === 'CHANGE_FUND');
+    });
+    [...byId('movement-means').options].forEach(option => {
+      const means = state.means.find(item => item.id === option.value);
+      option.disabled = linked && type === 'PAY_OUT' && means?.kind !== 'CASH';
+    });
+    if (!byId('movement-means').value || byId('movement-means').selectedOptions[0]?.disabled) {
+      byId('movement-means').value = state.means.find(item => item.kind === 'CASH')?.id || '';
+    }
+    byId('movement-amount').removeAttribute('max');
+    byId('movement-document-search').value = '';
+    voucherDocuments = [];
+    voucherLoadVersion += 1;
+    byId('movement-invoice-picker').hidden = true;
+    updateVoucherSummary();
+    updateMovementMeans();
+    if (linked) loadVoucherDocuments(true);
+  }
+
+  function updateVoucherSummary() {
+    byId('movement-amount').setCustomValidity('');
+    const invoice = voucherDocuments.find(item => item.id === byId('movement-document').value);
+    const linked = byId('movement-purpose').value === 'DOCUMENT';
+    byId('movement-invoice-summary').hidden = !linked || !invoice;
+    if (!linked || !invoice) return;
+    const amount = number(byId('movement-amount').value);
+    const balance = number(invoice.balance);
+    byId('movement-selected-document').textContent = invoice.document;
+    byId('movement-selected-type').textContent = invoice.document_type || 'Comprobante';
+    byId('movement-balance-before').textContent = `${currencySymbol()} ${fixed(balance)}`;
+    byId('movement-applied-amount').textContent = `${currencySymbol()} ${fixed(amount)}`;
+    byId('movement-balance-after').textContent = `${currencySymbol()} ${fixed(Math.max(0, balance - amount))}`;
+    byId('movement-invoice-summary').classList.toggle('has-error', amount > balance);
+    byId('movement-amount').setCustomValidity(amount > balance ? 'El importe supera el saldo del comprobante.' : '');
+  }
+
+  async function loadVoucherDocuments(resetParty = false) {
+    const version = ++voucherLoadVersion;
+    const party = resetParty ? '' : byId('movement-party').value;
+    byId('movement-amount').setCustomValidity('');
+    byId('movement-invoice-picker').hidden = !party;
+    const status = byId('movement-document-status');
+    byId('movement-document').replaceChildren(new Option('Seleccionar documento', ''));
+    byId('movement-document').disabled = true;
+    voucherDocuments = [];
+    updateVoucherSummary();
+    byId('movement-amount').removeAttribute('max');
+    status.textContent = 'Cargando documentos pendientes…';
+    try {
+      const params = new URLSearchParams({kind: byId('movement-type').value, party_id: party, search: byId('movement-document-search').value.trim()});
+      const data = await api(`/api/v1/pos/sessions/${state.session.id}/voucher-documents/?${params}`);
+      if (version !== voucherLoadVersion) return;
+      if (resetParty) {
+        const partyName = byId('movement-type').value === 'PAY_OUT' ? 'proveedor' : 'cliente';
+        byId('movement-party').replaceChildren(new Option(`Seleccionar ${partyName}`, ''), ...data.parties.map(item => new Option(`${item.name}${item.document ? ` · ${item.document}` : ''}`, item.id)));
+      }
+      if (!party) {
+        status.textContent = data.parties.length ? 'Se mostrarán sus comprobantes con saldo pendiente.' : 'No hay comprobantes pendientes en esta moneda.';
+        return;
+      }
+      voucherDocuments = data.documents;
+      byId('movement-document').append(...voucherDocuments.map(item => {
+        let issued = '—';
+        if (item.issue_date) {
+          if (item.issue_date.includes('T')) {
+            issued = new Date(item.issue_date).toLocaleDateString('es-PE', {timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric'});
+          } else {
+            issued = item.issue_date.split('-').reverse().join('/');
+          }
+        }
+        return new Option(`${item.document} · ${issued} · ${item.document_type || 'Comprobante'} · Saldo ${item.currency} ${fixed(item.balance)}`, item.id);
+      }));
+      byId('movement-document').disabled = false;
+      status.textContent = voucherDocuments.length ? `${voucherDocuments.length} comprobante(s) pendiente(s).` : 'No hay comprobantes pendientes para esta selección.';
+    } catch (error) {
+      if (version === voucherLoadVersion) status.textContent = error.message;
+    }
+  }
+
   async function registerMovement(event) {
     event.preventDefault();
     if (!state.session) return;
     setBusy(true, 'Registrando movimiento…');
     try {
-      const result = await api(`/api/v1/pos/sessions/${state.session.id}/movements/`, {
+      const linked = byId('movement-purpose').value === 'DOCUMENT' && ['PAY_IN', 'PAY_OUT'].includes(byId('movement-type').value);
+      const outgoing = byId('movement-type').value === 'PAY_OUT';
+      const invoice = voucherDocuments.find(item => item.id === byId('movement-document').value);
+      if (linked && (!invoice || !byId('movement-party').value)) throw new Error('Selecciona el proveedor o cliente y un documento pendiente.');
+      const defaultDescription = linked ? `${outgoing ? 'Pago' : 'Cobro'} ${invoice.document} · ${invoice.party}` : '';
+      const payload = {
+        movement_type: byId('movement-type').value,
+        amount: fixed(byId('movement-amount').value),
+        means_of_payment_id: byId('movement-means').value,
+        operation_reference: byId('movement-reference').value.trim(),
+        reason_code: byId('movement-reason-code').value,
+        description: byId('movement-description').value.trim() || defaultDescription,
+      };
+      let url = `/api/v1/pos/sessions/${state.session.id}/movements/`;
+      if (!linked && outgoing && byId('movement-voucher-supplier').value) payload.supplier_id = byId('movement-voucher-supplier').value;
+      if (linked) {
+        const fingerprint = JSON.stringify({...payload, document: invoice.id});
+        if (fingerprint !== voucherFingerprint) {
+          voucherRequestKey = crypto.randomUUID();
+          voucherFingerprint = fingerprint;
+        }
+        payload.idempotency_key = voucherRequestKey;
+        url = `/api/v1/pos/sessions/${state.session.id}/voucher-documents/`;
+        payload.document_id = invoice.id;
+        if (outgoing) {
+          payload.supplier_id = byId('movement-party').value;
+        }
+      }
+      const result = await api(url, {
         method: 'POST',
-        body: JSON.stringify({
-          movement_type: byId('movement-type').value,
-          amount: fixed(byId('movement-amount').value),
-          means_of_payment_id: byId('movement-means').value,
-          operation_reference: byId('movement-reference').value.trim(),
-          reason_code: byId('movement-reason-code').value,
-          description: byId('movement-description').value.trim(),
-        }),
+        body: JSON.stringify(payload),
       });
       byId('cash-movement-form').reset();
+      byId('movement-amount').removeAttribute('max');
+      voucherRequestKey = crypto.randomUUID();
       updateMovementMeans();
       closeDialog(byId('cash-movement-dialog'));
       const negative = number(result.drawer_cash_after) < 0;
       showAlert(negative
         ? `Movimiento registrado. Atención: el saldo de efectivo en caja quedó negativo: ${currencySymbol()} ${fixed(result.drawer_cash_after)}. Revisa los vales de salida y los ingresos registrados.`
-        : `Movimiento registrado. Efectivo disponible en gaveta: ${currencySymbol()} ${result.drawer_cash_after}.`,
+        : linked ? `${outgoing ? 'Pago' : 'Cobro'} de ${invoice.document} registrado. Saldo del comprobante: ${currencySymbol()} ${fixed(Math.max(0, number(invoice.balance) - number(payload.amount)))}.` : `Vale de ${outgoing ? 'salida' : 'ingreso'} registrado.`,
         negative ? 'error' : 'success');
     } catch (error) {
+      byId('movement-feedback').textContent = error.message;
+      byId('movement-feedback').hidden = false;
+      if (byId('movement-purpose').value === 'DOCUMENT') {
+        byId('movement-document-status').textContent = error.message;
+      }
       showAlert(error.message);
     } finally {
       setBusy(false);
@@ -2326,14 +2487,22 @@
 
   function updateMovementMeans() {
     const means = state.means.find((item) => item.id === byId('movement-means').value);
-    const needsReference = Boolean(means && means.kind !== 'CASH');
+    const needsReference = Boolean(means && (means.kind !== 'CASH' || means.requires_reference));
     byId('movement-reference-wrap').hidden = !needsReference;
+    byId('movement-reference').required = Boolean(means?.requires_reference);
     if (!needsReference) byId('movement-reference').value = '';
   }
 
   function renderCashMovementHistory(summary) {
     const container = byId('cash-movement-history');
-    const movements = summary?.movement_details || [];
+    const type = byId('movement-type').value;
+    const movements = [...(summary?.movement_details || []), ...(summary?.collections || []).map(item => ({
+      movement_type: 'PAY_IN', movement_type_label: 'Cobro de venta a crédito', created_at: item.paid_at,
+      means_of_payment_name: item.means, operation_reference: item.reference,
+      description: `${item.document} · ${item.customer}${item.description ? ` · ${item.description}` : ''}`, amount: item.amount,
+    }))].filter(item => ['PAY_IN', 'PAY_OUT'].includes(type) ? item.movement_type === type : ['WITHDRAWAL', 'DEPOSIT'].includes(item.movement_type))
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    byId('movement-history-count').textContent = movements.length ? `(${movements.length})` : '';
     container.innerHTML = movements.length
       ? movements
           .map(
@@ -2344,17 +2513,28 @@
       </div>`,
           )
           .join('')
-      : '<div class="pos-no-results">Sin ingresos ni salidas registrados en esta sesión.</div>';
+      : '<div class="pos-no-results">No hay movimientos de este tipo en el turno.</div>';
   }
 
-  async function openCashMovementDialog() {
+  async function openCashMovementDialog(type = 'PAY_IN') {
     if (!state.session) return;
+    byId('cash-movement-form').reset();
+    byId('movement-type').value = type;
+    byId('movement-purpose').value = 'GENERAL';
+    byId('movement-reason-code').value = type === 'WITHDRAWAL' ? 'SAFE_WITHDRAWAL' : type === 'DEPOSIT' ? 'BANK_DEPOSIT' : '';
+    byId('movement-extra-details').open = false;
+    byId('cash-movement-dialog').querySelector('.pos-voucher-history').open = false;
+    byId('movement-drawer-label').textContent = state.register?.name || 'Gaveta actual';
+    byId('movement-currency-label').textContent = state.session.currency;
+    byId('movement-money-symbol').textContent = currencySymbol();
+    byId('movement-history-label').textContent = type === 'PAY_IN' ? 'Ingresos de este turno' : type === 'PAY_OUT' ? 'Salidas de este turno' : 'Depósitos y retiros del turno';
     openDialog(byId('cash-movement-dialog'));
+    updateVoucherPurpose();
     byId('cash-movement-history').innerHTML =
       '<div class="pos-no-results">Cargando movimientos…</div>';
     try {
       renderCashMovementHistory(await api(`/api/v1/pos/sessions/${state.session.id}/summary/`));
-      byId('movement-amount').focus();
+      (byId('movement-purpose').value === 'DOCUMENT' ? byId('movement-party') : byId('movement-amount')).focus();
     } catch (error) {
       byId('cash-movement-history').innerHTML =
         `<div class="pos-no-results">${escapeHtml(error.message)}</div>`;
@@ -2883,9 +3063,9 @@
       event.preventDefault();
       if (!byId('save-draft-button').disabled) saveDraft();
       else showAlert(draftProblem() || 'No puede guardar este borrador.');
-    } else if (event.key === 'F9' && !openDialogs.length && !byId('quick-cash-movement').disabled) {
+    } else if (event.key === 'F9' && !openDialogs.length && !byId(event.shiftKey ? 'quick-outgoing-voucher' : 'quick-income-voucher').disabled) {
       event.preventDefault();
-      openCashMovementDialog();
+      openCashMovementDialog(event.shiftKey ? 'PAY_OUT' : 'PAY_IN');
     } else if (
       event.key === 'F10' &&
       !openDialogs.length &&
@@ -3254,11 +3434,35 @@
   byId('open-session-dialog').addEventListener('cancel', (event) => {
     if (!state.session) event.preventDefault();
   });
-  byId('open-movement').addEventListener('click', openCashMovementDialog);
+  byId('open-movement').addEventListener('click', () => openCashMovementDialog('WITHDRAWAL'));
+  byId('open-income-voucher').addEventListener('click', () => openCashMovementDialog('PAY_IN'));
+  byId('open-outgoing-voucher').addEventListener('click', () => openCashMovementDialog('PAY_OUT'));
   byId('cash-movement-form').addEventListener('submit', registerMovement);
   byId('movement-type').addEventListener('change', (event) => {
     if (event.target.value === 'WITHDRAWAL') byId('movement-reason-code').value = 'SAFE_WITHDRAWAL';
     if (event.target.value === 'DEPOSIT') byId('movement-reason-code').value = 'BANK_DEPOSIT';
+    updateVoucherPurpose();
+  });
+  byId('movement-purpose').addEventListener('change', updateVoucherPurpose);
+  document.querySelectorAll('[data-voucher-purpose]').forEach(button => {
+    button.addEventListener('click', () => {
+      byId('movement-purpose').value = button.dataset.voucherPurpose;
+      updateVoucherPurpose();
+    });
+  });
+  byId('movement-amount').addEventListener('input', updateVoucherSummary);
+  byId('movement-party').addEventListener('change', () => loadVoucherDocuments());
+  byId('movement-document-search').addEventListener('input', () => {
+    clearTimeout(voucherSearchTimer);
+    voucherSearchTimer = setTimeout(() => loadVoucherDocuments(), 250);
+  });
+  byId('movement-document').addEventListener('change', () => {
+    const document = voucherDocuments.find(item => item.id === byId('movement-document').value);
+    if (!document) { updateVoucherSummary(); return; }
+    byId('movement-amount').value = fixed(document.balance);
+    byId('movement-amount').max = fixed(document.balance);
+    byId('movement-document-status').textContent = 'Puedes ingresar un importe menor para abonar parcialmente.';
+    updateVoucherSummary();
   });
   byId('movement-means').addEventListener('change', updateMovementMeans);
   byId('open-close-session').addEventListener('click', handleCashSessionAction);
@@ -3301,7 +3505,8 @@
   document.querySelector('[data-cancel-collection]').addEventListener('click', () => {
     byId('credit-collection-form').hidden = true;
   });
-  byId('quick-cash-movement').addEventListener('click', openCashMovementDialog);
+  byId('quick-income-voucher').addEventListener('click', () => openCashMovementDialog('PAY_IN'));
+  byId('quick-outgoing-voucher').addEventListener('click', () => openCashMovementDialog('PAY_OUT'));
   byId('quick-close-session').addEventListener('click', handleCashSessionAction);
   byId('quick-new-sale').addEventListener('click', startNewSale);
   byId('recent-sales').addEventListener('click', (event) => {

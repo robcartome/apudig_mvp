@@ -304,12 +304,29 @@ class CashSessionOpenRequestSerializer(serializers.Serializer):
 
 
 class CashMovementRequestSerializer(serializers.Serializer):
+    supplier_id = serializers.UUIDField(required=False, allow_null=True)
     movement_type = serializers.ChoiceField(choices=("PAY_IN", "PAY_OUT", "WITHDRAWAL", "DEPOSIT"))
     amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal("0.01"))
     means_of_payment_id = serializers.UUIDField(required=False, allow_null=True)
     operation_reference = serializers.CharField(max_length=120, required=False, allow_blank=True)
     reason_code = serializers.CharField(max_length=40, required=False, allow_blank=True)
     description = serializers.CharField(max_length=500)
+
+
+class VoucherPaymentRequestSerializer(serializers.Serializer):
+    movement_type = serializers.ChoiceField(choices=("PAY_IN", "PAY_OUT"), default="PAY_OUT")
+    document_id = serializers.UUIDField()
+    supplier_id = serializers.UUIDField(required=False)
+    amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal("0.01"))
+    means_of_payment_id = serializers.UUIDField()
+    idempotency_key = serializers.UUIDField()
+    description = serializers.CharField(max_length=500)
+    operation_reference = serializers.CharField(max_length=100, required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        if attrs["movement_type"] == "PAY_OUT" and not attrs.get("supplier_id"):
+            raise serializers.ValidationError({"supplier_id": "Selecciona el proveedor."})
+        return attrs
 
 
 class TenderCountInputSerializer(serializers.Serializer):
@@ -341,6 +358,7 @@ class CashSessionCloseRequestSerializer(serializers.Serializer):
 
 
 class CreditCollectionRequestSerializer(serializers.Serializer):
+    description = serializers.CharField(max_length=500, required=False, allow_blank=True)
     sales_document_id = serializers.UUIDField()
     cash_session_id = serializers.UUIDField()
     means_of_payment_id = serializers.UUIDField()
