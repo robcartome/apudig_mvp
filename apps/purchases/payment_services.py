@@ -98,7 +98,8 @@ def _refresh_document_payment_status(document):
 def register_supplier_payment(*, company_id, store, supplier, payment_number, payment_date,
                               currency, exchange_rate, means_of_payment, allocations,
                               created_by=None, reference="", notes="", bank_account=None,
-                              cash_fund=None, advance_amount=None, allow_unlinked=False):
+                              cash_fund=None, advance_amount=None, allow_unlinked=False,
+                              cash_session=None, drawer_movement=None):
     """Register a payment and its treasury movement atomically.
 
     ``allow_unlinked`` is reserved for importing historical records which already
@@ -114,15 +115,15 @@ def register_supplier_payment(*, company_id, store, supplier, payment_number, pa
         raise ValueError("El pago debe aplicarse al menos a una cuota.")
     if allocations and advance_amount:
         raise ValueError("Registre el anticipo sin aplicar a cuotas.")
-    if bank_account and cash_fund:
+    if sum(bool(source) for source in (bank_account, cash_fund, cash_session, drawer_movement)) > 1:
         raise ValueError("Seleccione un único origen de fondos.")
-    if not bank_account and not cash_fund and not allow_unlinked:
+    if not any((bank_account, cash_fund, cash_session, drawer_movement)) and not allow_unlinked:
         raise ValueError("Selecciona un fondo de efectivo o una cuenta bancaria de origen.")
-    if (bank_account or cash_fund) and payment_date > timezone.now():
+    if any((bank_account, cash_fund, cash_session, drawer_movement)) and payment_date > timezone.now():
         raise ValueError("La fecha de pago no puede estar en el futuro.")
     if means_of_payment.requires_reference and not (reference or "").strip():
         raise ValueError("El medio de pago requiere una referencia de operación.")
-    if cash_fund and means_of_payment.kind != "CASH":
+    if any((cash_fund, cash_session, drawer_movement)) and means_of_payment.kind != "CASH":
         raise ValueError("El fondo de efectivo requiere un medio de pago en efectivo.")
     if bank_account and means_of_payment.kind == "CASH":
         raise ValueError("Un pago en efectivo debe salir de un fondo de efectivo.")
@@ -159,10 +160,41 @@ def register_supplier_payment(*, company_id, store, supplier, payment_number, pa
     total = _money(advance_amount if advance_amount is not None else sum((amount for _, amount in normalized), Decimal("0")))
     if total <= 0:
         raise ValueError("El importe debe ser mayor que cero.")
+    if cash_session or drawer_movement:
+        from apps.pos.models import CashSession, CashMovement
+        if drawer_movement:
+            drawer_movement = CashMovement.objects.select_for_update().select_related("cash_session").get(pk=drawer_movement.pk)
+            session = drawer_movement.cash_session
+            if (drawer_movement.movement_type != CashMovement.MovementType.PAY_OUT
+                    or (drawer_movement.supplier_id and drawer_movement.supplier_id != supplier.pk)
+                    or drawer_movement.amount != total
+                    or (drawer_movement.means_of_payment_id and drawer_movement.means_of_payment_id != means_of_payment.pk)
+                    or SupplierPayment.objects.filter(drawer_movement=drawer_movement).exists()):
+                raise ValueError("El egreso debe estar disponible y coincidir con el importe y medio de pago.")
+        else:
+            session = CashSession.objects.select_for_update().get(pk=cash_session.pk)
+            if session.status != CashSession.Status.OPEN:
+                raise ValueError("La gaveta debe tener una sesión abierta.")
+        if (str(session.company_id) != str(company_id) or session.store_id != store.pk or session.currency != currency):
+            raise ValueError("La gaveta debe pertenecer a la empresa y sucursal activas y usar la moneda del pago.")
+        if cash_session:
+            from apps.pos.services import register_cash_movement, calculate_cash_session_totals
+            if calculate_cash_session_totals(session)["expected_cash_total"] < total:
+                raise ValueError("La gaveta no tiene efectivo suficiente.")
+            drawer_movement = register_cash_movement(
+                cash_session_id=session.pk, movement_type=CashMovement.MovementType.PAY_OUT,
+                amount=total, description=f"Pago {payment_number} a {supplier.name}"[:500],
+                created_by=created_by, means_of_payment_id=means_of_payment.pk,
+                operation_reference=reference, reason_code="SUPPLIER_PAYMENT",
+                supplier_id=supplier.pk,
+            )
+    if drawer_movement and not drawer_movement.supplier_id:
+        drawer_movement.supplier = supplier
+        drawer_movement.save(update_fields=("supplier", "updated_at"))
     payment = SupplierPayment.objects.create(
         company_id=company_id, store=store, supplier=supplier,
         payment_number=payment_number.strip().upper(), payment_date=payment_date,
-        currency=currency, exchange_rate=exchange_rate, amount=total,
+        currency=currency, exchange_rate=exchange_rate, amount=total, drawer_movement=drawer_movement,
         means_of_payment=means_of_payment, reference=reference, notes=notes,
         status=SupplierPaymentStatus.PENDING if cash_fund else SupplierPaymentStatus.REGISTERED,
         created_by=created_by,
@@ -275,7 +307,7 @@ def update_supplier_payment_details(
     )
     if payment.status != SupplierPaymentStatus.REGISTERED:
         raise ValueError("Solo se pueden modificar pagos registrados.")
-    if payment.bank_movement_id or payment.cash_movement_id:
+    if payment.bank_movement_id or payment.cash_movement_id or payment.drawer_movement_id:
         raise ValueError("Para corregir un pago vinculado a tesorería, anúlalo y registra uno nuevo.")
     if str(store.company_id) != str(company_id):
         raise ValueError("La sucursal no pertenece a la empresa activa.")
@@ -332,6 +364,15 @@ def cancel_supplier_payment(payment_id, *, company_id, cancelled_by=None):
             reverse_cash_safe_movement(movement_id=payment.cash_movement_id, company_id=company_id,
                                        store_id=payment.store_id, reason=reason, user=cancelled_by,
                                        from_supplier_payment=True)
+    if payment.drawer_movement_id:
+        from apps.pos.models import CashMovement
+        from apps.pos.services import register_cash_movement
+        register_cash_movement(
+            cash_session_id=payment.drawer_movement.cash_session_id,
+            movement_type=CashMovement.MovementType.PAY_IN, amount=payment.amount,
+            description=f"Anulación del pago {payment.payment_number}", created_by=cancelled_by,
+            means_of_payment_id=payment.means_of_payment_id, reason_code="SUPPLIER_PAYMENT_REVERSAL",
+        )
     documents = {
         allocation.installment.purchase_document_id: allocation.installment.purchase_document
         for allocation in payment.allocations.all()

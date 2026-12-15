@@ -251,6 +251,70 @@ class SalesCollectionTests(TestCase):
         RolePermission.objects.create(role=role, permission=Permission.objects.get(code="manage.pos.collections"))
         self.assertEqual(self._post(self._payload()).status_code, 200)
 
+    def test_pos_income_voucher_can_collect_a_sales_invoice_without_pos_transaction(self):
+        doc_type, _ = DocumentType.objects.get_or_create(code="01", defaults={"name": "Factura", "category": "BILLING"})
+        self.document.document_type = doc_type
+        self.document.status = "SUNAT_ACCEPTED"
+        self.document.save(update_fields=("document_type", "status"))
+        url = f"/api/v1/pos/sessions/{self.session.pk}/voucher-documents/"
+        pending = self.client.get(url, {"kind": "PAY_IN"})
+        self.assertEqual(pending.status_code, 200, pending.content)
+        party = pending.json()["parties"][0]["id"]
+        documents = self.client.get(url, {"kind": "PAY_IN", "party_id": party, "search": "NV01"}).json()["documents"]
+        self.assertEqual(documents[0]["id"], str(self.document.pk))
+        self.assertEqual(documents[0]["document_type"], doc_type.name)
+        data = {"movement_type": "PAY_IN", "document_id": str(self.document.pk), "amount": "40.00",
+                "means_of_payment_id": str(self.cash.pk), "idempotency_key": str(uuid4()), "description": "Abono desde vale de ingreso"}
+        for _ in range(2):
+            response = self.client.post(url, data=data, content_type="application/json")
+            self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(self.document.pos_payments.count(), 1)
+        self.assertEqual(document_payment_summary(self.document)["balance"], Decimal("78"))
+        self.assertEqual(calculate_cash_session_totals(self.session)["expected_cash_total"], Decimal("40"))
+        self.assertFalse(self.session.cash_movements.exists())
+        data.update(amount="41.00")
+        self.assertEqual(self.client.post(url, data=data, content_type="application/json").status_code, 400)
+        data.update(amount="79.00", idempotency_key=str(uuid4()))
+        self.assertEqual(self.client.post(url, data=data, content_type="application/json").status_code, 400)
+
+    def test_income_voucher_excludes_drafts_other_currencies_and_other_stores(self):
+        url = f"/api/v1/pos/sessions/{self.session.pk}/voucher-documents/"
+        for field, value in (("status", "DRAFT"), ("currency", "USD")):
+            original = getattr(self.document, field)
+            setattr(self.document, field, value)
+            self.document.save(update_fields=(field,))
+            self.assertEqual(self.client.get(url, {"kind": "PAY_IN"}).json()["documents"], [])
+            setattr(self.document, field, original)
+            self.document.save(update_fields=(field,))
+        other_store = Store.objects.create(company=self.company, name="Otra tienda para vales")
+        self.document.store = other_store
+        self.document.save(update_fields=("store",))
+        self.assertEqual(self.client.get(url, {"kind": "PAY_IN"}).json()["parties"], [])
+
+    def test_pos_voucher_does_not_expose_sales_documents_without_sales_permission(self):
+        self.user.is_superuser = False
+        self.user.save(update_fields=("is_superuser",))
+        UserStore.objects.create(user=self.user, store=self.store, role="SELLER")
+        role, _ = Role.objects.get_or_create(name="VOUCHER_COLLECTOR")
+        UserRole.objects.create(user=self.user, company=self.company, role=role)
+        for module in ("sales.documents", "pos.collections", "pos.cash_movements"):
+            permission, _ = Permission.objects.get_or_create(
+                code=f"manage.{module}", defaults={"action_name": "manage", "module": module})
+            if module == "sales.documents":
+                RolePermission.objects.filter(role__name="SELLER", permission=permission).delete()
+            else:
+                RolePermission.objects.get_or_create(role=role, permission=permission)
+        url = f"/api/v1/pos/sessions/{self.session.pk}/voucher-documents/"
+        pending = self.client.get(url, {"kind": "PAY_IN"})
+        self.assertEqual(pending.status_code, 200, pending.content)
+        self.assertEqual(pending.json()["parties"], [])
+        response = self.client.post(url, data={
+            "movement_type": "PAY_IN", "document_id": str(self.document.pk), "amount": "40.00",
+            "means_of_payment_id": str(self.cash.pk), "idempotency_key": str(uuid4()), "description": "Intento de cobro",
+        }, content_type="application/json")
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(self.document.pos_payments.exists())
+
     def test_fresh_payment_cannot_collect_stale_balance(self):
         data = self._payload("78")
         self.assertEqual(self._post(self._payload("80")).status_code, 200)

@@ -14,7 +14,7 @@
 {% endblock %}
 
 {% block extra_css %}
-  <link href="{% static 'css/pos.css' %}?v={{ pos_static_version }}-20261201-3" rel="stylesheet">
+  <link href="{% static 'css/pos.css' %}?v={{ pos_static_version }}-20261215-5" rel="stylesheet">
   <link href="{% static 'css/components/cash-count.css' %}?v={{ pos_static_version }}" rel="stylesheet">
 {% endblock %}
 
@@ -70,8 +70,14 @@
           <i class="ti ti-settings"></i>
         </button>
         <div class="dropdown-menu dropdown-menu-end">
+          <button id="open-income-voucher" class="dropdown-item" type="button">
+            <i class="ti ti-arrow-down-left me-2"></i>Vale de ingreso
+          </button>
+          <button id="open-outgoing-voucher" class="dropdown-item" type="button">
+            <i class="ti ti-arrow-up-right me-2"></i>Vale de salida
+          </button>
           <button id="open-movement" class="dropdown-item" type="button">
-            <i class="ti ti-arrows-exchange me-2"></i>Ingreso o retiro
+            <i class="ti ti-building-bank me-2"></i>Depósitos y retiros
           </button>
           <button id="open-consolidation" class="dropdown-item" type="button">
             <i class="ti ti-files me-2"></i>Consolidar tickets
@@ -109,7 +115,8 @@
     <div class="pos-command-actions">
       <button id="quick-new-sale" type="button"><i class="ti ti-plus"></i><span>Nueva venta</span><kbd>Alt+N</kbd></button>
       <button id="quick-sales-history" type="button"><i class="ti ti-receipt"></i><span>Ventas POS</span><kbd>F10</kbd></button>
-      <button id="quick-cash-movement" type="button"><i class="ti ti-arrows-exchange"></i><span>Vales de caja</span><kbd>F9</kbd></button>
+      <button id="quick-income-voucher" class="pos-command-income" type="button"><i class="ti ti-arrow-down-left"></i><span>Vale de ingreso</span><kbd>F9</kbd></button>
+      <button id="quick-outgoing-voucher" class="pos-command-outgoing" type="button"><i class="ti ti-arrow-up-right"></i><span>Vale de salida</span><kbd>Shift+F9</kbd></button>
       <button id="quick-collections" type="button"><i class="ti ti-cash-register"></i><span>Cobranzas</span></button>
       <button id="quick-close-session" type="button" class="is-danger"><i class="ti ti-lock"></i><span>Cerrar caja</span></button>
     </div>
@@ -372,48 +379,7 @@
     </form>
   </dialog>
 
-  <dialog id="cash-movement-dialog" class="pos-dialog pos-dialog--wide">
-    <form id="cash-movement-form" method="dialog">
-      <button class="pos-dialog__close" type="button" data-close-dialog aria-label="Cerrar"><i class="ti ti-x"></i></button>
-      <h2>Vale de caja</h2>
-      <p>Registra ingresos, salidas, depósitos o retiros ajenos a una venta. El movimiento queda auditado en el turno.</p>
-      <label for="movement-type">Tipo</label>
-      <select id="movement-type" class="form-select">
-        <option value="PAY_IN">Vale de ingreso</option>
-        <option value="PAY_OUT">Vale de salida</option>
-        <option value="WITHDRAWAL" data-requires-movement-authorization>Depósito en caja fuerte / retiro preventivo</option>
-        <option value="DEPOSIT" data-requires-movement-authorization>Depósito (requiere autorización)</option>
-      </select>
-      <label for="movement-amount">Importe</label>
-      <div class="pos-money-input"><span>S/.</span><input id="movement-amount" type="number" min="0.01" step="0.01" required></div>
-      <label for="movement-means">Medio de pago</label>
-      <select id="movement-means" class="form-select" required></select>
-      <div id="movement-reference-wrap" hidden>
-        <label for="movement-reference">N.º de operación / voucher <span>(opcional)</span></label>
-        <input id="movement-reference" class="form-control" type="text" maxlength="120" placeholder="Ej.: OP003457">
-      </div>
-      <label for="movement-description">Motivo</label>
-      <textarea id="movement-description" rows="2" maxlength="500" required></textarea>
-      <label for="movement-reason-code">Categoría <span>(opcional)</span></label>
-      <select id="movement-reason-code" class="form-select">
-        <option value="">Sin categoría</option>
-        <option value="CHANGE_FUND">Fondo de cambio</option>
-        <option value="MINOR_EXPENSE">Gasto menor</option>
-        <option value="SAFE_WITHDRAWAL">Depósito en caja fuerte (safe drop)</option>
-        <option value="BANK_DEPOSIT">Depósito bancario</option>
-        <option value="OTHER">Otro</option>
-      </select>
-      <small class="form-text text-muted">La categoría clasifica el motivo para la auditoría; el medio de pago indica por dónde ingresó o salió el importe.</small>
-      <div class="pos-dialog__actions">
-        <button class="btn btn-outline-secondary" type="button" data-close-dialog>Cancelar</button>
-        <button class="btn btn-primary" type="submit">Registrar</button>
-      </div>
-      <section class="pos-dialog-history">
-        <h3>Vales y movimientos del turno</h3>
-        <div id="cash-movement-history" class="pos-cash-ledger"><div class="pos-no-results">Sin movimientos registrados.</div></div>
-      </section>
-    </form>
-  </dialog>
+  {% include "pos/partials/cash_voucher_dialog.html" %}
 
   <dialog id="credit-collection-dialog" class="pos-dialog pos-dialog--wide">
     <div>
@@ -748,5 +714,5 @@
 {% block extra_js %}
   <script src="{% static 'vendor/zxing/zxing-browser-0.2.1.min.js' %}?v=0.2.1"></script>
   <script src="{% static 'js/pos-barcode-scanner.js' %}?v={{ pos_static_version }}"></script>
-  <script src="{% static 'js/pos.js' %}?v={{ pos_static_version }}-20261201-1"></script>
+  <script src="{% static 'js/pos.js' %}?v={{ pos_static_version }}-20261215-5"></script>
 {% endblock %}

@@ -84,6 +84,12 @@
   transition: transform .2s ease;
 }
 
+.product-classification .select2-selection,
+.product-classification select,
+.product-classification-dropdown {
+  font-size: .875rem;
+}
+
 .product-form-card[open] .product-form-card__chevron {
   transform: rotate(180deg);
 }

@@ -404,3 +404,97 @@ class SupplierPaymentTreasuryTest(SupplierPaymentTest):
                                     {"payment": str(payment.pk), "amount": "40"})
         self.assertRedirects(response, reverse("purchases:document_detail", args=[self.document.pk]), fetch_redirect_response=False)
         self.assertEqual(document_payment_summary(self.document)["balance"], Decimal("78"))
+
+
+class SupplierDrawerPaymentTest(SupplierPaymentTest):
+    def test_available_vouchers_are_scoped_to_supplier_and_reject_other_supplier(self):
+        from apps.pos.services import register_cash_movement
+        from apps.purchases.forms import SupplierPaymentForm
+        other = Supplier.objects.create(company=self.company, name="Otro proveedor", document_number="20999999111")
+        movement = register_cash_movement(cash_session_id=self.session.pk, movement_type="PAY_OUT", amount=40,
+                                         description="Vale de proveedor", created_by=self.user, supplier_id=self.supplier.pk)
+        foreign = register_cash_movement(cash_session_id=self.session.pk, movement_type="PAY_OUT", amount=40,
+                                        description="Vale de otro proveedor", created_by=self.user, supplier_id=other.pk)
+        form = SupplierPaymentForm(company_id=self.company.pk, store_id=self.store.pk, currency="PEN",
+                                   allow_drawer=True, supplier_id=self.supplier.pk)
+        self.assertIn(movement, form.fields["drawer_movement"].queryset)
+        self.assertNotIn(foreign, form.fields["drawer_movement"].queryset)
+        self.assertIn(f'data-supplier="{self.supplier.pk}"', str(form["drawer_movement"]))
+        with self.assertRaises(ValueError):
+            self.drawer_payment(cash_session=None, drawer_movement=foreign)
+        self.assertFalse(SupplierPayment.objects.exists())
+
+    def setUp(self):
+        super().setUp()
+        from apps.pos.models import PosRegister, CashSession
+        self.user = get_user_model().objects.create_user(email="drawer@example.com", password="test")
+        register = PosRegister.objects.create(company=self.company, store=self.store, code="G1", name="Gaveta principal")
+        self.session = CashSession.objects.create(company=self.company, store=self.store, register=register, session_number=1, opened_by=self.user, opening_total=Decimal("200"))
+        self.means.kind = "CASH"
+        self.means.save()
+
+    def drawer_payment(self, **overrides):
+        data = dict(company_id=self.company.pk, store=self.store, supplier=self.supplier,
+                    payment_number="GAV-1", payment_date=timezone.now(), currency="PEN", exchange_rate=1,
+                    means_of_payment=self.means, created_by=self.user, cash_session=self.session,
+                    allocations=[{"installment": self.document.installments.get(), "amount": Decimal("40")}])
+        data.update(overrides)
+        return register_supplier_payment(**data)
+
+    def test_drawer_payment_creates_one_outflow_and_cancel_restores_cash(self):
+        from apps.pos.services import calculate_cash_session_totals
+        payment = self.drawer_payment()
+        self.assertEqual(self.session.cash_movements.count(), 1)
+        self.assertEqual(payment.drawer_movement.amount, Decimal("40"))
+        self.assertEqual(calculate_cash_session_totals(self.session)["expected_cash_total"], Decimal("160"))
+        self.assertEqual(document_payment_summary(self.document)["balance"], Decimal("78"))
+        cancel_supplier_payment(payment.pk, company_id=self.company.pk, cancelled_by=self.user)
+        self.assertEqual(calculate_cash_session_totals(self.session)["expected_cash_total"], Decimal("200"))
+        self.assertEqual(document_payment_summary(self.document)["balance"], Decimal("118"))
+
+    def test_existing_outflow_is_linked_without_another_withdrawal(self):
+        from apps.pos.services import register_cash_movement
+        movement = register_cash_movement(cash_session_id=self.session.pk, movement_type="PAY_OUT", amount=40, description="Pago proveedor", created_by=self.user, means_of_payment_id=self.means.pk)
+        payment = self.drawer_payment(cash_session=None, drawer_movement=movement)
+        self.assertEqual(payment.drawer_movement_id, movement.pk)
+        self.assertEqual(self.session.cash_movements.count(), 1)
+        with self.assertRaises(ValueError):
+            self.drawer_payment(payment_number="GAV-2", cash_session=None, drawer_movement=movement)
+        self.assertEqual(SupplierPayment.objects.count(), 1)
+
+    def test_drawer_currency_scope_and_closed_session_are_rejected(self):
+        self.session.currency = "USD"
+        self.session.save()
+        with self.assertRaises(ValueError):
+            self.drawer_payment()
+        self.session.currency = "PEN"
+        self.session.status = "CLOSED"
+        self.session.save()
+        with self.assertRaises(ValueError):
+            self.drawer_payment()
+        self.assertFalse(self.session.cash_movements.exists())
+
+    def test_mismatched_existing_outflow_is_rejected(self):
+        from apps.pos.services import register_cash_movement
+        movement = register_cash_movement(cash_session_id=self.session.pk, movement_type="PAY_OUT", amount=30, description="Otro egreso", created_by=self.user)
+        with self.assertRaises(ValueError):
+            self.drawer_payment(cash_session=None, drawer_movement=movement)
+        self.assertFalse(SupplierPayment.objects.exists())
+
+    def test_payment_form_registers_drawer_outflow(self):
+        from apps.users.models import UserStore
+        self.user.is_superuser = True
+        self.user.save()
+        UserStore.objects.create(user=self.user, store=self.store, role="ADMIN")
+        self.client.force_login(self.user)
+        session = self.client.session
+        session["active_company_id"] = str(self.company.pk)
+        session["active_store_id"] = str(self.store.pk)
+        session.save()
+        response = self.client.post(reverse("purchases:payment_create", args=[self.document.pk]), {
+            "payment_number": "DRAWER-WEB", "payment_date": timezone.localtime().strftime("%Y-%m-%dT%H:%M"),
+            "amount": "40", "means_of_payment": str(self.means.pk),
+            "source_type": "DRAWER", "cash_session": str(self.session.pk),
+        })
+        self.assertRedirects(response, reverse("purchases:document_detail", args=[self.document.pk]), fetch_redirect_response=False)
+        self.assertIsNotNone(SupplierPayment.objects.get().drawer_movement_id)

@@ -57,7 +57,7 @@ def document_payment_summary(document):
 @transaction.atomic
 def register_document_collection(
     *, document_id, company_id, store_id, cash_session_id, means_of_payment_id,
-    amount, operation_reference="", idempotency_key, created_by,
+    amount, operation_reference="", idempotency_key, created_by, description="",
 ):
     # Use the same lock order as collections made from the POS.
     PosTransaction.objects.select_for_update().filter(sales_document_id=document_id).first()
@@ -74,7 +74,9 @@ def register_document_collection(
     if existing:
         if (existing.sales_document_id != document.pk
                 or existing.purpose != SalesPayment.Purpose.CREDIT_COLLECTION
-                or existing.status != SalesPayment.Status.REGISTERED):
+                or existing.status != SalesPayment.Status.REGISTERED
+                or existing.amount != Decimal(str(amount))
+                or str(existing.means_of_payment_id) != str(means_of_payment_id)):
             raise ValueError("La clave de este cobro ya fue utilizada por otra operación.")
         return existing
     summary = document_payment_summary(document)
@@ -86,4 +88,5 @@ def register_document_collection(
         amount_in_sale_currency=amount, operation_reference=operation_reference,
         purpose=SalesPayment.Purpose.CREDIT_COLLECTION,
         idempotency_key=idempotency_key, created_by=created_by,
+        description=description,
     )

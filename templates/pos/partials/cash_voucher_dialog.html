@@ -1,0 +1,61 @@
+<dialog id="cash-movement-dialog" class="pos-dialog pos-dialog--voucher" aria-labelledby="movement-title" aria-describedby="movement-subtitle">
+  <form id="cash-movement-form" method="dialog">
+    <button class="pos-dialog__close" type="button" data-close-dialog aria-label="Cerrar"><i class="ti ti-x"></i></button>
+    <header class="pos-voucher-heading">
+      <span class="pos-voucher-icon"><i id="movement-icon" class="ti ti-arrow-down-left" aria-hidden="true"></i></span>
+      <div><h2 id="movement-title">Vale de ingreso</h2><p id="movement-subtitle">Registra el dinero que recibes.</p></div>
+    </header>
+    <div class="pos-voucher-context"><span><i class="ti ti-cash-register" aria-hidden="true"></i> <span id="movement-drawer-label">Gaveta actual</span></span><span id="movement-currency-label"></span></div>
+
+    <div id="movement-transfer-type-wrap" hidden>
+      <label for="movement-type">Destino del dinero</label>
+      <select id="movement-type" class="form-select">
+        <option value="PAY_IN">Vale de ingreso</option>
+        <option value="PAY_OUT">Vale de salida</option>
+        <option value="WITHDRAWAL" data-requires-movement-authorization>Caja fuerte / retiro preventivo</option>
+        <option value="DEPOSIT" data-requires-movement-authorization>Depósito</option>
+      </select>
+    </div>
+    <div id="movement-purpose-wrap" class="pos-voucher-purpose" role="group" aria-label="Motivo del vale">
+      <select id="movement-purpose" hidden aria-label="Aplicación del vale"><option value="GENERAL">GENERAL</option><option value="DOCUMENT">DOCUMENT</option></select>
+      <button type="button" data-voucher-purpose="GENERAL" aria-pressed="true"><i class="ti ti-cash" aria-hidden="true"></i><span id="movement-general-purpose-label">Otro ingreso</span></button>
+      <button type="button" data-voucher-purpose="DOCUMENT" aria-pressed="false"><i class="ti ti-file-invoice" aria-hidden="true"></i><span id="movement-document-purpose-label">Cobrar documento</span></button>
+    </div>
+
+    <section id="movement-document-fields" class="pos-voucher-documents" aria-label="Documento relacionado" hidden>
+      <label for="movement-party" id="movement-party-label">Cliente</label>
+      <select id="movement-party" class="form-select"><option value="">Seleccionar cliente</option></select>
+      <div id="movement-invoice-picker" hidden>
+        <div class="pos-voucher-field-heading"><label for="movement-document">Comprobante pendiente</label><input id="movement-document-search" class="form-control" aria-label="Filtrar por serie o número" placeholder="Filtrar por serie o número" autocomplete="off"></div>
+        <select id="movement-document" class="form-select" disabled><option value="">Seleccionar comprobante</option></select>
+      </div>
+      <p id="movement-document-status" role="status" aria-live="polite"></p>
+    </section>
+
+    <div id="movement-general-supplier" hidden><label for="movement-voucher-supplier">Proveedor (opcional)</label><select id="movement-voucher-supplier" class="form-select"><option value="">Sin proveedor</option></select></div>
+    <div class="pos-voucher-payment-grid">
+      <div><label for="movement-means">Medio de pago</label><select id="movement-means" class="form-select" required></select></div>
+      <div><label for="movement-amount" id="movement-amount-label">Importe recibido</label><div class="pos-money-input"><span id="movement-money-symbol">S/.</span><input id="movement-amount" type="number" min="0.01" step="0.01" placeholder="0.00" required></div></div>
+    </div>
+    <div id="movement-invoice-summary" class="pos-voucher-summary" hidden aria-live="polite">
+      <div class="pos-voucher-summary__document"><strong id="movement-selected-document"></strong><small id="movement-selected-type"></small></div>
+      <div class="pos-voucher-summary__amounts"><span>Saldo actual<strong id="movement-balance-before"></strong></span><span>Aplicar<strong id="movement-applied-amount"></strong></span><span>Saldo restante<strong id="movement-balance-after"></strong></span></div>
+    </div>
+    <div id="movement-reference-wrap" hidden><label for="movement-reference">N.º de operación</label><input id="movement-reference" class="form-control" maxlength="100" placeholder="Referencia del pago"></div>
+    <details id="movement-comment-details" class="pos-voucher-extra pos-voucher-comment">
+      <summary>Añadir comentario (opcional)</summary>
+      <label for="movement-description" id="movement-description-label">Motivo</label>
+      <textarea id="movement-description" rows="2" maxlength="500" placeholder="Describe brevemente el movimiento" required></textarea>
+    </details>
+    <details id="movement-extra-details" class="pos-voucher-extra">
+      <summary>Más opciones</summary>
+      <label for="movement-reason-code">Categoría</label>
+      <select id="movement-reason-code" class="form-select">
+        <option value="">Sin categoría</option><option value="CHANGE_FUND">Fondo de cambio</option><option value="MINOR_EXPENSE">Gasto menor</option><option value="SAFE_WITHDRAWAL">Caja fuerte</option><option value="BANK_DEPOSIT">Depósito bancario</option><option value="OTHER">Otro</option>
+      </select>
+    </details>
+    <p id="movement-feedback" class="pos-voucher-feedback" role="alert" hidden></p>
+    <details class="pos-dialog-history pos-voucher-history"><summary><span id="movement-history-label">Ingresos de este turno</span> <span id="movement-history-count"></span></summary><div id="cash-movement-history" class="pos-cash-ledger"><div class="pos-no-results">Sin movimientos.</div></div></details>
+    <div class="pos-dialog__actions"><button class="btn btn-outline-secondary" type="button" data-close-dialog>Cancelar</button><button id="movement-submit" class="btn btn-primary" type="submit">Registrar ingreso</button></div>
+  </form>
+</dialog>

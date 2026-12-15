@@ -24,6 +24,14 @@ class ProductFamilyTests(TestCase):
     def category(self, **kwargs):
         return save_category(Category(family=self.family, name="Escaleras"), company=self.company, **kwargs)
 
+    def test_product_form_displays_category_code_and_name(self):
+        category = self.category(automatic=True)
+        legacy = Category.objects.create(company=self.company, code="LEGACY", name="Anterior")
+        form = ProductForm(company=self.company)
+        labels = dict(form.fields["category"].choices)
+        self.assertEqual(labels[category.pk], f"{category.code} — Escaleras")
+        self.assertEqual(labels[legacy.pk], "LEGACY — Anterior")
+
     def test_family_validation_and_tenant_uniqueness(self):
         for code in ("H", "he", "H-", "ÁB"):
             with self.assertRaises(ValidationError):

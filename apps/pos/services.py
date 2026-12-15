@@ -237,12 +237,16 @@ def open_cash_session(
 @transaction.atomic
 def register_cash_movement(
     *, cash_session_id, movement_type, amount, description, created_by,
-    reason_code="", authorized_by=None, means_of_payment_id=None, operation_reference="",
+    reason_code="", authorized_by=None, means_of_payment_id=None, operation_reference="", supplier_id=None,
 ) -> CashMovement:
     session = CashSession.objects.select_for_update().get(pk=cash_session_id)
     if session.status != CashSession.Status.OPEN:
         raise PosDomainError("CASH_SESSION_CLOSED", "La sesion de caja esta cerrada.")
     amount = _money(amount)
+    if supplier_id:
+        from apps.partners.models import Supplier
+        if movement_type != CashMovement.MovementType.PAY_OUT or not Supplier.objects.filter(pk=supplier_id, company_id=session.company_id).exists():
+            raise PosDomainError("INVALID_SUPPLIER", "El proveedor debe pertenecer a la empresa y el vale debe ser de salida.")
     if amount <= 0:
         raise PosDomainError("INVALID_AMOUNT", "El importe debe ser mayor que cero.")
     if movement_type not in CashMovement.MovementType.values:
@@ -273,6 +277,7 @@ def register_cash_movement(
         operation_reference=(operation_reference or "").strip(),
         reason_code=(reason_code or "").strip(),
         description=description.strip(),
+        supplier_id=supplier_id,
         created_by=created_by,
         authorized_by=authorized_by,
     )
@@ -857,6 +862,7 @@ def register_sales_payment(
     created_by, currency=None, exchange_rate=1, amount_in_sale_currency=None,
     received_amount=None, change_amount=None, operation_reference="",
     purpose=SalesPayment.Purpose.SALE_CHECKOUT, idempotency_key=None,
+    description="",
 ) -> SalesPayment:
     document = SalesDocument.objects.select_for_update(of=("self",)).select_related("store").get(
         pk=sales_document_id
@@ -953,6 +959,7 @@ def register_sales_payment(
         operation_reference=reference,
         purpose=purpose,
         idempotency_key=idempotency_key,
+        description=description,
         created_by=created_by,
     )
     payment.full_clean()
@@ -1105,7 +1112,7 @@ def register_credit_collection(
     *, sales_document_id, cash_session_id, means_of_payment_id, amount,
     created_by, idempotency_key, currency=None, exchange_rate=1,
     amount_in_sale_currency=None, received_amount=None, change_amount=None,
-    operation_reference="",
+    operation_reference="", description="",
 ) -> SalesPayment:
     try:
         pos_transaction = PosTransaction.objects.select_for_update().get(
@@ -1123,6 +1130,13 @@ def register_credit_collection(
             "CREDIT_SALE_REQUIRED", "Solo se pueden cobrar ventas POS a credito completadas."
         )
     if pos_transaction.payment_status == PosTransaction.PaymentStatus.PAID:
+        existing = SalesPayment.objects.filter(
+            cash_session_id=cash_session_id, idempotency_key=idempotency_key,
+            sales_document_id=sales_document_id, purpose=SalesPayment.Purpose.CREDIT_COLLECTION,
+            status=SalesPayment.Status.REGISTERED,
+        ).first() if idempotency_key else None
+        if existing and existing.amount == _money(amount) and str(existing.means_of_payment_id) == str(means_of_payment_id):
+            return existing
         raise PosDomainError("CREDIT_ALREADY_PAID", "La venta a credito ya fue pagada.")
     return register_sales_payment(
         sales_document_id=sales_document_id,
@@ -1138,6 +1152,7 @@ def register_credit_collection(
         operation_reference=operation_reference,
         purpose=SalesPayment.Purpose.CREDIT_COLLECTION,
         idempotency_key=idempotency_key,
+        description=description,
     )
 
 

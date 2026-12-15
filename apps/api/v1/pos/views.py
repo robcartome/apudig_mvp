@@ -40,6 +40,7 @@ from apps.users.permissions import user_can_access_context, user_has_company_per
 
 from .serializers import (
     CashMovementRequestSerializer,
+    VoucherPaymentRequestSerializer,
     CashSessionCloseRequestSerializer,
     CashSessionOpenRequestSerializer,
     CashSessionSerializer,
@@ -166,6 +167,7 @@ class PosBootstrapAPIView(PosAPIView):
             company_id=company_id, active=True
         ).order_by("name")
         permission_codes = [f"{action}.{module}" for action, module, _ in POS_PERMISSION_DEFINITIONS]
+        permission_codes.append("manage.purchases.documents")
         granted_permissions = [
             code
             for code in permission_codes
@@ -282,7 +284,7 @@ class PosProductSearchAPIView(PosAPIView):
         search = (request.query_params.get("search") or "").strip()
         barcode = (request.query_params.get("barcode") or "").strip()
         if len(barcode) > Product._meta.get_field("barcode").max_length:
-            raise ValidationError({"barcode": "El código de barras es demasiado largo."})
+            raise ValidationError({"barcode": "El cÃ³digo de barras es demasiado largo."})
         product_ids = [
             value.strip()
             for value in (request.query_params.get("product_ids") or "").split(",")
@@ -424,7 +426,7 @@ class PosProductSearchAPIView(PosAPIView):
                 "barcode": product.barcode,
                 "name": product.name,
                 "category_id": str(product.category_id) if product.category_id else None,
-                "category": product.category.name if product.category_id else "Sin categoría",
+                "category": product.category.name if product.category_id else "Sin categorÃ­a",
                 "unit_id": selected_unit["id"],
                 "unit": selected_unit["code"],
                 "unit_price": selected_unit["unit_price"],
@@ -496,14 +498,14 @@ class PosProductCommercialAPIView(PosAPIView):
 
 
 class PosProductCreateAPIView(PosAPIView):
-    @extend_schema(tags=["POS"], summary="Registrar producto rápido desde el POS", request=PosProductCreateRequestSerializer)
+    @extend_schema(tags=["POS"], summary="Registrar producto rÃ¡pido desde el POS", request=PosProductCreateRequestSerializer)
     def post(self, request):
         company_id, store_id = self.require_pos_permission("create.pos.product")
         serializer = PosProductCreateRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         if data["sku"] in {"VARIOS-COT", "VARIOS-POS"}:
-            raise ValidationError({"sku": "Código reservado para operaciones técnicas."})
+            raise ValidationError({"sku": "CÃ³digo reservado para operaciones tÃ©cnicas."})
         unit = get_object_or_404(Unit.objects.all(), pk=data["unit_id"])
         category = None
         if data.get("category_id"):
@@ -512,11 +514,11 @@ class PosProductCreateAPIView(PosAPIView):
                 pk=data["category_id"],
             )
         if Product.objects.filter(company_id=company_id, sku__iexact=data["sku"]).exists():
-            raise ValidationError({"sku": "Ya existe un producto con este código."})
+            raise ValidationError({"sku": "Ya existe un producto con este cÃ³digo."})
         if data.get("barcode") and Product.objects.filter(
             company_id=company_id, barcode=data["barcode"]
         ).exists():
-            raise ValidationError({"barcode": "Ya existe un producto con este código de barras."})
+            raise ValidationError({"barcode": "Ya existe un producto con este cÃ³digo de barras."})
         price = data["sale_price"]
         tax_type = data["tax_type"]
         rate = tax_rate_for_company(company_id, affectation_type=tax_type)
@@ -569,6 +571,65 @@ class CashSessionOpenAPIView(PosAPIView):
         return Response(CashSessionSerializer(session).data, status=status.HTTP_201_CREATED)
 
 
+class VoucherDocumentsAPIView(PosAPIView):
+    def get(self, request, session_id):
+        company_id, store_id = self.require_pos_permission("manage.pos.cash_movements")
+        session = get_object_or_404(CashSession, pk=session_id, company_id=company_id,
+                                    store_id=store_id, status="OPEN")
+        kind = request.query_params.get("kind", "PAY_OUT")
+        party = request.query_params.get("party_id")
+        search = request.query_params.get("search", "").strip()
+        if kind not in ("PAY_OUT", "PAY_IN"):
+            raise ValidationError("Selecciona un vale de ingreso o salida.")
+        self.require_pos_permission("manage.purchases.documents" if kind == "PAY_OUT" else "manage.pos.collections")
+        if kind == "PAY_OUT" and request.query_params.get("suppliers_only") == "1":
+            from apps.partners.models import Supplier
+            return Response({"parties": [{"id": str(s.pk), "name": s.name} for s in Supplier.objects.filter(company_id=company_id, active=True).order_by("name")]})
+        from apps.pos.voucher_selectors import get_voucher_documents
+        return Response(get_voucher_documents(
+            session=session, kind=kind, party=party, search=search,
+            include_sales=user_has_company_permission(request.user, company_id, "manage.sales.documents", store_id),
+        ))
+
+    def post(self, request, session_id):
+        company_id, store_id = self.require_pos_permission("manage.pos.cash_movements")
+        session = get_object_or_404(CashSession, pk=session_id, company_id=company_id,
+                                    store_id=store_id, status="OPEN")
+        serializer = VoucherPaymentRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        outgoing = data["movement_type"] == "PAY_OUT"
+        self.require_pos_permission("manage.purchases.documents" if outgoing else "manage.pos.collections")
+        from apps.sales.models import MeansOfPayment
+        from apps.pos.voucher_services import pay_purchase_from_voucher
+        means = get_object_or_404(MeansOfPayment, pk=data["means_of_payment_id"], company_id=company_id, active=True)
+        if outgoing:
+            payment = pay_purchase_from_voucher(
+                session_id=session.pk, document_id=data["document_id"], supplier_id=data["supplier_id"],
+                amount=data["amount"], means_of_payment=means, idempotency_key=data["idempotency_key"],
+                description=data["description"], reference=data.get("operation_reference", ""), user=request.user,
+            )
+        else:
+            from apps.sales.payment_services import register_document_collection
+            document = get_object_or_404(SalesDocument.objects.select_related("pos_transaction"),
+                                         pk=data["document_id"], store_id=store_id, store__company_id=company_id)
+            pos = getattr(document, "pos_transaction", None)
+            if pos is None or pos.payment_condition != "CREDIT":
+                self.require_pos_permission("manage.sales.documents")
+            try:
+                payment = register_document_collection(
+                    document_id=data["document_id"], company_id=company_id, store_id=store_id,
+                    cash_session_id=session.pk, means_of_payment_id=means.pk, amount=data["amount"],
+                    idempotency_key=data["idempotency_key"], operation_reference=data.get("operation_reference", ""),
+                    description=data["description"], created_by=request.user,
+                )
+            except ValueError as exc:
+                raise ValidationError(str(exc)) from exc
+        return Response({"id": str(payment.pk), "payment_number": getattr(payment, "payment_number", ""),
+                         "drawer_cash_after": str(selectors.calculate_cash_session_totals(session)["expected_cash_total"])},
+                        status=status.HTTP_201_CREATED)
+
+
 class CashMovementAPIView(PosAPIView):
     @extend_schema(tags=["POS"], summary="Registrar movimiento de caja", request=CashMovementRequestSerializer)
     def post(self, request, session_id):
@@ -591,6 +652,7 @@ class CashMovementAPIView(PosAPIView):
             movement_type=data["movement_type"],
             amount=data["amount"],
             description=data["description"],
+            supplier_id=data.get("supplier_id"),
             reason_code=data.get("reason_code", ""),
             means_of_payment_id=data.get("means_of_payment_id"),
             operation_reference=data.get("operation_reference", ""),
@@ -664,7 +726,7 @@ class CashSessionSummaryAPIView(PosAPIView):
                 "document_type": row["sales_document__document_type__name"],
                 "means": row["means_of_payment__name"],
                 "condition": row["sales_document__payment_method__name"] or (
-                    "Crédito" if row["sales_document__pos_transaction__payment_condition"] == "CREDIT" else "Contado"
+                    "CrÃ©dito" if row["sales_document__pos_transaction__payment_condition"] == "CREDIT" else "Contado"
                 ),
                 "amount": str(row["total"]), "operations": row["operations"],
             } for row in summary["payment_breakdown"]],
@@ -674,7 +736,7 @@ class CashSessionSummaryAPIView(PosAPIView):
                 "customer": item.sales_document.customer_legal_name,
                 "means": item.means_of_payment.name,
                 "amount": str(item.amount), "currency": item.currency,
-                "reference": item.operation_reference, "paid_at": item.paid_at,
+                "reference": item.operation_reference, "paid_at": item.paid_at, "description": item.description,
             } for item in collections],
             "payment_total": str(summary["payment_total"]),
             "refund_total": str(summary["refund_total"]),
@@ -847,6 +909,7 @@ class CreditCollectionAPIView(PosAPIView):
             change_amount=Decimal("0.00"),
             operation_reference=data.get("operation_reference", ""),
             idempotency_key=data["idempotency_key"],
+            description=data.get("description", ""),
             created_by=request.user,
         )
         transaction_record = payment.sales_document.pos_transaction
@@ -1127,7 +1190,7 @@ class PosTransactionVoidAPIView(PosAPIView):
 class PosTransactionReturnAPIView(PosAPIView):
     @extend_schema(
         tags=["POS"],
-        summary="Registrar devolución total o parcial",
+        summary="Registrar devoluciÃ³n total o parcial",
         request=PosReturnRequestSerializer,
         responses={201: PosReturnSerializer},
     )
@@ -1174,7 +1237,7 @@ class PosTransactionReturnAPIView(PosAPIView):
 class PosTransactionDebitNoteAPIView(PosAPIView):
     @extend_schema(
         tags=["POS"],
-        summary="Emitir Nota de Débito relacionada",
+        summary="Emitir Nota de DÃ©bito relacionada",
         request=PosDebitNoteRequestSerializer,
     )
     def post(self, request, transaction_id):
