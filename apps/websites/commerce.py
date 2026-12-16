@@ -1,6 +1,4 @@
 """One persistent opt-in; readiness never enables commerce by itself."""
-import re
-
 from django.db import connection
 
 from .errors import WebsiteError
@@ -23,14 +21,16 @@ def commerce_readiness(website):
     tables = set(connection.introspection.table_names())
     required = {"website_commercial_sessions", "website_commercial_order_requests", "website_privacy_notices", "website_registration_policies", "website_commercial_consents"}
     require(required.issubset(tables) and commerce_schema_ready(), "SCHEMA_PENDING", "Aplica y verifica las migraciones comerciales en el entorno autorizado.")
+    if "website_commercial_order_requests" in tables:
+        with connection.cursor() as cursor:
+            columns = connection.introspection.get_table_description(cursor, "website_commercial_order_requests")
+        require(any(column.name == "expires_at" and column.null_ok for column in columns),
+                "ORDERS_SCHEMA_PENDING", "Aplica la migración Website de pedidos.")
     require(website.company.is_active and website.status == "PUBLISHED" and website.published_at and website.published_revision_id, "WEBSITE_UNPUBLISHED", "Publica el Website de una empresa activa.")
     require(WebsiteDomain.objects.filter(website=website, status="ACTIVE", verified_at__isnull=False).exists(), "DOMAIN_UNAVAILABLE", "Se necesita un dominio activo y verificado.")
     revision = website.published_revision
     valid_revision = revision and isinstance(revision.snapshot, dict) and revision.operation == "PUBLISH" and revision.page.website_id == website.pk and revision.page.page_type == "HOME" and revision.page.status == "PUBLISHED" and revision.page.published_version == revision.version and revision.snapshot.get("schemaVersion") == 3 and revision.snapshot.get("templateKey") == "ecommerce"
     require(valid_revision, "REVISION_UNAVAILABLE", "Publica una revisión editorial válida del Website.")
-    document = revision.snapshot.get("document", {}) if valid_revision else {}
-    phone = document.get("contact", {}).get("whatsapp", "")
-    require(isinstance(phone, str) and re.fullmatch(r"[0-9]{8,15}", phone), "CONTACT_UNAVAILABLE", "Publica un WhatsApp empresarial válido.")
     if "website_registration_policies" in tables:
         policy = WebsiteRegistrationPolicy.objects.select_related("notice").filter(website=website, notice__website=website).first()
         require(policy and policy.notice.text.strip() and policy.notice.version.strip() and policy.notice.pending_retention_days > 0, "PRIVACY_UNAVAILABLE", "Configura un aviso aprobado, versionado y con conservación definida.")
@@ -39,7 +39,11 @@ def commerce_readiness(website):
     warehouses = configured_warehouses(website, configuration)
     require(warehouses.exists(), "WAREHOUSES_UNAVAILABLE", "Autoriza los almacenes de disponibilidad del Website.")
     offers = catalog_offers(website, configuration=configuration)
-    require(offers.filter(offer_price__isnull=False).exists(), "PUBLIC_OFFER_UNAVAILABLE", "Publica al menos un producto con precio de una lista autorizada en la moneda del Website.")
+    require(
+        offers.filter(offer_price__isnull=False).exclude(offer_availability="unavailable").exists(),
+        "PUBLIC_OFFER_UNAVAILABLE",
+        "Publica al menos un producto que se pueda pedir con un precio autorizado.",
+    )
     return blockers
 
 

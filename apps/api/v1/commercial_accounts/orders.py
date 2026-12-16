@@ -22,12 +22,7 @@ from .views import CommercialAPIView
 
 class OrderPreparationSerializer(CartConfirmationSerializer):
     note = serializers.CharField(max_length=500, allow_blank=True, default="")
-    shareConfirmed = serializers.BooleanField()
-
-    def validate_shareConfirmed(self, value):
-        if self.initial_data.get("shareConfirmed") is not True:
-            raise serializers.ValidationError("Confirma expresamente esta acción.")
-        return value
+    shareConfirmed = serializers.BooleanField(required=False, write_only=True)
 
 
 def require_request_schema():
@@ -46,18 +41,18 @@ class OrderRequestsAPIView(CommercialAPIView):
         return Response({"websiteId": request.auth["website_id"], "ordersEnabled": services.requests_enabled(hostname), "count": rows.count(), "limit": limit, "offset": offset, "results": [services.request_data(row) for row in rows[offset:offset + limit]]})
 
     @extend_schema(tags=["Commercial requests"], request=OrderPreparationSerializer, parameters=[OpenApiParameter("Idempotency-Key", str, location=OpenApiParameter.HEADER, required=True)], responses={201: OpenApiTypes.OBJECT})
-    @transaction.atomic
     def post(self, request, hostname):
-        _, _, website, _ = resolve_session(request.auth, hostname)
-        Website.objects.select_for_update().get(pk=website.pk)
-        if not services.requests_enabled(hostname):
-            raise WebsiteError("Los pedidos aún no están habilitados.", code="COMMERCE_DISABLED", status=403)
+        resolve_session(request.auth, hostname)
         require_request_schema()
         serializer = OrderPreparationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        row = services.prepare_request(user=request.user, hostname=hostname, items=data["items"], offer_fingerprint=data["offerFingerprint"], note=data["note"], idempotency_key=request.headers.get("Idempotency-Key"), share_confirmed=data["shareConfirmed"])
-        return Response({"websiteId": request.auth["website_id"], **services.request_data(row, allow_whatsapp=True)}, status=201)
+        row = services.place_order(
+            user=request.user, hostname=hostname, items=data["items"],
+            offer_fingerprint=data["offerFingerprint"], note=data["note"],
+            idempotency_key=request.headers.get("Idempotency-Key"),
+        )
+        return Response({"websiteId": request.auth["website_id"], **services.request_data(row)}, status=201)
 
 
 class OrderRequestDetailAPIView(CommercialAPIView):
@@ -66,7 +61,7 @@ class OrderRequestDetailAPIView(CommercialAPIView):
         resolve_session(request.auth, hostname)
         require_request_schema()
         row = get_object_or_404(services.owned_requests(request.user, hostname), pk=request_id)
-        return Response({"websiteId": request.auth["website_id"], **services.current_request_data(row, request.user, hostname)})
+        return Response({"websiteId": request.auth["website_id"], **services.request_data(row)})
 
 
 class CancelOrderRequestAPIView(CommercialAPIView):

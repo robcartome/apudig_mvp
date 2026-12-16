@@ -27,7 +27,7 @@ class OrderRequestFixture(CommercialCatalogFixture):
         verify_email_challenge(self.person, self.site, issue_email_challenge(self.person, self.site))
         previous = self.site.published_revision
         snapshot = deepcopy(previous.snapshot)
-        snapshot["document"]["contact"]["whatsapp"] = "51900000001"
+        snapshot["document"]["contact"]["whatsapp"] = ""
         previous.page.published_version = previous.page.draft_version = 2
         previous.page.save(update_fields=["published_version", "draft_version"])
         self.site.published_revision = WebsitePageRevision.objects.create(page=previous.page, version=2, operation="PUBLISH", editorial_revision=2, snapshot=snapshot)
@@ -41,49 +41,54 @@ class OrderRequestFixture(CommercialCatalogFixture):
         self.base = "/api/v1/storefront/sites/a.catalog.test/account/order-requests/"
 
     def prepare(self, **changes):
-        args = dict(user=self.person, hostname="a.catalog.test", items=self.items, offer_fingerprint=self.fingerprint, note="Synthetic note", idempotency_key=self.key, share_confirmed=True)
+        args = dict(user=self.person, hostname="a.catalog.test", items=self.items, offer_fingerprint=self.fingerprint, note="Synthetic note", idempotency_key=self.key)
         args.update(changes)
-        return services.prepare_request(**args)
+        return services.place_order(**args)
 
 
 class OrderRequestTest(OrderRequestFixture, TestCase):
-    def test_domain_engine_prepares_one_expiring_intent_without_reserving_stock(self):
-        # Domain-only: the public POST gate is closed and is tested separately.
+    def setUp(self):
+        super().setUp()
+        self.configuration.commerce_enabled = True
+        self.configuration.save()
+
+    def test_order_snapshot_is_persisted_without_reserving_stock(self):
+        self.site.editorial_revision += 1
+        self.site.save(update_fields=["editorial_revision"])
         row = self.prepare()
         self.assertEqual(self.prepare().pk, row.pk)
         self.assertEqual(CommercialOrderRequest.objects.count(), 1)
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, 8)
-        self.assertEqual(services.request_data(row)["status"], "PREPARED")
+        self.assertEqual(row.status, "PLACED")
+        self.assertEqual(row.editorial_revision, self.site.published_revision.editorial_revision)
+        self.assertIsNone(row.expires_at)
+        self.assertEqual(row.destination_phone, "")
+        self.assertFalse(row.share_confirmed)
         self.assertIsNone(services.request_data(row)["whatsappUrl"])
-        # Formatting a synthetic link is not sending a message or receiving an order.
-        link = services.request_data(row, allow_whatsapp=True)["whatsappUrl"]
-        self.assertTrue(link.startswith("https://wa.me/51900000001?text="))
-        row.refresh_from_db()
-        self.assertEqual(row.status, "PREPARED")
-        self.assertNotIn(self.person.email, link)
 
     def test_same_key_different_body_and_changed_price_require_new_review(self):
-        self.prepare()
+        original = self.prepare()
         with self.assertRaises(WebsiteError) as conflict:
             self.prepare(note="Different body")
         self.assertEqual(conflict.exception.code, "IDEMPOTENCY_CONFLICT")
         self.price.amount = "12"
         self.price.save()
+        self.assertEqual(self.prepare().pk, original.pk)
         with self.assertRaises(WebsiteError) as conflict:
-            self.prepare()
+            self.prepare(idempotency_key=uuid4())
         self.assertEqual(conflict.exception.code, "OFFER_CHANGED")
         self.assertEqual(CommercialOrderRequest.objects.count(), 1)
 
     def test_public_preparation_is_closed_even_for_verified_owner(self):
+        self.configuration.commerce_enabled = False
+        self.configuration.save()
         response = self.owner.post(self.base, {"items": self.items, "offerFingerprint": self.fingerprint}, content_type="application/json", HTTP_IDEMPOTENCY_KEY=str(self.key))
         self.assertEqual(response.status_code, 403, response.content)
         self.assertEqual(response.json()["code"], "COMMERCE_DISABLED")
         self.assertFalse(CommercialOrderRequest.objects.exists())
 
-    def test_share_confirmation_and_current_notice_cannot_be_assumed(self):
-        with self.assertRaises(WebsiteError):
-            self.prepare(share_confirmed=False)
+    def test_current_notice_cannot_be_assumed(self):
         CommercialConsent.objects.filter(user=self.person).delete()
         with self.assertRaises(WebsiteError) as error:
             self.prepare()
@@ -115,9 +120,9 @@ class OrderRequestTest(OrderRequestFixture, TestCase):
 
     def test_expiration_is_effective_on_read_and_never_marks_received(self):
         row = self.prepare()
-        CommercialOrderRequest.objects.filter(pk=row.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
+        CommercialOrderRequest.objects.filter(pk=row.pk).update(status="PREPARED", expires_at=timezone.now() - timedelta(seconds=1))
         row.refresh_from_db()
         self.assertEqual(services.request_data(row)["status"], "EXPIRED")
-        self.assertIsNone(services.request_data(row, allow_whatsapp=True)["whatsappUrl"])
+        self.assertIsNone(services.request_data(row)["whatsappUrl"])
         with self.assertRaises(WebsiteError):
             self.prepare()

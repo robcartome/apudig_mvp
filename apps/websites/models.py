@@ -930,7 +930,12 @@ class WebsiteRegistrationQuota(models.Model):
 
 
 class CommercialOrderRequest(models.Model):
-    """An expiring intent, never a sale, reservation or ERP quotation."""
+    """Website order with a snapshot of the confirmed offer."""
+    class Status(models.TextChoices):
+        PREPARED = "PREPARED", "Preparada"
+        PLACED = "PLACED", "Registrado"
+        CANCELLED = "CANCELLED", "Cancelado"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     website = models.ForeignKey(Website, on_delete=models.CASCADE)
     account = models.ForeignKey(CommercialAccount, on_delete=models.CASCADE)
@@ -940,12 +945,12 @@ class CommercialOrderRequest(models.Model):
     body_digest = models.CharField(max_length=64)
     offer = models.JSONField()
     note = models.CharField(max_length=500, blank=True)
-    destination_phone = models.CharField(max_length=15)
+    destination_phone = models.CharField(max_length=15, blank=True)
     editorial_revision = models.PositiveBigIntegerField()
     share_confirmed = models.BooleanField(default=False)
-    status = models.CharField(max_length=16, choices=(("PREPARED", "Preparada"), ("CANCELLED", "Cancelada")), default="PREPARED")
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PLACED)
     created_at = models.DateTimeField(auto_now_add=True)
-    expires_at = models.DateTimeField()
+    expires_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "website_commercial_order_requests"

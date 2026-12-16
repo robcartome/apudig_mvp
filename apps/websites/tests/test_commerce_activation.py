@@ -27,7 +27,7 @@ class CommerceActivationTest(OrderRequestFixture, TestCase):
         return client.patch(url, data or {"commerceEnabled": True}, content_type="application/json", **({"HTTP_IF_MATCH": tag} if etag else {}))
 
     def post_request(self, **changes):
-        body = {"items": self.items, "offerFingerprint": self.fingerprint, "note": "Synthetic", "shareConfirmed": True}
+        body = {"items": self.items, "offerFingerprint": self.fingerprint, "note": "Synthetic"}
         body.update(changes)
         return self.owner.post(self.base, body, content_type="application/json", HTTP_IDEMPOTENCY_KEY=str(self.key))
 
@@ -50,7 +50,7 @@ class CommerceActivationTest(OrderRequestFixture, TestCase):
         self.assertTrue(self.owner.get(self.base.replace("order-requests/", "")).json()["capabilities"]["prepareOrders"])
         self.assertFalse(self.public.get("/api/v1/storefront/sites/b.catalog.test/content/").json()["commerceEnabled"])
 
-    def test_missing_policy_price_contact_and_warehouses_block_activation_atomically(self):
+    def test_missing_policy_price_and_warehouses_block_activation_atomically(self):
         WebsiteRegistrationPolicy.objects.filter(website=self.site).delete()
         result = self.policy()
         self.assertEqual(result.status_code, 409, result.content)
@@ -66,27 +66,39 @@ class CommerceActivationTest(OrderRequestFixture, TestCase):
         result = self.policy()
         self.assertIn("PUBLIC_OFFER_UNAVAILABLE", result.json()["fields"])
 
-    def test_live_http_persists_idempotent_request_and_opt_out_revokes_link(self):
+    def test_priced_products_without_stock_do_not_enable_orders(self):
+        self.stock.quantity = 0
+        self.stock.save(update_fields=["quantity"])
+        self.second_publication.is_published = False
+        self.second_publication.save()
+        result = self.policy()
+        self.assertEqual(result.status_code, 409)
+        self.assertIn("PUBLIC_OFFER_UNAVAILABLE", result.json()["fields"])
+
+    def test_live_http_places_order_and_opt_out_disables_new_orders(self):
         self.assertEqual(self.policy().status_code, 200)
         first, replay = self.post_request(), self.post_request()
         self.assertEqual(first.status_code, 201, first.content)
         self.assertEqual(first.json()["id"], replay.json()["id"])
         self.assertEqual(CommercialOrderRequest.objects.count(), 1)
-        self.assertTrue(first.json()["whatsappUrl"].startswith("https://wa.me/51900000001?text="))
+        self.assertIsNone(first.json()["whatsappUrl"])
+        self.assertIsNone(first.json()["expiresAt"])
         self.assertEqual(self.post_request(note="changed").status_code, 409)
         self.assertEqual(self.public.post(self.base, {}, content_type="application/json").status_code, 401)
         self.assertIn(self.authenticated(self.editor).post(self.base, {}, content_type="application/json").status_code, (401, 403))
         row = CommercialOrderRequest.objects.get()
         self.stock.refresh_from_db()
         self.assertEqual(self.stock.quantity, 8)
-        self.assertEqual(row.status, "PREPARED")
+        self.assertEqual(row.status, "PLACED")
         self.assertEqual(self.policy(data={"commerceEnabled": False}).status_code, 200)
         detail = self.owner.get(self.base + str(row.pk) + "/").json()
         self.assertIsNone(detail["whatsappUrl"])
+        self.assertEqual(self.post_request().json()["id"], str(row.pk))
+        self.key = uuid4()
         self.assertEqual(self.post_request().status_code, 403)
         self.assertEqual(self.owner.post(self.base + str(row.pk) + "/cancel/", {}, content_type="application/json").json()["status"], "CANCELLED")
 
-    def test_revoked_contact_and_foreign_request_fail_closed(self):
+    def test_suspended_account_and_foreign_request_fail_closed(self):
         self.assertEqual(self.policy().status_code, 200)
         row = self.post_request().json()
         other = User.objects.create_user(email="other-order@integration.invalid")
@@ -128,7 +140,10 @@ class RegistrationLimitsTest(TestCase):
 
 class CommerceMigrationTest(OrderRequestFixture, TransactionTestCase):
     def test_additive_migration_reverse_preserves_erp_and_requests_and_old_public_reads(self):
+        self.configuration.commerce_enabled = True
+        self.configuration.save()
         row = self.prepare()
+        CommercialOrderRequest.objects.filter(pk=row.pk).update(expires_at=timezone.now() + timedelta(minutes=15))
         from apps.companies.models import Company
         from apps.inventory.models import Product
         counts = (Company.objects.count(), Product.objects.count(), CommercialAccount.objects.count())
