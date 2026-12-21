@@ -456,6 +456,27 @@ class PosApiTest(TestCase):
         self.assertEqual(filtered.status_code, 200, filtered.content)
         self.assertEqual(filtered.json(), [])
 
+    def test_catalog_paginates_without_changing_other_product_searches(self):
+        for index in range(50):
+            Product.objects.create(
+                company=self.company, name=f"Producto {index:02d}",
+                sku=f"PAGE-{index:03d}", unit=self.unit, price_sale=Decimal("1.00"),
+            )
+        params = {"register_id": str(self.register.pk), "catalog_offset": 0}
+        first = self.client.get("/api/v1/pos/products/", params)
+        second = self.client.get("/api/v1/pos/products/", {**params, "catalog_offset": 50})
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(len(first.json()["results"]), 50)
+        self.assertTrue(first.json()["has_more"])
+        self.assertEqual(len(second.json()["results"]), 1)
+        self.assertFalse(second.json()["has_more"])
+        self.assertTrue(set(item["id"] for item in first.json()["results"]).isdisjoint(
+            item["id"] for item in second.json()["results"]
+        ))
+        invalid = self.client.get("/api/v1/pos/products/", {**params, "catalog_offset": -1})
+        self.assertEqual(invalid.status_code, 400)
+
     def test_price_list_search_requires_permission_and_returns_its_price(self):
         price_list = PriceList.objects.create(company=self.company, name="Mayorista")
         ProductPrice.objects.create(

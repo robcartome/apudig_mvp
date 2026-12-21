@@ -267,6 +267,7 @@ class PosProductSearchAPIView(PosAPIView):
             OpenApiParameter(name="price_list_id", type=str, required=False),
             OpenApiParameter(name="category_id", type=str, required=False),
             OpenApiParameter(name="product_ids", type=str, required=False),
+            OpenApiParameter(name="catalog_offset", type=int, required=False),
         ],
     )
     def get(self, request):
@@ -314,7 +315,19 @@ class PosProductSearchAPIView(PosAPIView):
                 pk=category_id,
             )
             products_query = products_query.filter(category_id=category.pk)
-        products = list(products_query[:30])
+        catalog_offset = request.query_params.get("catalog_offset")
+        if catalog_offset is not None:
+            try:
+                offset = int(catalog_offset)
+                if offset < 0:
+                    raise ValueError
+            except (TypeError, ValueError):
+                raise ValidationError({"catalog_offset": "Ingrese un desplazamiento válido."})
+            page = list(products_query.order_by("name", "pk")[offset:offset + 51])
+            has_more = len(page) > 50
+            products = page[:50]
+        else:
+            products = list(products_query[:30])
         product_ids = [product.pk for product in products]
         requested_price_list_id = request.query_params.get("price_list_id")
         price_list_id = register.default_price_list_id
@@ -437,7 +450,10 @@ class PosProductSearchAPIView(PosAPIView):
                 "stock_unit": product.unit.code,
                 "tracks_inventory": product.tracks_inventory,
                 "image": product.image_thumbnail,
+                "image_original": product.image,
             })
+        if catalog_offset is not None:
+            return Response({"results": result, "has_more": has_more})
         return Response(result)
 
 
@@ -468,6 +484,9 @@ class PosProductCommercialAPIView(PosAPIView):
             "product": {
                 "id": str(product.pk), "sku": product.sku, "name": product.name,
                 "unit": product.unit.code, "tracks_inventory": product.tracks_inventory,
+                "barcode": product.barcode, "description": product.description,
+                "category": product.category.name if product.category_id else "",
+                "image": product.image, "thumbnail": product.image_thumbnail,
             },
             "prices": [
                 {
