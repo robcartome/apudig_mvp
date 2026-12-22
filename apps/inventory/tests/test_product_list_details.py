@@ -209,9 +209,11 @@ class ProductListDetailsTest(TestCase):
         self.set_state("false")
         self.assertEqual(self.client.get(url).status_code, 404)
 
-    def test_public_catalog_keeps_purchase_price_private(self):
+    def test_public_catalog_keeps_commercial_and_warehouse_fields_private(self):
         self.client.logout()
-        response = self.client.get(f"/api/v1/catalog/products/{self.product.pk}/detail/")
+        with self.settings(PUBLIC_CATALOG_COMPANY_IDS=[self.company.pk]):
+            response = self.client.get(f"/api/v1/catalog/products/{self.product.pk}/detail/")
         self.assertEqual(response.status_code, 200)
-        self.assertNotIn("price_purchase", response.json())
-        self.assertEqual(response.json()["price_list"][0]["amount"], "10.00")
+        self.assertEqual(response.json()["id"], str(self.product.pk))
+        for field in ("price_purchase", "price_list", "stock_by_warehouse", "supplier_codes"):
+            self.assertNotIn(field, response.json())

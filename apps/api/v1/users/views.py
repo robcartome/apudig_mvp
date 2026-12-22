@@ -8,6 +8,7 @@ from rest_framework.views import APIView
 
 from apps.api.v1.auth.tokens import build_access_from_refresh_payload, decode_token
 from apps.companies.models import Company, UserCompanyAccess
+from apps.companies.selectors import get_authorized_company_accesses
 from apps.api.v1.users.helpers import get_company_security_map, get_default_access, make_token_pair
 from apps.users.models import Permission, Role, UserRole, UserStore
 from apps.users.permissions import user_is_company_admin
@@ -61,10 +62,6 @@ def _serialize_company_list(accesses, security_map: dict):
                 grouped[company_id]["store_id"] = str(access.store_id)
                 grouped[company_id]["store_name"] = access.store.name if access.store else None
     return list(grouped.values())
-
-
-def _get_user_companies(user):
-    return UserCompanyAccess.objects.filter(user=user).select_related("company", "store")
 
 
 def _request_company_id(request):
@@ -150,7 +147,7 @@ class TokenObtainAPIView(APIView):
             return Response({"detail": "Cuenta desactivada."}, status=status.HTTP_403_FORBIDDEN)
 
         access_obj = get_default_access(user)
-        user_companies = _get_user_companies(user)
+        user_companies = get_authorized_company_accesses(user)
         security_map = get_company_security_map(user)
         tokens = make_token_pair(user, access_obj)
 
@@ -203,17 +200,7 @@ class AuthMeAPIView(APIView):
 
         access_obj = None
         if company_id:
-            access_obj = (
-                UserCompanyAccess.objects.filter(user=user, company_id=company_id)
-                .select_related("company", "store")
-                .first()
-            )
-            if access_obj and store_id and str(access_obj.store_id or "") != str(store_id):
-                access_obj = (
-                    UserCompanyAccess.objects.filter(user=user, company_id=company_id, store_id=store_id)
-                    .select_related("company", "store")
-                    .first()
-                )
+            access_obj = get_authorized_company_accesses(user).filter(company_id=company_id, store_id=store_id).first()
         if not access_obj:
             access_obj = get_default_access(user)
 
@@ -231,7 +218,7 @@ class MyCompaniesAPIView(APIView):
 
     @extend_schema(tags=["Auth"], summary="List accessible companies", responses={200: MyCompaniesResponseSerializer})
     def get(self, request):
-        user_companies = _get_user_companies(request.user)
+        user_companies = get_authorized_company_accesses(request.user)
         security_map = get_company_security_map(request.user)
         payload = _serialize_company_list(user_companies, security_map)
         return Response(payload, status=status.HTTP_200_OK)
@@ -251,11 +238,7 @@ class SelectCompanyAPIView(APIView):
         serializer.is_valid(raise_exception=True)
 
         company_id = serializer.validated_data["company_id"]
-        access_obj = (
-            UserCompanyAccess.objects.filter(user=request.user, company_id=company_id)
-            .select_related("company", "store")
-            .first()
-        )
+        access_obj = get_authorized_company_accesses(request.user).filter(company_id=company_id).order_by("-is_default", "pk").first()
         if not access_obj:
             return Response({"detail": "No tienes acceso a la empresa seleccionada."}, status=status.HTTP_403_FORBIDDEN)
 

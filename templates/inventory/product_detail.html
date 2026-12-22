@@ -1,8 +1,10 @@
-{% extends "base.html" %}{% load static %}
+{% extends "base.html" %}{% load static group_stock_ui %}
 {% block title %}{{ product.name }} — APUDIG{% endblock %}
 {% block page_title %}<h2 class="page-title">Detalle del producto</h2>{% endblock %}
 {% block extra_css %}<link href="{% static 'css/inventory/product-detail.css' %}?v=20261201-3" rel="stylesheet">{% endblock %}
 {% block content %}
 <a href="{% url 'inventory:product_list' %}" class="btn btn-outline-secondary mb-3"><i class="ti ti-arrow-left me-1" aria-hidden="true"></i>Volver a productos</a>
 <div class="card"><div class="card-body">{% include "inventory/partials/product_detail.html" %}</div></div>
+{% can_consult_group_stock as allow_group_stock %}
+{% if allow_group_stock and product.tracks_inventory %}{% include "components/operational_group_stock_dialog.html" %}{% endif %}
 {% endblock %}

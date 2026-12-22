@@ -1,16 +1,20 @@
 from datetime import date
 from decimal import Decimal
+from io import BytesIO
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.templatetags.static import static
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 
 from apps.companies.models import Company, CompanyOperationalSettings, Store
 from apps.inventory.models import Product, ProductUnit, Unit, Warehouse
 from apps.partners.models import DocumentType, Supplier
-from apps.purchases.models import PurchaseCategory, PurchaseDocument
+from apps.purchases.models import PendingPurchaseOriginalDeletion, PurchaseAttachment, PurchaseCategory, PurchaseDocument
 from apps.purchases.selectors import search_purchase_documents
 from apps.sales.models import PaymentMethod
 from apps.users.models import Role, UserRole
@@ -44,6 +48,77 @@ class PurchaseDocumentViewTest(TestCase):
             "lines-TOTAL_FORMS": "1", "lines-INITIAL_FORMS": "0", "lines-MIN_NUM_FORMS": "1", "lines-MAX_NUM_FORMS": "1000",
             "lines-0-product": str(self.product.pk), "lines-0-description": "Producto facturado", "lines-0-unit": str(self.unit.pk), "lines-0-quantity": "2", "lines-0-unit_price": "10", "lines-0-discount_amount": "0", "lines-0-tax_type": "10", "lines-0-igv_rate": "18", "lines-0-update_purchase_price": "on",
         }
+
+    def test_purchase_form_saves_optimized_image_and_private_original(self):
+        from PIL import Image
+
+        with TemporaryDirectory() as directory, self.settings(PURCHASE_ORIGINALS_ROOT=directory, PURCHASE_ORIGINALS_R2_BUCKET=""):
+            image = BytesIO()
+            Image.new("RGB", (32, 24), "white").save(image, format="PNG")
+            data = self.payload()
+            data["original_image"] = SimpleUploadedFile("factura.png", image.getvalue(), content_type="image/png")
+            with patch("apps.purchases.group_registration.original_allowed", return_value=True):
+                response = self.client.post(reverse("purchases:document_create"), data)
+            self.assertEqual(response.status_code, 302)
+            document = PurchaseDocument.objects.get(company=self.company)
+            attachment = document.originals.get(kind="IMG")
+            self.assertEqual(attachment.content_type, "image/webp")
+            self.assertTrue(attachment.storage_key.startswith(str(self.company.pk)))
+            from apps.purchases.originals import storage_for_key
+            storage, key = storage_for_key(attachment.storage_key)
+            with storage.open(key, "rb") as original:
+                self.assertEqual(Image.open(original).format, "WEBP")
+
+    def test_purchase_form_rejects_upload_without_permission(self):
+        data = self.payload()
+        data["original_pdf"] = SimpleUploadedFile("factura.pdf", b"%PDF-1.4\n%%EOF")
+        with patch("apps.purchases.group_registration.original_allowed", return_value=False):
+            response = self.client.post(reverse("purchases:document_create"), data)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "No tienes permiso para subir originales")
+        self.assertFalse(PurchaseDocument.objects.filter(company=self.company).exists())
+
+    def test_admin_can_attach_to_existing_draft_and_delete_r2_original(self):
+        with self.settings(
+            PURCHASE_ORIGINALS_R2_BUCKET="private-purchases", R2_BUCKET_NAME="public-products",
+            R2_ACCOUNT_ID="1" * 32, R2_ACCESS_KEY_ID="test", R2_SECRET_ACCESS_KEY="test",
+        ), patch("boto3.client") as factory:
+            new_url = reverse("purchases:document_create")
+            self.assertContains(self.client.get(new_url), 'name="original_pdf"')
+            self.assertEqual(self.client.post(new_url, self.payload()).status_code, 302)
+            document = PurchaseDocument.objects.get(company=self.company)
+            edit_url = reverse("purchases:document_edit", args=[document.pk])
+            self.assertContains(self.client.get(edit_url), 'name="original_pdf"')
+            data = self.payload()
+            data["lines-INITIAL_FORMS"] = "1"
+            data["original_pdf"] = SimpleUploadedFile("factura.pdf", b"%PDF-1.4\n%%EOF")
+            self.assertEqual(self.client.post(edit_url, data).status_code, 302)
+            stored = document.originals.get()
+            delete_url = reverse("purchases:document_delete", args=[document.pk])
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assertEqual(self.client.post(delete_url).status_code, 302)
+                factory.return_value.delete_object.assert_not_called()
+            factory.return_value.delete_object.assert_called_once_with(
+                Bucket="private-purchases", Key=stored.storage_key.removeprefix("r2-private/"),
+            )
+            self.assertFalse(PurchaseDocument.objects.filter(pk=document.pk).exists())
+            self.assertFalse(PendingPurchaseOriginalDeletion.objects.exists())
+
+    def test_purchase_original_uses_private_bucket_and_company_path(self):
+        with self.settings(
+            PURCHASE_ORIGINALS_R2_BUCKET="private-purchases", R2_BUCKET_NAME="public-products",
+            R2_ACCOUNT_ID="1" * 32, R2_ACCESS_KEY_ID="test", R2_SECRET_ACCESS_KEY="test",
+        ):
+            data = self.payload()
+            data["original_pdf"] = SimpleUploadedFile("factura.pdf", b"%PDF-1.4\n%%EOF")
+            with patch("apps.purchases.group_registration.original_allowed", return_value=True), patch("boto3.client") as factory:
+                response = self.client.post(reverse("purchases:document_create"), data)
+            self.assertEqual(response.status_code, 302)
+            attachment = PurchaseDocument.objects.get(company=self.company).originals.get(kind="PDF")
+            self.assertTrue(attachment.storage_key.startswith(f"r2-private/purchases/{self.company.pk}/"))
+            args, _ = factory.return_value.upload_fileobj.call_args
+            self.assertEqual(args[1], "private-purchases")
+            self.assertTrue(args[2].startswith(f"purchases/{self.company.pk}/"))
 
     def test_create_detail_register_cycle_without_inventory(self):
         response = self.client.post(reverse("purchases:document_create"), self.payload())
@@ -218,6 +293,31 @@ class PurchaseDocumentViewTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.supplier.name)
         self.assertContains(response, self.product.name)
+
+    def test_detail_and_preview_show_only_active_originals_to_readers(self):
+        self.client.post(reverse("purchases:document_create"), self.payload())
+        document = PurchaseDocument.objects.get()
+        active = PurchaseAttachment.objects.create(
+            document=document, kind="PDF", original_name="factura-visible.pdf", storage_key="visible.pdf",
+            content_type="application/pdf", size=10, sha256="a" * 64,
+        )
+        PurchaseAttachment.objects.create(
+            document=document, kind="XML", original_name="original-retirado.xml", storage_key="retirado.xml",
+            content_type="application/xml", size=10, sha256="b" * 64, removed_at=timezone.now(),
+        )
+        download = reverse("purchases:original_download", args=[document.pk, active.pk])
+        for name in ("purchases:document_detail", "purchases:document_preview"):
+            url = reverse(name, args=[document.pk])
+            response = self.client.get(url)
+            self.assertContains(response, "factura-visible.pdf")
+            self.assertContains(response, download)
+            self.assertContains(response, "Sin adjuntar")
+            self.assertNotContains(response, "original-retirado.xml")
+            with patch("apps.purchases.group_registration.original_allowed", side_effect=lambda user, store, action: action == "create"):
+                restricted = self.client.get(url)
+            self.assertContains(restricted, "Adjuntar archivos")
+            self.assertNotContains(restricted, "factura-visible.pdf")
+            self.assertNotContains(restricted, download)
 
     def test_list_can_remove_default_date_filter(self):
         response = self.client.get(

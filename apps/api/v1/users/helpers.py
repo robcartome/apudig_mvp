@@ -1,18 +1,13 @@
+from django.conf import settings
+
 from apps.api.v1.auth.tokens import build_token
 from apps.companies.models import UserCompanyAccess
+from apps.companies.selectors import get_authorized_company_accesses
 from apps.users.models import UserRole
-from django.conf import settings
 
 
 def get_default_access(user) -> UserCompanyAccess | None:
-    return (
-        UserCompanyAccess.objects.filter(user=user, is_default=True)
-        .select_related("company", "store")
-        .first()
-        or UserCompanyAccess.objects.filter(user=user)
-        .select_related("company", "store")
-        .first()
-    )
+    return get_authorized_company_accesses(user).order_by("-is_default", "pk").first()
 
 
 def get_company_security_map(user) -> dict:

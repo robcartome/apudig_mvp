@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% block title %}Registrar comprobante · {{ store.company.name }}{% endblock %}
+{% block content %}
+<main class="container-xl py-4">
+  <a href="{% url 'purchases:group_purchase_destination' %}">Cambiar destino o modalidad</a>
+  <h1 class="mt-3">Registrar comprobante</h1>
+  <p>{{ group.name }} · <strong>{{ store.company.name }}</strong> · RUC {{ store.company.ruc }} · {{ store.name }}</p>
+  <div class="alert alert-info">
+    {% if mode == "DOCUMENTARY" %}<strong>Documentaria.</strong> Se archivan los datos facturados sin generar stock, deudas, pagos ni cambios de precios.
+    {% else %}<strong>Operativa.</strong> Se genera una cuenta por pagar. La entrada nueva es opcional y la recepción previa se concilia con su stock existente.{% endif %}
+  </div>
+  {% if can_add_product or can_add_supplier %}
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    {% if can_add_product %}<a class="btn btn-outline-primary" href="{% url 'purchases:group_add_product' store.pk mode %}">Incorporar producto maestro</a>{% endif %}
+    {% if can_add_supplier %}<a class="btn btn-outline-primary" href="{% url 'purchases:group_add_supplier' store.pk mode %}">Crear proveedor local</a>{% endif %}
+  </div>
+  {% endif %}
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}{{ form.token }}{{ form.token.errors }}{{ form.non_field_errors }}
+    <section class="card card-body mb-3">
+      <h2 class="h3">Datos del comprobante</h2>
+      <div class="row g-3">
+        {% for field in form.visible_fields %}
+        <div class="col-12 col-md-6 col-lg-4">
+          <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    <section class="card card-body mb-3">
+      <h2 class="h3">Líneas facturadas</h2>
+      {{ line_set.management_form }}{{ line_set.non_form_errors }}
+      <div id="purchase-group-lines">
+        {% for line in line_set %}{% include 'purchases/partials/group_line_form.html' %}{% endfor %}
+      </div>
+      <template id="purchase-group-empty">{% include 'purchases/partials/group_line_form.html' with line=line_set.empty_form %}</template>
+      <div><button id="purchase-add-line" type="button" class="btn btn-outline-primary">Agregar línea</button></div>
+    </section>
+    <button class="btn btn-primary" type="submit">Confirmar registro</button>
+  </form>
+</main>
+<script>
+  (() => {
+    const total = document.getElementById('id_lines-TOTAL_FORMS');
+    const button = document.getElementById('purchase-add-line');
+    const updateButton = () => { button.disabled = Number(total.value) >= 100; };
+    updateButton();
+    button.addEventListener('click', () => {
+      const index = Number(total.value);
+      if (index >= 100) return;
+      const row = document.getElementById('purchase-group-empty').content.cloneNode(true);
+      for (const field of row.querySelectorAll('[name], [id], [for]')) {
+        for (const attribute of ['name', 'id', 'for']) {
+          if (field.hasAttribute(attribute)) {
+            field.setAttribute(attribute, field.getAttribute(attribute).replace('__prefix__', index));
+          }
+        }
+      }
+      document.getElementById('purchase-group-lines').append(row);
+      total.value = index + 1;
+      updateButton();
+    });
+  })();
+</script>
+{% endblock %}

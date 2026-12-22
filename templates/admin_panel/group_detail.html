@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}{% if group %}{{ group.name }}{% else %}Nuevo grupo{% endif %} — Administración{% endblock %}
+{% block page_title %}<h2 class="page-title">Administración</h2>{% endblock %}
+{% block content %}
+{% include "admin_panel/_tabs.html" %}
+<div class="mb-3">
+  <a class="text-muted" href="{% url 'users:group_list' %}"><i class="ti ti-arrow-left me-1" aria-hidden="true"></i>Grupos empresariales</a>
+  <h3 class="h2 mt-2 mb-0">{% if group %}{{ group.name }}{% else %}Nuevo grupo empresarial{% endif %}</h3>
+</div>
+
+<div class="row g-3">
+  <div class="col-12 {% if group %}col-xl-4{% else %}col-lg-7{% endif %}">
+    <form class="card" method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="settings">
+      <div class="card-header"><h4 class="card-title">Configuración</h4></div>
+      <div class="card-body">
+        {{ form.non_field_errors }}
+        <div class="mb-3"><label class="form-label" for="{{ form.name.id_for_label }}">Nombre del grupo</label>{{ form.name }}{{ form.name.errors }}</div>
+        <div class="form-check form-switch">
+          {{ form.is_active }}<label class="form-check-label" for="{{ form.is_active.id_for_label }}">Grupo activo</label>
+        </div>
+        {{ form.is_active.errors }}
+        <p class="form-hint mb-0">Al desactivar el grupo, sus usuarios pierden acceso al espacio grupal.</p>
+      </div>
+      <div class="card-footer"><button class="btn btn-primary" type="submit">{% if group %}Guardar configuración{% else %}Crear grupo{% endif %}</button></div>
+    </form>
+  </div>
+  {% if group %}
+  <div class="col-12 col-xl-8">
+    <section class="card mb-3">
+      <div class="card-header"><h4 class="card-title">Empresas del grupo</h4></div>
+      {% if group.is_active %}
+      <form method="post" class="card-body border-bottom">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_company">
+        <div class="row g-2 align-items-end">
+          <div class="col-12 col-sm"><label class="form-label" for="{{ membership_form.company.id_for_label }}">Empresa sin grupo</label>{{ membership_form.company }}{{ membership_form.company.errors }}</div>
+          <div class="col-auto"><button class="btn btn-outline-primary" type="submit">Agregar empresa</button></div>
+        </div>
+      </form>
+      {% endif %}
+      <div class="table-responsive">
+        <table class="table table-vcenter card-table">
+          <thead><tr><th scope="col">Empresa</th><th scope="col">RUC</th><th scope="col">Estado</th><th scope="col" class="text-end">Acciones</th></tr></thead>
+          <tbody>
+          {% for company in companies %}
+          <tr>
+            <td><a href="{% url 'users:company_edit' company.pk %}">{{ company.name }}</a></td><td>{{ company.ruc }}</td>
+            <td>{% if company.is_active %}<span class="badge bg-success-lt">Activa</span>{% else %}<span class="badge bg-secondary-lt">Inactiva</span>{% endif %}</td>
+            <td class="text-end">
+              <form method="post" action="{% url 'users:group_remove_company' group.pk company.pk %}"
+                    data-confirm-title="Retirar empresa" data-confirm-button="Retirar"
+                    data-confirm-message="{{ company.name }} dejará de aparecer en el espacio de {{ group.name }}.">
+                {% csrf_token %}
+                <button class="btn btn-sm btn-ghost-danger" type="submit" aria-label="Retirar {{ company.name }} del grupo">Retirar</button>
+              </form>
+            </td>
+          </tr>
+          {% empty %}<tr><td colspan="4" class="text-muted text-center py-3">Este grupo aún no tiene empresas.</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header d-flex flex-wrap justify-content-between gap-2">
+        <h4 class="card-title">Accesos de usuarios</h4>
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'users:user_list' %}">Ir a Usuarios</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-vcenter card-table">
+          <thead><tr><th scope="col">Usuario</th><th scope="col">Asignación</th><th scope="col" class="text-end">Acciones</th></tr></thead>
+          <tbody>
+          {% for grant in access_page %}
+          <tr>
+            <td>{{ grant.user.display_name }}</td>
+            <td>{% if grant.is_active %}<span class="badge bg-success-lt">Activa</span>{% else %}<span class="badge bg-secondary-lt">Revocada</span>{% endif %}</td>
+            <td class="text-end"><a href="{% url 'users:user_groups' grant.user_id %}">Editar acceso</a></td>
+          </tr>
+          {% empty %}<tr><td colspan="3" class="text-muted text-center py-3">Asigna este grupo desde la ficha de un usuario.</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if access_page.has_other_pages %}<div class="card-footer">{% include "partials/pagination.html" with page_obj=access_page %}</div>{% endif %}
+    </section>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

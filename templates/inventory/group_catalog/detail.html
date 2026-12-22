@@ -1,0 +1,35 @@
+{% extends 'inventory/group_catalog/base.html' %}
+{% block catalog_content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+  <h1 class="mb-0">{{ master.name }}</h1>
+  <div class="d-flex flex-wrap gap-2">
+  {% if can_read_master_stock %}<a class="btn btn-outline-primary" href="{% url 'inventory:group_stock' %}?master={{ master.pk }}">Ver stock consolidado</a>{% endif %}
+  {% if can_trace_group_products %}<a class="btn btn-outline-primary" href="{% url 'inventory:group_traceability' %}?master={{ master.pk }}">Ver trazabilidad</a>{% endif %}
+  {% if can_incorporate %}
+    <a class="btn btn-outline-primary" href="{% url 'inventory:group_incorporation_destination' master.pk %}">Elegir empresa para incorporar</a>
+  {% endif %}
+  {% if can_manage %}<a class="btn btn-primary" href="{% url 'inventory:group_master_edit' master.pk %}">Editar maestro</a>{% endif %}
+  </div>
+</div>
+<dl class="row">
+  <dt class="col-sm-3">SKU maestro</dt><dd class="col-sm-9">{{ master.sku|default:'—' }}</dd>
+  <dt class="col-sm-3">Marca y modelo</dt><dd class="col-sm-9">{{ master.brand_name|default:'—' }} / {{ master.model|default:'—' }}</dd>
+  <dt class="col-sm-3">Fabricante y código de barras</dt><dd class="col-sm-9">{{ master.manufacturer_code|default:'—' }} / {{ master.barcode|default:'—' }}</dd>
+  <dt class="col-sm-3">Unidad canónica</dt><dd class="col-sm-9">{{ master.unit }}</dd>
+  <dt class="col-sm-3">Estado</dt><dd class="col-sm-9">{{ master.active|yesno:'Activo,Inactivo' }}</dd>
+  {% if master.description %}<dt class="col-sm-3">Descripción</dt><dd class="col-sm-9">{{ master.description }}</dd>{% endif %}
+  {% if master.specification %}<dt class="col-sm-3">Características y medidas</dt><dd class="col-sm-9">{{ master.specification }}</dd>{% endif %}
+</dl>
+<h2>Productos locales vinculados</h2>
+<div class="card table-responsive">
+  <table class="table table-vcenter card-table">
+    <thead><tr><th scope="col">Empresa</th><th scope="col">Producto local</th><th scope="col">Unidad base</th><th scope="col">Equivalencia verificada</th><th scope="col">Estado</th></tr></thead>
+    <tbody>
+    {% for product in page_obj %}
+    <tr><td>{{ product.company.name }}</td><td><a href="{% url 'inventory:group_product_link' product.pk %}">{{ product }}</a></td><td>{{ product.unit.code }}</td><td>{% if product.group_factor is not None %}{{ product.group_factor }} {{ master.unit.code }} por {{ product.unit.code }}{% else %}Pendiente{% endif %}</td><td>{{ product.active|yesno:'Activo,Inactivo' }}</td></tr>
+    {% empty %}<tr><td colspan="5">No hay productos locales vinculados en tu alcance.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include 'inventory/group_catalog/pagination.html' %}
+{% endblock %}

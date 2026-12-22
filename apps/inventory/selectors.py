@@ -353,10 +353,18 @@ def get_stock_for_product(product_id, store_id: str):
 
 # ── Reporte: Stock por Almacén mejorado ───────────────────────────────────────
 
-def get_stock_report_enhanced(store_id: str, warehouse_id: str = "", query: str = ""):
-    """Stock con min_stock y estado, filtrable por almacén y búsqueda."""
+def stock_commitments():
+    """Quantities committed by draft sales that are configured to move stock."""
     from apps.sales.models import SalesDocumentLine
 
+    return SalesDocumentLine.objects.filter(
+        sales_document__status="DRAFT", sales_document__register_inventory_movement=True,
+        sales_document__warehouse__isnull=False, product__tracks_inventory=True,
+    )
+
+
+def get_stock_report_enhanced(store_id: str, warehouse_id: str = "", query: str = ""):
+    """Stock con min_stock y estado, filtrable por almacén y búsqueda."""
     qs = (
         StockByWarehouse.objects
         .select_related("product__unit", "product__category", "product__brand", "warehouse")
@@ -378,13 +386,7 @@ def get_stock_report_enhanced(store_id: str, warehouse_id: str = "", query: str 
         for cfg in StoreProductConfig.objects.filter(store_id=store_id).values("product_id", "min_stock"):
             config_map[str(cfg["product_id"])] = cfg["min_stock"]
 
-    commitments = SalesDocumentLine.objects.filter(
-        sales_document__store_id=store_id,
-        sales_document__status="DRAFT",
-        sales_document__register_inventory_movement=True,
-        sales_document__warehouse__isnull=False,
-        product__tracks_inventory=True,
-    )
+    commitments = stock_commitments().filter(sales_document__store_id=store_id)
     if warehouse_id:
         commitments = commitments.filter(sales_document__warehouse_id=warehouse_id)
     committed_map = {

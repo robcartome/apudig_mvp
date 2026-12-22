@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}Registrar comprobante · {{ group.name }}{% endblock %}
+{% block content %}
+<main class="container container-tight py-4">
+  <a href="{% url 'purchases:group_purchase_list' %}">Compras consolidadas</a>
+  <h1 class="my-3">Registrar comprobante</h1>
+  <p class="text-muted">{{ group.name }}</p>
+  <form class="card card-body" method="post">
+    {% csrf_token %}{{ form.as_p }}
+    <dl class="mb-3">
+      <dt>Documentaria</dt><dd>Archiva el comprobante y sus líneas. El stock, los precios y las cuentas por pagar conservan sus valores.</dd>
+      <dt>Operativa</dt><dd>Genera la obligación en la compradora. La recepción y la actualización de precios se seleccionan por separado.</dd>
+    </dl>
+    <button class="btn btn-primary" type="submit">Continuar</button>
+  </form>
+</main>
+{% endblock %}

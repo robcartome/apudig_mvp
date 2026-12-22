@@ -1,0 +1,35 @@
+.related-stock {
+  margin-block: 1rem;
+  border: 1px solid var(--tblr-border-color, #666);
+  border-radius: .5rem;
+}
+
+.related-stock summary,
+.related-stock-content {
+  padding: .65rem .85rem;
+}
+
+.related-stock summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.related-stock-table {
+  overflow-x: auto;
+}
+
+.related-stock-table table {
+  width: 100%;
+  border-collapse: collapse;
+  color: inherit;
+}
+
+.related-stock-table :is(th, td) {
+  padding: .5rem;
+  text-align: end;
+}
+
+.related-stock-table :is(th, td):first-child {
+  text-align: start;
+  min-width: 9rem;
+}

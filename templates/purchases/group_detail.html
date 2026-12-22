@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% block title %}Detalle de compra · {{ group.name }}{% endblock %}
+{% block content %}
+<main class="container-xl py-4">
+  <nav aria-label="Grupo empresarial"><a href="{% url 'purchases:group_purchase_list' %}">Compras consolidadas</a></nav>
+  <header class="d-flex flex-wrap align-items-center justify-content-between gap-3 my-3">
+    <div>
+      <h1 class="mb-1">{{ document.document_type.name }} {{ document.series }}{% if document.series and document.number %}-{% endif %}{{ document.number }}</h1>
+      {% include 'components/status_badge.html' with status=document.document_status label=document.get_document_status_display %}
+      <span class="ms-2">{{ document.get_mode_display }}</span>
+    </div>
+    {% if document.can_view_pdf %}
+    <a class="btn btn-outline-secondary" href="{% url 'purchases:group_purchase_pdf' document.pk %}"><i class="ti ti-file-type-pdf me-1" aria-hidden="true"></i>Representación PDF</a>
+    {% endif %}
+  </header>
+  {% if can_access_originals %}<a class="btn btn-outline-primary mb-3" href="{% url 'purchases:group_original_list' document.pk %}">Documentos originales</a>{% endif %}
+  {% if document.recipient_ruc %}<p>RUC receptor {{ document.recipient_ruc }} · {{ document.get_recipient_verification_display }}</p>{% endif %}
+  <div class="row row-cards mb-3">
+    <div class="col-md-6"><section class="card card-body h-100">
+      <h2 class="h3">Empresa receptora</h2>
+      <strong>{{ document.company.name }}</strong>
+      <span>RUC {{ document.company.ruc }} · {{ document.store.name }}</span>
+    </section></div>
+    <div class="col-md-6"><section class="card card-body h-100">
+      <h2 class="h3">Proveedor</h2>
+      <strong>{{ document.supplier_name }}</strong>
+      <span>{{ document.supplier_document_number }}{% if document.supplier_address %} · {{ document.supplier_address }}{% endif %}</span>
+    </section></div>
+  </div>
+  <section class="card mb-3">
+    <header class="card-header d-flex justify-content-between flex-wrap gap-2">
+      <h2 class="card-title">Líneas del comprobante</h2>
+      <span class="text-muted">{{ document.issue_date|date:"d/m/Y" }} · {{ document.currency }}</span>
+    </header>
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead><tr><th scope="col">Descripción</th><th scope="col">SKU / código registrado</th><th scope="col">Unidad</th><th scope="col" class="text-end">Cantidad</th>
+        {% if document.can_view_amounts %}<th scope="col" class="text-end">Valor unitario neto</th><th scope="col" class="text-end">Descuento</th><th scope="col" class="text-end">IGV</th><th scope="col" class="text-end">Total</th>{% endif %}
+        </tr></thead>
+        <tbody>
+          {% for line in lines %}
+          <tr>
+            <td>{{ line.description }}{% if not line.product_id and line.purchase_category_id %}<div class="small text-muted">{{ line.purchase_category.name }}</div>{% endif %}</td>
+            <td>{% firstof line.product_code line.product.sku "—" %}{% if line.product_code and line.product_id and line.product_code != line.product.sku %}<div class="small text-muted">SKU local actual {{ line.product.sku }}</div>{% endif %}</td>
+            <td>{{ line.unit_code }}</td><td class="text-end">{{ line.quantity|floatformat:"-4" }}</td>
+            {% if document.can_view_amounts %}
+            <td class="text-end">{{ line.unit_price|floatformat:"-6" }}</td>
+            <td class="text-end">{{ line.discount_amount|floatformat:2 }}</td>
+            <td class="text-end">{{ line.igv_amount|floatformat:2 }}<div class="small text-muted">{{ line.get_tax_type_display }} · {{ line.igv_rate|floatformat:"-2" }} %</div></td>
+            <td class="text-end">{{ line.total|floatformat:2 }}</td>
+            {% endif %}
+          </tr>
+          {% empty %}<tr><td colspan="{% if document.can_view_amounts %}8{% else %}4{% endif %}" class="text-muted">Sin líneas disponibles.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if document.can_view_amounts %}
+    <dl class="card-body d-flex justify-content-end gap-4 flex-wrap mb-0">
+      <div><dt>Subtotal</dt><dd>{{ document.subtotal|floatformat:2 }}</dd></div>
+      <div><dt>Descuentos</dt><dd>{{ document.total_discount|floatformat:2 }}</dd></div>
+      <div><dt>IGV</dt><dd>{{ document.igv_total|floatformat:2 }}</dd></div>
+      <div><dt>Total del comprobante</dt><dd class="fw-bold">{{ document.currency }} {{ document.total|floatformat:2 }}</dd></div>
+    </dl>
+    {% endif %}
+  </section>
+  {% if receipts %}
+  <section class="card mb-3">
+    <header class="card-header"><h2 class="card-title">Recepciones relacionadas</h2></header>
+    <ul class="list-group list-group-flush">
+      {% for receipt in receipts %}
+      <li class="list-group-item">{{ receipt.operation_code }} · {{ receipt.source_document_label }} · {{ receipt.warehouse.name }} · {{ receipt.date|date:"d/m/Y" }} · {{ receipt.get_status_display }}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  {% if document.can_view_payments and not document.is_documentary %}
+  <section class="card card-body">
+    <h2 class="h3">Pagos</h2>
+    <p class="mb-2">{% if document.can_view_payment_status %}{{ document.get_payment_status_display }}{% else %}Estado de pago no disponible{% endif %}{% if document.due_date %} · Vence {{ document.due_date|date:"d/m/Y" }}{% endif %}</p>
+    <ul class="list-unstyled mb-0">
+      {% for payment in payments %}
+      <li>{{ payment.payment__payment_number }} · {{ payment.payment__payment_date|date:"d/m/Y" }}{% if document.can_view_amounts %} · Aplicado {{ document.currency }} {{ payment.applied|floatformat:2 }}{% endif %}</li>
+      {% empty %}<li class="text-muted">Sin aplicaciones de pago registradas en esta sucursal.</li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</main>
+{% endblock %}

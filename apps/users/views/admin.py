@@ -4,14 +4,19 @@ users/views/admin.py — Vistas del panel de administración (Usuarios, Roles, E
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 
+from apps.companies.forms import CompanyGroupSelectionForm
 from apps.companies.models import (
-    Company, CompanyBranding, CompanyOperationalSettings, Store, UserCompanyAccess,
+    Company, CompanyBranding, CompanyGroup, CompanyOperationalSettings, Store, UserCompanyAccess,
+    UserCompanyGroupAccess,
 )
+from apps.companies.services import set_company_group
 from apps.users.forms import (
     CompanyAdminForm,
     CompanyBrandingAdminForm,
@@ -110,7 +115,7 @@ def admin_panel(request):
     ok, err = _staff_required(request)
     if not ok:
         return err
-    return redirect("users:user_list")
+    return render(request, "admin_panel/home.html", {"active_tab": "inicio"})
 
 
 # ─────────────────────────────────────────────
@@ -124,11 +129,22 @@ def user_list(request):
         return err
 
     company = _get_active_company(request)
-    search = request.GET.get("q", "").strip()
+    search = request.GET.get("q", "").strip()[:120]
+    groups = []
+    selected_group = None
 
     if request.user.is_superuser:
         # Superadmin siempre ve todos los usuarios del sistema.
         qs = User.objects.all()
+        groups = list(CompanyGroup.objects.all())
+        selected_group = next((group for group in groups if str(group.pk) == request.GET.get("group")), None)
+        if selected_group:
+            qs = qs.filter(company_group_accesses__group=selected_group, company_group_accesses__is_active=True)
+        qs = qs.prefetch_related(Prefetch(
+            "company_group_accesses",
+            queryset=UserCompanyGroupAccess.objects.filter(is_active=True).select_related("group").order_by("group__name", "group_id"),
+            to_attr="listed_group_accesses",
+        ))
     elif company:
         # Usuarios visibles por empresa activa:
         # - con roles en la empresa
@@ -145,30 +161,28 @@ def user_list(request):
     if search:
         qs = qs.filter(Q(name__icontains=search) | Q(email__icontains=search))
 
-    qs = qs.order_by("name", "email")
-
-    # Enriquecer con datos de empresa y roles
-    users_data = []
-    for u in qs:
-        company_count = UserCompanyAccess.objects.for_user(u).values("company").distinct().count()
-        roles = []
-        if company:
-            roles = list(
-                UserRole.objects.filter(user=u, company=company)
-                .select_related("role")
-                .values_list("role__name", flat=True)
-            )
-        users_data.append({
-            "user": u,
-            "company_count": company_count,
-            "roles": roles,
-        })
+    company_scope = Q() if request.user.is_superuser else Q(company_accesses__company=company)
+    qs = qs.annotate(company_count=Count("company_accesses__company", filter=company_scope, distinct=True))
+    roles = UserRole.objects.filter(company=company).select_related("role").order_by("role__name")
+    qs = qs.prefetch_related(Prefetch("user_roles", queryset=roles, to_attr="listed_company_roles"))
+    page = Paginator(qs.order_by("name", "email", "pk"), 25).get_page(request.GET.get("page"))
+    users_data = [{
+        "user": user,
+        "company_count": user.company_count,
+        "roles": [entry.role.name for entry in user.listed_company_roles],
+    } for user in page]
+    pagination = request.GET.copy()
+    pagination.pop("page", None)
 
     return render(request, "admin_panel/user_list.html", {
         "users_data": users_data,
         "active_tab": "usuarios",
         "search": search,
         "active_company": company,
+        "groups": groups,
+        "selected_group": selected_group,
+        "page_obj": page,
+        "list_filters": {"pagination_query": pagination.urlencode()},
     })
 
 
@@ -325,7 +339,7 @@ def user_detail(request, pk):
                 "stores": stores_info,
             })
 
-    if request.method == "POST" and "save_accesos" in request.POST and company:
+    if request.method == "POST" and "save_accesos" in request.POST and (company or request.user.is_superuser):
         selected_pairs = request.POST.getlist("access")  # e.g. ["UUID|", "UUID|UUID"]
         desired: set[tuple[str, str | None]] = set()
         for item in selected_pairs:
@@ -630,12 +644,21 @@ def company_list(request):
     if not ok:
         return err
 
+    companies = Company.objects.select_related("group", "branding").prefetch_related("stores").order_by("name", "pk")
+    if not request.user.is_superuser:
+        companies = companies.filter(pk=request.session.get("active_company_id"))
+    query = request.GET.get("q", "").strip()[:120]
+    selected_group = None
+    groups = []
     if request.user.is_superuser:
-        companies = Company.objects.prefetch_related("stores", "branding").order_by("name")
-    else:
-        companies = Company.objects.filter(
-            pk=request.session.get("active_company_id")
-        ).prefetch_related("stores", "branding").order_by("name")
+        groups = list(CompanyGroup.objects.all())
+        selected_group = next((group for group in groups if str(group.pk) == request.GET.get("group")), None)
+        if selected_group:
+            companies = companies.filter(group=selected_group)
+        elif request.GET.get("group") == "independent":
+            companies = companies.filter(group__isnull=True)
+    if query:
+        companies = companies.filter(Q(name__icontains=query) | Q(ruc__icontains=query))
 
     total_stores = sum(c.stores.count() for c in companies)
 
@@ -643,6 +666,11 @@ def company_list(request):
         "companies": companies,
         "total_stores": total_stores,
         "active_tab": "empresas",
+        "query": query,
+        "groups": groups,
+        "group_filter": str(selected_group.pk) if selected_group else (
+            "independent" if request.user.is_superuser and request.GET.get("group") == "independent" else ""
+        ),
     })
 
 
@@ -685,21 +713,37 @@ def company_edit(request, pk):
     if not ok:
         return err
 
-    companies = Company.objects.all()
+    companies = Company.objects.select_related("group")
     if not request.user.is_superuser:
         companies = companies.filter(pk=request.session.get("active_company_id"))
     company = get_object_or_404(companies, pk=pk)
+    group_change = request.method == "POST" and request.POST.get("action") == "assign_company_group"
+    membership_form = None
+    if group_change and not request.user.is_superuser:
+        return HttpResponseForbidden("Solo la administración de plataforma puede asignar grupos empresariales.")
+    if request.user.is_superuser and (group_change or (company.is_active and not company.group_id)):
+        membership_form = CompanyGroupSelectionForm(request.POST if group_change else None)
+        if group_change and membership_form.is_valid():
+            group = membership_form.cleaned_data["group"]
+            try:
+                set_company_group(request.user, company.pk, group)
+            except ValidationError as error:
+                membership_form.add_error("group", error.messages[0])
+            else:
+                messages.success(request, f"{company.name} se incorporó a {group.name}.")
+                return redirect("users:company_edit", pk=company.pk)
     branding, _ = CompanyBranding.objects.get_or_create(company=company)
     stores = company.stores.order_by("name")
 
-    company_form = CompanyAdminForm(request.POST or None, instance=company)
+    company_form = CompanyAdminForm(request.POST if request.method == "POST" and not group_change else None, instance=company)
     branding_form = CompanyBrandingAdminForm(
-        request.POST or None, request.FILES or None, instance=branding
+        company_form.data if company_form.is_bound else None,
+        request.FILES if company_form.is_bound else None, instance=branding,
     )
 
-    if request.method == "POST" and company_form.is_valid() and branding_form.is_valid():
+    if company_form.is_bound and company_form.is_valid() and branding_form.is_valid():
         with transaction.atomic():
-            company_form.save()
+            company_form.save(commit=False).save(update_fields=(*company_form.fields, "updated_at"))
             branding_form.save()
         messages.success(request, "Empresa actualizada correctamente.")
         return redirect("users:company_edit", pk=company.pk)
@@ -711,6 +755,7 @@ def company_edit(request, pk):
     return render(request, "admin_panel/company_form.html", {
         "company": company,
         "company_form": company_form,
+        "membership_form": membership_form,
         "branding_form": branding_form,
         "stores": stores,
         "preset_colors": preset_colors,

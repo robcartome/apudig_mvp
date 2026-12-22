@@ -1,8 +1,7 @@
-from django.db.models import DecimalField, Q, Sum
+from django.db.models import DecimalField, Prefetch, Q, Sum
 from django.db.models.functions import Coalesce
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework import generics, permissions, serializers, status
-from rest_framework.response import Response
+from rest_framework import generics, permissions
 
 from apps.api.v1.base import BaseCompanyAPIView
 from apps.api.v1.inventory.serializers import (
@@ -16,29 +15,27 @@ from apps.api.v1.inventory.serializers import (
     WarehouseUpdateSerializer,
 )
 from apps.inventory import selectors as inventory_selectors
-from apps.inventory.models import Warehouse
+from apps.inventory.models import ProductPrice, StockByWarehouse, Warehouse
 from apps.partners.models import DocumentType
+from apps.users.permissions import accessible_stores
 
 
-def _get_store_id_from_request(request):
-    if isinstance(request.auth, dict):
-        store_id = request.auth.get("store_id")
-        if store_id:
-            return store_id
-    raw_request = getattr(request, "_request", None)
-    if raw_request is not None:
-        store_id = getattr(raw_request, "active_store_id", None)
-        if store_id:
-            return store_id
-        session = getattr(raw_request, "session", None)
-        if session is not None:
-            return session.get("active_store_id")
-    return None
+READ_INVENTORY_PRODUCTS = "read.inventory.products"
+MANAGE_WAREHOUSES = "manage.inventory.warehouses"
+
+
+def inventory_store_scope(user, company_id, store_id, permission_code=None):
+    stores = accessible_stores(user, permission_code).filter(company_id=company_id)
+    return stores.filter(pk=store_id) if store_id else stores
+
+
+def scoped_stock_rows(stores):
+    return StockByWarehouse.objects.filter(warehouse__store__in=stores).select_related("warehouse").order_by("warehouse__name")
 
 
 class ProductListAPIView(BaseCompanyAPIView, generics.ListAPIView):
     serializer_class = ProductListSerializer
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
 
     @extend_schema(
         tags=["Inventory"],
@@ -57,7 +54,8 @@ class ProductListAPIView(BaseCompanyAPIView, generics.ListAPIView):
         return super().get(request, *args, **kwargs)
 
     def get_queryset(self):
-        company_id = self.get_company_id()
+        company_id, store_id = self.require_company_context(READ_INVENTORY_PRODUCTS)
+        stores = inventory_store_scope(self.request.user, company_id, store_id)
         search = (self.request.query_params.get("search") or "").strip()
         brand = (self.request.query_params.get("brand") or "").strip()
         category = (self.request.query_params.get("category") or "").strip()
@@ -71,13 +69,16 @@ class ProductListAPIView(BaseCompanyAPIView, generics.ListAPIView):
             qs = qs.filter(category_id=category)
 
         return qs.annotate(
-            stock=Coalesce(Sum("stocks__quantity"), 0, output_field=DecimalField(max_digits=14, decimal_places=3))
+            stock=Coalesce(
+                Sum("stocks__quantity", filter=Q(stocks__warehouse__store__in=stores)),
+                0, output_field=DecimalField(max_digits=14, decimal_places=3),
+            )
         )
 
 
 class ProductDetailAPIView(BaseCompanyAPIView, generics.RetrieveAPIView):
     serializer_class = ProductDetailSerializer
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
     lookup_field = "pk"
 
     @extend_schema(
@@ -90,10 +91,12 @@ class ProductDetailAPIView(BaseCompanyAPIView, generics.RetrieveAPIView):
         return super().get(request, *args, **kwargs)
 
     def get_queryset(self):
-        company_id = self.get_company_id()
+        company_id, store_id = self.require_company_context(READ_INVENTORY_PRODUCTS)
+        stores = inventory_store_scope(self.request.user, company_id, store_id)
+        prices = ProductPrice.objects.filter(price_list__company_id=company_id).select_related("price_list")
         return (
             inventory_selectors.get_products(company_id=company_id, active_only=True)
-            .prefetch_related("prices__price_list", "stocks__warehouse")
+            .prefetch_related(Prefetch("prices", queryset=prices), Prefetch("stocks", queryset=scoped_stock_rows(stores)))
         )
 
 
@@ -106,7 +109,7 @@ class CategoryListAPIView(BaseCompanyAPIView, generics.ListAPIView):
         return super().get(request, *args, **kwargs)
 
     def get_queryset(self):
-        company_id = self.get_company_id()
+        company_id, _ = self.require_company_context(READ_INVENTORY_PRODUCTS)
         active_only = (self.request.query_params.get("active_only") or "true").lower() != "false"
         query = (self.request.query_params.get("search") or "").strip()
         qs = inventory_selectors.get_categories(company_id=company_id, active_only=active_only)
@@ -124,7 +127,7 @@ class BrandListAPIView(BaseCompanyAPIView, generics.ListAPIView):
         return super().get(request, *args, **kwargs)
 
     def get_queryset(self):
-        company_id = self.get_company_id()
+        company_id, _ = self.require_company_context(READ_INVENTORY_PRODUCTS)
         active_only = (self.request.query_params.get("active_only") or "true").lower() != "false"
         query = (self.request.query_params.get("search") or "").strip()
         qs = inventory_selectors.get_brands(company_id=company_id, active_only=active_only)
@@ -164,19 +167,11 @@ class WarehouseListAPIView(BaseCompanyAPIView, generics.ListAPIView):
         return super().get(request, *args, **kwargs)
 
     def get_queryset(self):
-        company_id = self.get_company_id()
-        store_id = _get_store_id_from_request(self.request)
+        company_id, store_id = self.require_company_context(READ_INVENTORY_PRODUCTS)
         active_only = (self.request.query_params.get("active_only") or "true").lower() != "false"
-
-        if store_id:
-            qs = inventory_selectors.get_warehouses_for_store(store_id, active_only=active_only)
-        else:
-            qs = Warehouse.objects.select_related("store").all().order_by("name")
-            if company_id:
-                qs = qs.filter(store__company_id=company_id)
-            if active_only:
-                qs = qs.filter(active=True)
-        return qs
+        stores = inventory_store_scope(self.request.user, company_id, store_id)
+        qs = Warehouse.objects.filter(store__in=stores).select_related("store").order_by("name")
+        return qs.filter(active=True) if active_only else qs
 
 
 class WarehouseDetailAPIView(BaseCompanyAPIView, generics.UpdateAPIView):
@@ -189,14 +184,9 @@ class WarehouseDetailAPIView(BaseCompanyAPIView, generics.UpdateAPIView):
         return self.update(request, *args, **kwargs)
 
     def get_queryset(self):
-        company_id = self.get_company_id()
-        store_id = _get_store_id_from_request(self.request)
-        qs = Warehouse.objects.select_related("store")
-        if store_id:
-            return qs.filter(store_id=store_id)
-        if company_id:
-            return qs.filter(store__company_id=company_id)
-        return qs.none()
+        company_id, store_id = self.require_company_context(MANAGE_WAREHOUSES)
+        stores = inventory_store_scope(self.request.user, company_id, store_id, MANAGE_WAREHOUSES)
+        return Warehouse.objects.filter(store__in=stores).select_related("store")
 
 
 class DocumentTypeListAPIView(generics.ListAPIView):

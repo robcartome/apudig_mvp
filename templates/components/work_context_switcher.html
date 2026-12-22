@@ -1,0 +1,29 @@
+{% if available_accesses or available_groups %}
+<div class="dropdown app-header__company app-context-switcher">
+  <button class="btn btn-sm {% if active_company_group %}btn-outline-primary{% else %}btn-outline-secondary{% endif %} dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Cambiar contexto de trabajo">
+    <span class="app-context-switcher__label">
+    {% if active_company_group %}<i class="ti ti-building-community me-1" aria-hidden="true"></i>Grupo · {{ active_company_group.name }}
+    {% elif active_company %}<i class="ti ti-building me-1" aria-hidden="true"></i>Empresa · {{ active_company.name }}{% if active_store %} / {{ active_store.name }}{% endif %}
+    {% else %}Elegir contexto{% endif %}
+    </span>
+  </button>
+  <div class="dropdown-menu dropdown-menu-end overflow-auto" style="max-height:70vh;max-width:min(90vw,28rem)">
+    {% if available_groups %}<h3 class="dropdown-header">Grupos empresariales</h3>{% endif %}
+    {% for option in available_groups %}
+    <form method="post" action="{% url 'select_company_group' option.pk %}">
+      {% csrf_token %}<button type="submit" class="dropdown-item {% if active_company_group.pk == option.pk %}active{% endif %}"><i class="ti ti-building-community me-2" aria-hidden="true"></i>{{ option.name }}{% if active_company_group.pk == option.pk %}<span class="ms-2 badge bg-primary-lt">Activo</span>{% endif %}</button>
+    </form>
+    {% endfor %}
+    {% if available_accesses %}<h3 class="dropdown-header">Empresas y sucursales</h3>{% endif %}
+    {% for access in available_accesses %}
+    <form method="post" action="{% url 'select_company' %}">
+      {% csrf_token %}<input type="hidden" name="access_id" value="{{ access.pk }}">
+      {% if not active_company_group %}<input type="hidden" name="next" value="{{ request.get_full_path }}">{% endif %}
+      <button type="submit" class="dropdown-item {% if active_access_id == access.pk|stringformat:'s' %}active{% endif %}"><i class="ti ti-building me-2" aria-hidden="true"></i>{{ access.company.name }}{% if access.store %} / {{ access.store.name }}{% endif %}</button>
+    </form>
+    {% endfor %}
+    <div class="dropdown-divider"></div>
+    <a class="dropdown-item" href="{% url 'select_company' %}">Ver todos los contextos</a>
+  </div>
+</div>
+{% endif %}

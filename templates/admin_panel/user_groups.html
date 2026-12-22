@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Grupos de {{ target.display_name }} — Administración{% endblock %}
+{% block page_title %}<h2 class="page-title">Administración</h2>{% endblock %}
+{% block content %}
+{% include "admin_panel/_tabs.html" %}
+
+<div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-3">
+  <div>
+    <a class="text-muted" href="{% url 'users:user_list' %}"><i class="ti ti-arrow-left me-1" aria-hidden="true"></i>Usuarios</a>
+    <h3 class="h2 mt-2 mb-1">Grupos de {{ target.display_name }}</h3>
+    {% if target.name %}<div class="text-muted">{{ target.email }}</div>{% endif %}
+  </div>
+  <a class="btn btn-outline-secondary" href="{% url 'users:user_detail' target.pk %}?tab=accesos"><i class="ti ti-building me-1" aria-hidden="true"></i>Empresas y sucursales</a>
+</div>
+
+<div class="row g-3">
+  <div class="col-12 col-xl-4">
+    <form class="card" method="post">
+      {% csrf_token %}
+      <div class="card-header"><h4 class="card-title">Asignar grupo</h4></div>
+      <div class="card-body">
+        {{ form.non_field_errors }}
+        {% if form.group.field.queryset or form.errors %}
+        <div class="mb-3"><label class="form-label" for="{{ form.group.id_for_label }}">Grupo empresarial</label>{{ form.group }}{{ form.group.errors }}</div>
+        <div class="form-check">
+          {{ form.can_manage_catalog }}<label class="form-check-label" for="{{ form.can_manage_catalog.id_for_label }}">Administrar catálogo maestro</label>
+        </div>
+        <p class="form-hint mb-0">El usuario necesita acceso a una empresa o sucursal miembro para entrar al grupo.</p>
+        {% else %}
+        <p class="text-muted mb-0">No hay grupos activos disponibles para asignar.</p>
+        {% endif %}
+      </div>
+      <div class="card-footer">
+        {% if form.group.field.queryset or form.errors %}<button class="btn btn-primary" type="submit">Asignar grupo</button>
+        {% else %}<a href="{% url 'users:group_list' %}">Ver grupos empresariales</a>{% endif %}
+      </div>
+    </form>
+  </div>
+
+  <div class="col-12 col-xl-8">
+    <section class="card">
+      <div class="card-header"><h4 class="card-title">Grupos asignados</h4></div>
+      {% for access in grants %}
+      <form method="post" action="{% url 'users:user_group_update' target.pk access.group_id %}" class="card-body {% if not forloop.last %}border-bottom{% endif %}">
+        {% csrf_token %}
+        <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+          <a class="fw-semibold" href="{% url 'users:group_detail' access.group_id %}">{{ access.group.name }}</a>
+          {% if access.can_enter_group %}<span class="badge bg-success-lt">Puede entrar</span>
+          {% elif not access.is_active %}<span class="badge bg-secondary-lt">Acceso revocado</span>
+          {% elif not access.group.is_active %}<span class="badge bg-secondary-lt">Grupo inactivo</span>
+          {% elif not target.is_active %}<span class="badge bg-secondary-lt">Usuario inactivo</span>
+          {% else %}<span class="badge bg-warning-lt">Falta acceso operativo</span>{% endif %}
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-3">
+          <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="is_active" {% if access.is_active %}checked{% endif %}><span class="form-check-label">Acceso habilitado</span></label>
+          <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="can_manage_catalog" {% if access.can_manage_catalog %}checked{% endif %}><span class="form-check-label">Administrar catálogo maestro</span></label>
+          <button class="btn btn-sm btn-outline-primary" type="submit">Guardar acceso</button>
+        </div>
+      </form>
+      {% empty %}<div class="card-body text-center text-muted py-4">Este usuario aún no tiene grupos asignados.</div>{% endfor %}
+    </section>
+  </div>
+</div>
+{% endblock %}

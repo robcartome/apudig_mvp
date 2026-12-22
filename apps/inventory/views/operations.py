@@ -1,10 +1,15 @@
 """
 inventory/views/operations.py — Vistas de movimientos de stock y consulta de stock.
 """
+from functools import wraps
+from uuid import UUID, uuid4
+
 from django.contrib import messages
+from django.core import signing
 from django.core.paginator import Paginator
 from django.db.models import CharField, Q, Value
 from django.db.models.functions import Coalesce
+from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.html import format_html
@@ -23,7 +28,7 @@ from ..selectors import (
     search_products,
 )
 from ..services import confirm_movement, register_adjustment, register_entry, register_exit, register_transfer
-from ..services import delete_movement, update_movement
+from ..services import delete_movement, register_manual_movement, update_movement
 
 
 MOVEMENT_SORTS = {
@@ -74,6 +79,38 @@ def _require_active_store(request):
         messages.error(request, "Debes seleccionar una sucursal activa para registrar movimientos.")
         return None, redirect("select_company")
     return store_id, None
+
+
+def _manual_submission(view):
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        store_id = _get_store_id(request)
+        if not request.user.is_authenticated or not store_id:
+            return view(request, *args, **kwargs)
+
+        identity = [str(request.user.pk), str(store_id), view.__name__, str(kwargs.get("pk", ""))]
+        token = request.POST.get("movement_submission", "") if request.method == "POST" else ""
+        salt = "inventory.manual-movement"
+        request.manual_movement_id = None
+        if token:
+            try:
+                payload = signing.loads(token, salt=salt, max_age=86400)
+                if payload["context"] != identity:
+                    raise ValueError
+                request.manual_movement_id = UUID(payload["id"])
+            except (signing.BadSignature, ValueError, KeyError, TypeError):
+                return HttpResponseBadRequest("La solicitud venció o no corresponde a este formulario. Abre un formulario nuevo.")
+        request.manual_movement_token = token or signing.dumps({"id": str(uuid4()), "context": identity}, salt=salt)
+        try:
+            return view(request, *args, **kwargs)
+        except ValueError as exc:
+            messages.error(request, str(exc))
+            return redirect("inventory:movement_list")
+    return wrapped
+
+
+def _register_manual(request, register, **kwargs):
+    return register_manual_movement(request.manual_movement_id, register, **kwargs)
 
 
 def _paginate(request, qs, per_page: int = 25):
@@ -443,6 +480,7 @@ def movement_confirm(request, pk):
 # ENTRY
 # ══════════════════════════════════════════════════════════════════════════════
 
+@_manual_submission
 def entry_create(request):
     r = _require_auth(request)
     if r:
@@ -470,7 +508,7 @@ def entry_create(request):
             if not warehouse:
                 form.add_error("warehouse", "Debe seleccionar un almacén.")
             else:
-                movement = register_entry(
+                movement = _register_manual(request, register_entry,
                     store_id=store_id,
                     warehouse_id=str(warehouse.pk),
                     date=cd["date"],
@@ -501,6 +539,7 @@ def entry_create(request):
 # EXIT
 # ══════════════════════════════════════════════════════════════════════════════
 
+@_manual_submission
 def exit_create(request):
     r = _require_auth(request)
     if r:
@@ -528,7 +567,7 @@ def exit_create(request):
             if not warehouse:
                 form.add_error("warehouse", "Debe seleccionar un almacén.")
             else:
-                movement = register_exit(
+                movement = _register_manual(request, register_exit,
                     store_id=store_id,
                     warehouse_id=str(warehouse.pk),
                     date=cd["date"],
@@ -559,6 +598,7 @@ def exit_create(request):
 # TRANSFER
 # ══════════════════════════════════════════════════════════════════════════════
 
+@_manual_submission
 def transfer_create(request):
     r = _require_auth(request)
     if r:
@@ -589,7 +629,7 @@ def transfer_create(request):
             if not warehouse_dest:
                 form.add_error("warehouse_dest", "Debe seleccionar almacén de destino.")
             if warehouse_origin and warehouse_dest:
-                movement = register_transfer(
+                movement = _register_manual(request, register_transfer,
                     store_id=store_id,
                     warehouse_origin_id=str(warehouse_origin.pk),
                     warehouse_dest_id=str(warehouse_dest.pk),
@@ -617,6 +657,7 @@ def transfer_create(request):
 # ADJUSTMENT
 # ══════════════════════════════════════════════════════════════════════════════
 
+@_manual_submission
 def adjustment_create(request):
     r = _require_auth(request)
     if r:
@@ -650,7 +691,7 @@ def adjustment_create(request):
             if not warehouse:
                 form.add_error("warehouse", "Debe seleccionar un almacén.")
             else:
-                movement = register_adjustment(
+                movement = _register_manual(request, register_adjustment,
                     store_id=store_id,
                     warehouse_id=str(warehouse.pk),
                     date=cd["date"],
@@ -683,6 +724,7 @@ def adjustment_create(request):
 # COPY
 # ══════════════════════════════════════════════════════════════════════════════
 
+@_manual_submission
 def movement_copy(request, pk):
     r = _require_auth(request)
     if r:
@@ -782,7 +824,7 @@ def movement_copy(request, pk):
                     if not warehouse:
                         form.add_error("warehouse", "Debe seleccionar un almacén.")
                     else:
-                        movement = register_entry(
+                        movement = _register_manual(request, register_entry,
                             store_id=store_id,
                             warehouse_id=str(warehouse.pk),
                             date=cd["date"],
@@ -803,7 +845,7 @@ def movement_copy(request, pk):
                     if not warehouse:
                         form.add_error("warehouse", "Debe seleccionar un almacén.")
                     else:
-                        movement = register_exit(
+                        movement = _register_manual(request, register_exit,
                             store_id=store_id,
                             warehouse_id=str(warehouse.pk),
                             date=cd["date"],
@@ -827,7 +869,7 @@ def movement_copy(request, pk):
                     if not warehouse_dest:
                         form.add_error("warehouse_dest", "Debe seleccionar almacén de destino.")
                     if warehouse_origin and warehouse_dest:
-                        movement = register_transfer(
+                        movement = _register_manual(request, register_transfer,
                             store_id=store_id,
                             warehouse_origin_id=str(warehouse_origin.pk),
                             warehouse_dest_id=str(warehouse_dest.pk),
@@ -845,7 +887,7 @@ def movement_copy(request, pk):
                     if not warehouse:
                         form.add_error("warehouse", "Debe seleccionar un almacén.")
                     else:
-                        movement = register_adjustment(
+                        movement = _register_manual(request, register_adjustment,
                             store_id=store_id,
                             warehouse_id=str(warehouse.pk),
                             date=cd["date"],

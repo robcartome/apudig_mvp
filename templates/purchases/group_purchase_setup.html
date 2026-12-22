@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }} · {{ store.company.name }}{% endblock %}
+{% block content %}
+<main class="container container-tight py-4">
+  <a href="{% url 'purchases:group_register' store.pk mode %}">Volver al registro</a>
+  <h1 class="my-3">{{ title }}</h1>
+  <p>{{ store.company.name }} · {{ store.name }}</p>
+  <form class="card card-body" method="post">
+    {% csrf_token %}{{ form.as_p }}
+    <button class="btn btn-primary" type="submit">Guardar</button>
+  </form>
+</main>
+{% endblock %}

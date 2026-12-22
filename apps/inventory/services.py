@@ -13,6 +13,7 @@ from django.utils import timezone
 from apps.companies.models import Company, CompanyOperationalSettings, Store
 
 from .models import (
+    ManualMovementSubmission,
     Movement,
     MovementAuditLog,
     MovementDetail,
@@ -24,6 +25,7 @@ from .models import (
     ProductPrice,
     StockByWarehouse,
     Warehouse,
+    WarehouseLocation,
 )
 
 
@@ -33,6 +35,67 @@ def set_product_active(product: Product, *, active: bool) -> Product:
         product.active = active
         product.save(update_fields=["active", "updated_at"])
     return product
+
+
+@transaction.atomic
+def register_manual_movement(submission_id, register, *, store_id, created_by, **kwargs):
+    if submission_id is None:
+        return register(store_id=store_id, created_by=created_by, **kwargs)
+
+    # The movement sequence already uses this store lock. Serialize replays in the same order.
+    Store.objects.select_for_update().get(pk=store_id)
+    submission = ManualMovementSubmission.objects.select_related("movement").filter(pk=submission_id).first()
+    if submission is not None:
+        movement = submission.movement
+        if movement is None:
+            raise ValueError("Este formulario ya se usó y el borrador fue eliminado. Abre un formulario nuevo.")
+        if str(movement.store_id) != str(store_id) or movement.created_by_id != created_by.pk:
+            raise ValueError("La solicitud no corresponde a esta sucursal o usuario.")
+        return movement
+
+    movement = register(store_id=store_id, created_by=created_by, **kwargs)
+    ManualMovementSubmission.objects.create(pk=submission_id, movement=movement)
+    return movement
+
+
+def _validate_movement_scope(movement, lines):
+    store = movement.store
+    if store is None:
+        raise ValueError("El movimiento requiere una sucursal.")
+
+    if movement.type == MovementType.TRANSFER:
+        warehouses = (movement.warehouse_origin, movement.warehouse_dest)
+        if movement.warehouse_origin_id == movement.warehouse_dest_id:
+            raise ValueError("Los almacenes de una transferencia deben ser distintos.")
+    else:
+        warehouses = (movement.warehouse,)
+    if any(warehouse is None or str(warehouse.store_id) != str(store.pk) for warehouse in warehouses):
+        raise ValueError("Los almacenes deben pertenecer a la sucursal del movimiento.")
+
+    product_ids = {str(line["product_id"]) for line in lines}
+    allowed_companies = Q(company_id=store.company_id)
+    if not store.company.group_id:
+        allowed_companies |= Q(company__isnull=True)
+    product_count = Product.objects.filter(allowed_companies, pk__in=product_ids).count()
+    if product_count != len(product_ids):
+        raise ValueError("Todos los productos deben pertenecer a la empresa del movimiento.")
+
+    location_ids = {
+        str(getattr(location, "pk", location)) for line in lines if (location := line.get("location_id"))
+    }
+    if location_ids and WarehouseLocation.objects.filter(
+        pk__in=location_ids, warehouse__in=warehouses,
+    ).count() != len(location_ids):
+        raise ValueError("Las ubicaciones deben pertenecer a un almacén del movimiento.")
+
+    source_stores = (
+        movement.purchase_document.store_id if movement.purchase_document_id else store.pk,
+        movement.purchase_receipt.purchase_order.store_id if movement.purchase_receipt_id else store.pk,
+        movement.sales_document.store_id if movement.sales_document_id else store.pk,
+        movement.reversal_of.store_id if movement.reversal_of_id else store.pk,
+    )
+    if any(str(source_store) != str(store.pk) for source_store in source_stores):
+        raise ValueError("El documento de origen debe pertenecer a la sucursal del movimiento.")
 
 
 def _normalize_uom_lines(lines: list[dict]) -> list[dict]:
@@ -248,6 +311,7 @@ def delete_movement(movement: Movement, *, deleted_by=None) -> None:
 # ── Helpers internos ───────────────────────────────────────────────────────────
 
 def _create_movement_details(movement: Movement, lines: list[dict]) -> list[dict]:
+    _validate_movement_scope(movement, lines)
     lines = _normalize_uom_lines(lines)
     for line in lines:
         MovementDetail.objects.create(
@@ -258,15 +322,13 @@ def _create_movement_details(movement: Movement, lines: list[dict]) -> list[dict
             conversion_factor=line["conversion_factor"], stock_quantity=line["stock_quantity"],
             unit_price=line.get("unit_price", Decimal("0")),
             cost_source=line.get("cost_source", MovementDetail.CostSource.MANUAL),
-            location_id=line.get("location_id") or None,
+            location_id=getattr(line.get("location_id"), "pk", line.get("location_id")) or None,
         )
     return lines
 
 
 def _create_adjustment_details(movement: Movement, lines: list[dict]) -> None:
-    if not movement.warehouse_id:
-        return
-
+    _validate_movement_scope(movement, lines)
     lines = _normalize_uom_lines(lines)
     for line in lines:
         system_qty = (
@@ -288,7 +350,7 @@ def _create_adjustment_details(movement: Movement, lines: list[dict]) -> None:
             unit_price=line.get("unit_price", Decimal("0")),
             cost_source=line.get("cost_source", MovementDetail.CostSource.MANUAL),
             physical_quantity=physical_qty,
-            location_id=line.get("location_id") or None,
+            location_id=getattr(line.get("location_id"), "pk", line.get("location_id")) or None,
         )
 
 
@@ -299,6 +361,7 @@ def _movement_lines(movement: Movement) -> list[dict]:
             "quantity": d.quantity,
             "unit_id": d.unit_id,
             "stock_quantity": d.stock_quantity,
+            "location_id": d.location_id,
             "unit_price": d.unit_price,
             "cost_source": d.cost_source,
             "product_name": d.product.name,
@@ -311,6 +374,7 @@ def _apply_existing_movement_stock(movement: Movement) -> None:
     lines = _movement_lines(movement)
     if not lines:
         raise ValueError("El movimiento debe tener al menos un producto.")
+    _validate_movement_scope(movement, lines)
 
     if movement.type == MovementType.ENTRY:
         if movement.warehouse_id:

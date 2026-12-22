@@ -1,0 +1,12 @@
+<div class="col-sm-6 col-xl-3">
+  <div class="border rounded p-3 h-100">
+    <label class="form-label d-flex align-items-center gap-2 mb-2" for="{{ field_id }}">
+      <span class="avatar avatar-sm bg-{{ color }}-lt text-{{ color }}"><i class="ti {{ icon }} fs-3" aria-hidden="true"></i></span>
+      <span>
+        <span class="d-block">{{ label }}</span>
+        <span class="d-block text-muted small fw-normal">{{ formats }}</span>
+      </span>
+    </label>
+    <input class="form-control form-control-sm" id="{{ field_id }}" type="file" name="{{ field_name }}" accept="{{ accept }}">
+  </div>
+</div>

@@ -6,12 +6,12 @@ from datetime import timedelta
 
 from django.test import TestCase
 
-from apps.companies.models import Company, CompanyOperationalSettings, Store
+from apps.companies.models import Company, CompanyGroup, CompanyOperationalSettings, Store
 from apps.inventory.models import (
-    Category, MovementDetail, MovementStatus, Product, ProductUnit,
+    Category, Movement, MovementDetail, MovementStatus, Product, ProductUnit,
     StockByWarehouse, Unit, Warehouse,
 )
-from apps.inventory.services import confirm_movement, register_entry, register_exit, register_transfer
+from apps.inventory.services import confirm_movement, register_entry, register_exit, register_transfer, update_movement
 
 
 class StockServiceTest(TestCase):
@@ -226,3 +226,39 @@ class StockServiceTest(TestCase):
         self.assertEqual(original.status, MovementStatus.REVERSED)
         self.assertEqual(reversal.status, MovementStatus.CONFIRMED)
         self.assertEqual(stock.quantity, Decimal("0"))
+
+    def test_group_companies_cannot_share_operational_products_or_warehouses(self):
+        group = CompanyGroup.objects.create(name="Grupo")
+        self.company.group = group
+        self.company.save(update_fields=["group"])
+        other = Company.objects.create(name="Otra empresa", ruc="20199999001", group=group)
+        other_store = Store.objects.create(company=other, name="Otra sucursal")
+        other_warehouse = Warehouse.objects.create(store=other_store, name="Almacén ajeno")
+        mine = Product.objects.create(company=self.company, name="Local", sku="GRP-1", unit=self.product.unit)
+        theirs = Product.objects.create(company=other, name="Otro", sku="GRP-1", unit=self.product.unit)
+        local_line = [{"product_id": mine.pk, "quantity": Decimal("2")}]
+        other_line = [{"product_id": theirs.pk, "quantity": Decimal("2")}]
+
+        with self.assertRaisesMessage(ValueError, "almacenes deben pertenecer"):
+            register_transfer(self.store_id, self.warehouse_id, other_warehouse.pk, self.now, local_line)
+        with self.assertRaisesMessage(ValueError, "productos deben pertenecer"):
+            register_entry(self.store_id, self.warehouse_id, self.now, other_line)
+        with self.assertRaisesMessage(ValueError, "productos deben pertenecer"):
+            register_exit(self.store_id, self.warehouse_id, self.now, [{"product_id": self.product.pk, "quantity": 1}])
+        self.assertFalse(Movement.objects.exists())
+        self.assertFalse(StockByWarehouse.objects.exists())
+
+        draft = register_entry(self.store_id, self.warehouse_id, self.now, local_line)
+        with self.assertRaisesMessage(ValueError, "productos deben pertenecer"):
+            update_movement(draft, lines=other_line)
+        self.assertEqual(draft.details.get().product_id, mine.pk)
+
+        draft.details.update(product=theirs)
+        with self.assertRaisesMessage(ValueError, "productos deben pertenecer"):
+            confirm_movement(draft)
+        self.assertFalse(StockByWarehouse.objects.exists())
+        draft.details.update(product=mine)
+        confirm_movement(draft)
+        confirm_movement(draft)
+        self.assertEqual(StockByWarehouse.objects.get(product=mine, warehouse=self.warehouse).quantity, Decimal("2"))
+        self.assertFalse(StockByWarehouse.objects.filter(warehouse=other_warehouse).exists())

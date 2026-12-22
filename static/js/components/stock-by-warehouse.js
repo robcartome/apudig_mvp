@@ -17,6 +17,12 @@
   const rows = document.getElementById('stock-modal-rows');
   const baseHeading = document.getElementById('stock-base-heading');
   const equivalentHeading = document.getElementById('stock-equivalent-heading');
+  const groupPanel = modalElement.querySelector('[data-related-stock]');
+  let currentLookup;
+  modalElement.addEventListener('hide.bs.modal', () => {
+    currentLookup = null;
+    groupPanel?.dispatchEvent(new CustomEvent('stock:product'));
+  });
 
   const escapeHtml = value => String(value ?? '')
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;')
@@ -35,6 +41,9 @@
     }
 
     const selectedUnit = row.querySelector('.product-unit-select')?.selectedOptions[0];
+    const lookup = {};
+    currentLookup = lookup;
+    groupPanel?.dispatchEvent(new CustomEvent('stock:product'));
     const factor = Number(selectedUnit?.dataset.factor || 1);
     const selectedCode = selectedUnit?.dataset.code
       || selectedUnit?.textContent.split(' - ')[0].trim() || '';
@@ -48,6 +57,7 @@
 
     try {
       const data = await ApiService.get(`${url}?product=${encodeURIComponent(productId)}`);
+      if (currentLookup !== lookup) return;
       const baseCode = data.product.unit_code;
       const showEquivalent = factor !== 1 && selectedCode && selectedCode !== baseCode;
       productLabel.textContent = `${data.product.sku ? `${data.product.sku} · ` : ''}${data.product.name}`;
@@ -69,11 +79,13 @@
         }).join('');
       }
       table.classList.remove('d-none');
+      groupPanel?.dispatchEvent(new CustomEvent('stock:product', {detail: productId}));
     } catch (requestError) {
+      if (currentLookup !== lookup) return;
       error.textContent = requestError.message || 'No se pudo consultar el stock.';
       error.classList.remove('d-none');
     } finally {
-      loading.classList.add('d-none');
+      if (currentLookup === lookup) loading.classList.add('d-none');
     }
   });
 }());

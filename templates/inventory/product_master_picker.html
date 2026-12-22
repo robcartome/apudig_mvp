@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Incorporar producto — APUDIG{% endblock %}
+{% block page_title %}<h2 class="page-title">Incorporar producto</h2>{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between gap-3 mb-3">
+  <div><h3 class="mb-1">Catálogo del grupo</h3><p class="text-muted mb-0">Empresa activa · {{ company.name }}</p></div>
+  <a class="btn btn-outline-secondary" href="{% url 'inventory:product_create' %}">Volver a nuevo producto</a>
+</div>
+{% include 'inventory/group_catalog/search.html' %}
+<div class="card table-responsive">
+  <table class="table table-vcenter card-table">
+    <thead><tr><th scope="col">Maestro</th><th scope="col">SKU maestro</th><th scope="col">Marca</th><th scope="col">Unidad canónica</th><th scope="col" class="text-end">Acción</th></tr></thead>
+    <tbody>
+    {% for master in page_obj %}
+      <tr><td>{{ master.name }}</td><td>{{ master.sku|default:"—" }}</td><td>{{ master.brand_name|default:"—" }}</td><td>{{ master.unit.code }}</td>
+        <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{% url 'inventory:product_from_master' master.pk %}" aria-label="Elegir {{ master.name }}">Elegir maestro</a></td></tr>
+    {% empty %}<tr><td colspan="5" class="py-4 text-muted text-center">No hay maestros activos para esta búsqueda.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include 'partials/pagination.html' %}
+{% endblock %}

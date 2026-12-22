@@ -1,9 +1,60 @@
 """Evaluación central de permisos por empresa para vistas web."""
 
+from django.db.models import Q
+from django.db.models.functions import Lower
+
 from .models import Permission, Role, UserOperationalFlags, UserRole, UserStore
 
 
 COMPANY_ADMIN_ROLE = "ADMIN"
+
+
+def _company_roles(user, permission_code, *, explicit=False):
+    roles = UserRole.objects.filter(user=user)
+    allowed = Q(pk__in=[]) if explicit else Q(role__name__iexact=COMPANY_ADMIN_ROLE)
+    if permission_code:
+        allowed |= Q(role__role_permissions__permission__code=permission_code)
+    return roles.filter(allowed).values("company_id")
+
+
+def accessible_stores(user, permission_code=None, *, explicit=False):
+    """Active stores the user may enter, optionally requiring an explicit permission."""
+    from apps.companies.models import Store
+
+    stores = Store.objects.filter(active=True, company__is_active=True)
+    if not user or not user.is_authenticated or not user.is_active or (explicit and not permission_code):
+        return stores.none()
+    if user.is_superuser and not explicit:
+        return stores
+
+    assignments = UserStore.objects.filter(user=user, is_active=True)
+    company_admins = _company_roles(user, None) if not explicit else UserRole.objects.none().values("company_id")
+    if permission_code:
+        role_names = Role.objects.filter(role_permissions__permission__code=permission_code)
+        role_names = role_names.annotate(normalized_name=Lower("name")).values("normalized_name")
+        allowed = Q(normalized_role__in=role_names) | Q(store__company_id__in=_company_roles(user, permission_code, explicit=explicit))
+        if not explicit:
+            allowed |= Q(role__iexact=COMPANY_ADMIN_ROLE)
+        assignments = assignments.annotate(normalized_role=Lower("role")).filter(allowed)
+    return stores.filter(Q(company_id__in=company_admins) | Q(pk__in=assignments.values("store_id")))
+
+
+def accessible_company_contexts(user, permission_code=None, *, explicit=False):
+    """Active company-wide contexts, independent of store assignments."""
+    from apps.companies.models import Company
+
+    companies = Company.objects.filter(is_active=True)
+    if not user or not user.is_authenticated or not user.is_active or (explicit and not permission_code):
+        return companies.none()
+    if user.is_superuser and not explicit:
+        return companies
+
+    accesses = user.company_accesses.filter(store__isnull=True)
+    if permission_code:
+        accesses = accesses.filter(company_id__in=_company_roles(user, permission_code, explicit=explicit))
+    if explicit:
+        return companies.filter(pk__in=accesses.values("company_id"))
+    return companies.filter(Q(pk__in=_company_roles(user, None)) | Q(pk__in=accesses.values("company_id")))
 
 
 def user_is_company_admin(user, company_id) -> bool:
@@ -42,7 +93,7 @@ def user_store_role(user, company_id, store_id) -> str | None:
 
 def user_can_access_context(user, company_id, store_id=None) -> bool:
     """Validate tenant and branch membership independently from session data."""
-    if not user or not user.is_authenticated or not company_id:
+    if not user or not user.is_authenticated or not user.is_active or not company_id:
         return False
     from apps.companies.models import Company, Store
 

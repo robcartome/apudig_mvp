@@ -1,0 +1,24 @@
+.app-context-switcher > .dropdown-toggle {
+  max-width: min(42vw, 28rem);
+  min-width: 0;
+}
+
+.app-context-switcher__label {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-context-switcher .dropdown-item {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767.98px) {
+  .app-context-switcher > .dropdown-toggle {
+    width: 100%;
+    max-width: 100%;
+  }
+}

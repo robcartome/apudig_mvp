@@ -50,19 +50,26 @@
 {% block content %}
 {% include "admin_panel/_tabs.html" %}
 
+<section class="mb-4" aria-labelledby="organization-settings-title">
+  <h3 id="organization-settings-title" class="h2 mb-3">Organización y accesos</h3>
+  {% include "admin_panel/_organization_links.html" %}
+</section>
+
 <div class="card mb-3">
   <div class="card-body d-flex align-items-center justify-content-between flex-wrap gap-2">
     <div class="d-flex align-items-center gap-3">
       <span class="avatar bg-teal-lt text-teal fs-3"><i class="ti ti-settings"></i></span>
       <div>
         <h3 class="mb-0">Configuración de la Empresa</h3>
-        <p class="text-muted mb-0 small">Selecciona un ítem para ver y administrar sus opciones directamente.</p>
+        {% if active_company %}<p class="text-muted mb-0 small">{{ active_company.name }}</p>{% endif %}
       </div>
     </div>
     {% if active_company %}
     <a href="{% url 'users:company_edit' active_company.pk %}" class="btn btn-sm btn-primary">
       <i class="ti ti-pencil me-1"></i>Configuración General
     </a>
+    {% else %}
+    <a href="{% url 'select_company' %}?next={{ request.path|urlencode }}" class="btn btn-sm btn-outline-primary">Seleccionar empresa</a>
     {% endif %}
   </div>
 </div>

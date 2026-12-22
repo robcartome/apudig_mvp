@@ -1,0 +1,46 @@
+<div class="row row-cols-1 row-cols-md-2 {% if request.user.is_superuser and show_settings %}row-cols-xl-4{% elif request.user.is_superuser or show_settings %}row-cols-xl-3{% endif %} g-3">
+  <div class="col">
+    <a class="card card-link h-100" href="{% url 'users:user_list' %}">
+      <div class="card-body">
+        <div class="d-flex gap-3 align-items-start">
+          <span class="avatar bg-blue-lt text-blue"><i class="ti ti-users" aria-hidden="true"></i></span>
+          <div><h4 class="card-title mb-1">Usuarios</h4><p class="text-muted mb-0">Permisos y accesos a empresas y sucursales.</p></div>
+        </div>
+      </div>
+    </a>
+  </div>
+  <div class="col">
+    <a class="card card-link h-100" href="{% url 'users:company_list' %}">
+      <div class="card-body">
+        <div class="d-flex gap-3 align-items-start">
+          <span class="avatar bg-azure-lt text-azure"><i class="ti ti-building" aria-hidden="true"></i></span>
+          <div><h4 class="card-title mb-1">Empresas</h4><p class="text-muted mb-0">Datos de empresa y sucursales.</p></div>
+        </div>
+      </div>
+    </a>
+  </div>
+  {% if request.user.is_superuser %}
+  <div class="col">
+    <a class="card card-link h-100" href="{% url 'users:group_list' %}">
+      <div class="card-body">
+        <div class="d-flex gap-3 align-items-start">
+          <span class="avatar bg-indigo-lt text-indigo"><i class="ti ti-buildings" aria-hidden="true"></i></span>
+          <div><h4 class="card-title mb-1">Grupos empresariales</h4><p class="text-muted mb-0">Empresas miembro y accesos de usuarios.</p></div>
+        </div>
+      </div>
+    </a>
+  </div>
+  {% endif %}
+  {% if show_settings %}
+  <div class="col">
+    <a class="card card-link h-100" href="{% url 'users:configuracion' %}">
+      <div class="card-body">
+        <div class="d-flex gap-3 align-items-start">
+          <span class="avatar bg-teal-lt text-teal"><i class="ti ti-settings" aria-hidden="true"></i></span>
+          <div><h4 class="card-title mb-1">Configuración</h4><p class="text-muted mb-0">Preferencias operativas y catálogos de la empresa.</p></div>
+        </div>
+      </div>
+    </a>
+  </div>
+  {% endif %}
+</div>

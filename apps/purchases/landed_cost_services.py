@@ -70,7 +70,7 @@ def allocate_landed_cost(*, document_id, company_id, description, amount,
                          allocation_method, manual_allocations=None,
                          reference="", notes="", created_by=None):
     document = PurchaseDocument.objects.select_for_update().get(pk=document_id, company_id=company_id)
-    if document.document_status != PurchaseDocumentStatus.REGISTERED:
+    if document.is_documentary or document.document_status != PurchaseDocumentStatus.REGISTERED:
         raise ValueError("Solo se pueden distribuir cargos sobre documentos registrados.")
     amount = _money(amount)
     if amount <= 0:

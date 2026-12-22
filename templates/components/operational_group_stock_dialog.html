@@ -1,0 +1,16 @@
+{% load static group_stock_ui %}
+{% group_stock_sales_draft sales_document as group_stock_draft %}
+<dialog id="group-stock-dialog" class="p-0 border-0 rounded shadow"
+        style="width:min(96vw,70rem);max-height:90vh" aria-labelledby="group-stock-title"
+        data-url="{% url 'inventory:operational_group_stock' '00000000-0000-0000-0000-000000000000' %}"
+        data-company="{{ active_company.pk }}" data-store="{{ active_store.pk }}" data-draft="{{ group_stock_draft }}">
+  <div class="card border-0 mb-0">
+    <header class="card-header flex-wrap gap-2">
+      <h2 id="group-stock-title" class="card-title flex-grow-1">Stock del grupo</h2>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-group-stock-refresh>Actualizar</button>
+      <form method="dialog" class="mb-0"><button type="submit" class="btn-close" aria-label="Cerrar"></button></form>
+    </header>
+    <div class="card-body" data-group-stock-content aria-live="polite"></div>
+  </div>
+</dialog>
+<script defer src="{% static 'js/components/operational-group-stock.js' %}?v=20261220-2"></script>

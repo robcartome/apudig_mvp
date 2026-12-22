@@ -1,0 +1,17 @@
+<div class="table-responsive">
+  <table class="table table-sm table-vcenter mb-0">
+    <thead><tr><th scope="col">Empresa / sucursal</th><th scope="col">Fecha / comprobante</th><th scope="col">Precio original</th><th scope="col">PEN por {{ master.unit.code }}</th></tr></thead>
+    <tbody>
+    {% for row in price_rows %}
+      {% with line=row.line doc=row.line.purchase_document %}
+      <tr>
+        <td>{{ doc.company.name }}<div class="small text-muted">{{ doc.store.name }}</div></td>
+        <td>{{ doc.issue_date|date:"d/m/Y" }}<div class="small">{{ doc.series }}-{{ doc.number }}</div></td>
+        <td>{{ doc.currency }} {{ line.price_unit|floatformat:"-6" }} / {{ line.unit_code }}</td>
+        <td>{% if row.amount is not None %}{{ row.amount|floatformat:"-8" }}{% else %}<small>{{ row.reason }}</small>{% endif %}</td>
+      </tr>
+      {% endwith %}
+    {% empty %}<tr><td colspan="4" class="text-muted">Sin compras registradas para este artículo en el alcance autorizado.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>

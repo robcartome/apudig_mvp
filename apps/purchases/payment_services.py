@@ -8,7 +8,7 @@ from apps.core.models import AuditLog
 
 from .models import (
     PurchaseDocument, PurchaseDocumentStatus, PurchasePayableInstallment,
-    PurchasePaymentStatus, SupplierPayment, SupplierPaymentAllocation,
+    PurchaseMode, PurchasePaymentStatus, SupplierPayment, SupplierPaymentAllocation,
     SupplierPaymentStatus,
 )
 
@@ -21,7 +21,7 @@ def _money(value):
 
 
 def ensure_document_installment(document):
-    if document.total <= 0 or document.installments.exists():
+    if document.mode == PurchaseMode.DOCUMENTARY or document.total <= 0 or document.installments.exists():
         return
     PurchasePayableInstallment.objects.create(
         purchase_document=document, sequence=1,
@@ -32,7 +32,7 @@ def ensure_document_installment(document):
 @transaction.atomic
 def replace_installment_schedule(document_id, *, company_id, schedule):
     document = PurchaseDocument.objects.select_for_update().get(pk=document_id, company_id=company_id)
-    if document.document_status != PurchaseDocumentStatus.REGISTERED:
+    if document.mode != PurchaseMode.OPERATIONAL or document.document_status != PurchaseDocumentStatus.REGISTERED:
         raise ValueError("Solo se pueden programar cuotas para documentos registrados.")
     if document.installments.filter(payment_allocations__payment__status__in=(SupplierPaymentStatus.REGISTERED, SupplierPaymentStatus.PENDING)).exists():
         raise ValueError("No se pueden modificar las cuotas porque el documento ya tiene pagos.")
@@ -70,12 +70,19 @@ def installment_reserved_amount(installment):
 
 
 def document_payment_summary(document):
+    if document.mode == PurchaseMode.DOCUMENTARY:
+        return dict.fromkeys(("total", "paid", "balance", "pending_approval", "available"), Decimal("0"))
     total_paid = SupplierPaymentAllocation.objects.filter(
         installment__purchase_document=document,
         payment__status=SupplierPaymentStatus.REGISTERED,
     ).aggregate(total=Sum("amount"))["total"] or Decimal("0")
+    pending = SupplierPaymentAllocation.objects.filter(
+        installment__purchase_document=document, payment__status=SupplierPaymentStatus.PENDING,
+    ).aggregate(total=Sum("amount"))["total"] or Decimal("0")
     return {
         "total": document.total,
+        "pending_approval": _money(pending),
+        "available": _money(max(document.total - total_paid - pending, Decimal("0"))),
         "paid": _money(total_paid),
         "balance": _money(max(document.total - total_paid, Decimal("0"))),
     }
@@ -141,7 +148,7 @@ def register_supplier_payment(*, company_id, store, supplier, payment_number, pa
             "purchase_document"
         ).get(pk=installment_id)
         document = installment.purchase_document
-        if document.document_status != PurchaseDocumentStatus.REGISTERED:
+        if document.mode != PurchaseMode.OPERATIONAL or document.document_status != PurchaseDocumentStatus.REGISTERED:
             raise ValueError("Solo se pueden pagar documentos registrados.")
         if str(document.company_id) != str(company_id) or str(document.store_id) != str(store.pk):
             raise ValueError("La cuota no pertenece a la empresa y sucursal activas.")
@@ -247,7 +254,7 @@ def apply_supplier_advance(*, payment_id, document_id, company_id, store, amount
     )
     document = PurchaseDocument.objects.select_for_update().get(
         pk=document_id, company_id=company_id, store=store,
-        document_status=PurchaseDocumentStatus.REGISTERED,
+        document_status=PurchaseDocumentStatus.REGISTERED, mode=PurchaseMode.OPERATIONAL,
     )
     if payment.supplier_id != document.supplier_id or payment.currency != document.currency:
         raise ValueError("El anticipo debe corresponder al proveedor y moneda del documento.")

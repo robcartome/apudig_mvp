@@ -1,0 +1,42 @@
+{% extends 'inventory/group_catalog/base.html' %}
+{% block catalog_content %}
+<h1>Coincidencias para {{ product }}</h1>
+<p>{{ product.company.name }} · Unidad base {{ product.unit.code }}</p>
+<p class="text-muted">Selecciona las coincidencias de otras empresas para crear una ficha compartida. También puedes continuar solo con el producto de origen o vincularlo a un maestro de la tabla inferior.</p>
+<a class="btn btn-outline-primary mb-3" href="{% url 'inventory:group_product_link' product.pk %}">Revisar vínculo</a>
+<h2>Productos locales de otras empresas</h2>
+{% include 'inventory/group_catalog/search.html' %}
+{% if source_token %}
+<form method="post" action="{% url 'inventory:group_master_create' %}">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="review"><input type="hidden" name="selection" value="{{ source_token }}">
+{% endif %}
+  <div class="card table-responsive">
+    <table class="table table-vcenter card-table">
+      <thead><tr><th scope="col">Producto</th><th scope="col">Empresa</th><th scope="col">Unidad</th><th scope="col">Clasificación</th><th scope="col">Evidencia</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+      <tr><td>{% if row.token %}<label><input class="form-check-input me-1" type="checkbox" name="selection" value="{{ row.token }}">{{ row.product }}</label>{% else %}{{ row.product }}{% endif %}</td><td>{{ row.product.company.name }}</td><td>{{ row.product.unit.code }}</td><td>{{ row.classification }}</td><td>{{ row.evidence|join:', '|default:'—' }}</td></tr>
+      {% empty %}<tr><td colspan="5">No se encontraron candidatos locales.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% if source_token %}<button class="btn btn-primary my-3" type="submit">Revisar selección para crear maestro</button></form>{% endif %}
+{% include 'inventory/group_catalog/pagination.html' %}
+<h2 class="mt-4">Maestros activos</h2>
+<form method="get" class="d-flex gap-2 mb-3">
+  <label class="visually-hidden" for="master-search">Buscar maestros</label>
+  <input id="master-search" class="form-control" name="master_q" value="{{ master_query }}" placeholder="Nombre, SKU o código" maxlength="120">
+  <button class="btn btn-outline-primary" type="submit">Buscar maestros</button>
+</form>
+<div class="card table-responsive">
+  <table class="table table-vcenter card-table">
+    <thead><tr><th scope="col">Maestro</th><th scope="col">Clasificación</th><th scope="col">Evidencia</th><th scope="col">Acciones</th></tr></thead>
+    <tbody>
+    {% for row in master_rows %}
+    <tr><td><a href="{% url 'inventory:group_master_detail' row.master.pk %}">{{ row.master }}</a></td><td>{{ row.classification }}</td><td>{{ row.evidence|join:', '|default:'—' }}</td><td><a href="{% url 'inventory:group_product_link' product.pk %}?master={{ row.master.pk }}">Revisar vínculo</a></td></tr>
+    {% empty %}<tr><td colspan="4">No se encontraron maestros activos.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

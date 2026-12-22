@@ -1,0 +1,20 @@
+{% extends 'inventory/group_catalog/base.html' %}
+{% block catalog_content %}
+<h1>{% if editing %}Editar maestro{% else %}Crear maestro{% endif %}</h1>
+{% if suggestion_source %}<p class="text-muted">Datos sugeridos desde {{ suggestion_source.company.name }} · {{ suggestion_source.sku }}. Revisa la ficha antes de confirmar.</p>{% endif %}
+{% if products %}
+<h2>Confirma los productos locales</h2>
+<ul>{% for product in products %}<li>{{ product.company.name }} · {{ product }} · {{ product.unit.code }}</li>{% endfor %}</ul>
+<p>Se vincula el registro local existente con su mismo SKU e historial. La equivalencia queda pendiente de verificación.</p>
+{% endif %}
+<form method="post" class="card card-body">
+  {% csrf_token %}
+  {% for token in tokens %}<input type="hidden" name="selection" value="{{ token }}">{% endfor %}
+  {{ form.non_field_errors }}
+  {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+  {% for field in form.visible_fields %}
+  <div class="mb-3">{{ field.label_tag }}{{ field }}{{ field.errors }}{% if field.help_text %}<div class="form-hint">{{ field.help_text }}</div>{% endif %}</div>
+  {% endfor %}
+  <div><button class="btn btn-primary" type="submit">{% if products %}Crear y confirmar vínculos{% else %}Guardar maestro{% endif %}</button></div>
+</form>
+{% endblock %}
