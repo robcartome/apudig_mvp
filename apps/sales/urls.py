@@ -1,5 +1,6 @@
 from django.urls import path
 from .views.reports import products_sold_report, sales_report
+from .views.group_documents import group_document_list
 
 from .views import (
     doctype_create,
@@ -66,6 +67,7 @@ from .views import (
 app_name = "sales"
 
 urlpatterns = [
+    path("grupo/documentos/", group_document_list, name="group_document_list"),
     path("reports/products-sold/", products_sold_report, name="products_sold_report"),
     path("reports/", sales_report, name="sales_report"),
     # Document series

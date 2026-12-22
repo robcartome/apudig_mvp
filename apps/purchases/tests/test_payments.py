@@ -346,6 +346,8 @@ class SupplierPaymentTreasuryTest(SupplierPaymentTest):
         payment = self.register_integrated(bank_account=None, cash_fund=self.fund)
         self.assertEqual(payment.status, "PENDING")
         self.assertEqual(document_payment_summary(self.document)["balance"], Decimal("118"))
+        self.assertEqual(document_payment_summary(self.document)["pending_approval"], Decimal("40"))
+        self.assertEqual(document_payment_summary(self.document)["available"], Decimal("78"))
         with self.assertRaisesRegex(ValueError, "supera el saldo"):
             self.register_integrated(payment_number="INT-2", bank_account=None, cash_fund=self.fund,
                 allocations=[{"installment": self.document.installments.get(), "amount": Decimal("100")}])
@@ -353,6 +355,7 @@ class SupplierPaymentTreasuryTest(SupplierPaymentTest):
         payment.refresh_from_db()
         self.assertEqual(payment.status, "REGISTERED")
         self.assertEqual(document_payment_summary(self.document)["balance"], Decimal("78"))
+        self.assertEqual(document_payment_summary(self.document)["pending_approval"], Decimal("0"))
         self.assertEqual(cash_safe_balance(company_id=self.company.pk, store_id=self.store.pk, fund_id=self.fund.pk, currency="PEN"), Decimal("160"))
         cancel_supplier_payment(payment.pk, company_id=self.company.pk, cancelled_by=self.user)
         self.assertEqual(cash_safe_balance(company_id=self.company.pk, store_id=self.store.pk, fund_id=self.fund.pk, currency="PEN"), Decimal("200"))

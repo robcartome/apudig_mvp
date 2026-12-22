@@ -16,13 +16,16 @@ function fixture() {
     on: (name, callback) => { handlers[name] = callback; },
     closest: () => [],
   };
-  const row = { querySelector: () => null, dispatchEvent: event => events.push(event) };
+  const heading = { dataset: {} };
+  const row = { querySelector: selector => selector === '.line-num' ? heading : null,
+    dispatchEvent: event => events.push(event) };
   function jquery(value) {
     if (value === row) return { find: () => select };
     if (value === select) return select;
     let text = '';
     return {
       text(value) { text = String(value); return this; },
+      attr() { return this; },
       html() { return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'); },
     };
   }
@@ -34,7 +37,7 @@ function fixture() {
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../../static/js/components/product-picker.js'), 'utf8'), context);
   return {
-    picker: context.window.ProductPicker, row, select, handlers, events,
+    picker: context.window.ProductPicker, row, select, handlers, events, heading,
     options: () => options, saveHandlers: () => saveHandlers,
   };
 }
@@ -72,4 +75,16 @@ test('default picker still requires a creation endpoint', () => {
   const f = fixture();
   f.picker.configure({ searchUrl: '/products/' });
   assert.throws(() => f.picker.init(f.row), /requires searchUrl and createUrl/);
+});
+
+test('mobile heading follows the selected product and resets when cleared', () => {
+  const f = fixture();
+  f.picker.configure({ searchUrl: '/products/', allowCreate: false });
+  f.picker.init(f.row);
+  f.options().templateSelection({ id: 'p1', text: 'ABC123 | Nombre completo del artículo', element: {} });
+  assert.equal(f.heading.dataset.productTitle, 'Nombre completo del artículo');
+  f.options().templateSelection({ id: 'p2', name: 'Segundo producto' });
+  assert.equal(f.heading.dataset.productTitle, 'Segundo producto');
+  f.handlers['select2:clear'].call(f.select);
+  assert.equal(f.heading.dataset.productTitle, undefined);
 });

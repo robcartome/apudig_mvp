@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}Publicar referencia de compra · APUDIG{% endblock %}
+{% block content %}
+<main class="container container-tight py-4">
+  <a href="{% url 'purchases:group_price_history' %}?master={{ master.pk }}">Volver al historial</a>
+  <h1 class="my-3">Publicar referencia</h1>
+  <div class="card card-body mb-3">
+    <h2 class="h3">{{ master.name }}</h2>
+    <p class="mb-1"><strong>PEN {{ row.amount|floatformat:"-8" }}</strong> por {{ master.unit.code }}</p>
+    <p class="mb-1">{{ criterion }}</p>
+    <p class="mb-0 text-muted">{{ line.purchase_document.company.name }} · {{ line.purchase_document.series }}-{{ line.purchase_document.number }} · {{ line.purchase_document.issue_date|date:"d/m/Y" }}</p>
+  </div>
+  <form class="card card-body" method="post">
+    {% csrf_token %}{{ form.as_p }}
+    <p class="text-muted">La publicación sustituye la referencia vigente del producto destino y conserva su historial.</p>
+    <button type="submit" class="btn btn-primary">Publicar referencia</button>
+  </form>
+</main>
+{% endblock %}

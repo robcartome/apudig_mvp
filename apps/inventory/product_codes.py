@@ -6,7 +6,7 @@ from django.db import models, transaction
 from django.db.models import Exists, OuterRef
 from django.db.models.deletion import ProtectedError
 
-from apps.companies.models import Company
+from apps.companies.models import Company, CompanyGroup
 
 STRUCTURED = re.compile(r"^([A-Z0-9]{2}[0-9]{2})([0-9]{3,})$")
 BLOCKED = "No se puede eliminar este producto porque tiene operaciones o existencias. Puede desactivarlo."
@@ -30,6 +30,8 @@ def with_product_usage(queryset):
 
 
 def can_delete_product(product):
+    if product.group_product_id:
+        return False, "Desvincula el producto del catálogo maestro antes de eliminarlo."
     allowed = not has_product_operations(product) and not product.stocks.exclude(quantity=0).exists()
     return allowed, "" if allowed else BLOCKED
 
@@ -106,6 +108,7 @@ def save_product(product, *, automatic=False, save_args=(), save_kwargs=None):
     old = Product.objects.select_for_update().filter(pk=product.pk).first()
     if old and product._state.adding:
         raise ValidationError("Este formulario ya creó un producto. Abre un formulario nuevo para otra alta.")
+    _validate_group_fields(product, old, (save_kwargs or {}).get("update_fields"))
     if automatic:
         if not product.company_id:
             raise ValidationError("Selecciona una empresa activa para generar el código.")
@@ -120,6 +123,32 @@ def save_product(product, *, automatic=False, save_args=(), save_kwargs=None):
         product.sku = suggestion["suggested_code"]
     product.clean()
     return models.Model.save(product, *save_args, **(save_kwargs or {}))
+
+
+def _validate_group_fields(product, old, update_fields):
+    from .models import Product
+
+    for field, default in (("group_product_id", None), ("group_factor", None), ("group_factor_evidence", "")):
+        if update_fields is not None and field not in update_fields and field.removesuffix("_id") not in update_fields:
+            continue
+        if getattr(product, field) != (getattr(old, field) if old else default):
+            raise ValidationError("Modifica el vínculo desde el catálogo maestro del grupo.")
+    if not old or not old.group_product_id:
+        return
+    if any(
+        (update_fields is None or field in update_fields or f"{field}_id" in update_fields)
+        and str(getattr(product, f"{field}_id")) != str(getattr(old, f"{field}_id"))
+        for field in ("company", "unit")
+    ):
+        raise ValidationError("Desvincula el producto antes de cambiar su empresa o unidad base.")
+    if product.active and not old.active and (update_fields is None or "active" in update_fields):
+        master = old.group_product
+        company = old.company
+        group = CompanyGroup.objects.select_for_update().get(pk=master.group_id)
+        if not company.is_active or company.group_id != master.group_id or not group.is_active or not master.active:
+            raise ValidationError("El vínculo debe corresponder a una empresa, grupo y maestro activos para reactivar el producto.")
+        if Product.objects.filter(company=company, group_product=master, active=True).exclude(pk=product.pk).exists():
+            raise ValidationError("La empresa ya tiene un producto activo vinculado a ese maestro.")
 
 
 @transaction.atomic

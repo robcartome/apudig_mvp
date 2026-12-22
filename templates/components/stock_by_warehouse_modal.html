@@ -1,3 +1,8 @@
+{% load static %}
+{% if show_related_stock and active_company.group_id %}
+<link rel="stylesheet" href="{% static 'css/components/related-company-stock.css' %}">
+<script defer src="{% static 'js/components/related-company-stock.js' %}"></script>
+{% endif %}
 <div class="modal fade" id="stockByWarehouseModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-scrollable">
     <div class="modal-content">
@@ -24,6 +29,7 @@
             <tbody id="stock-modal-rows"></tbody>
           </table>
         </div>
+        {% if show_related_stock %}{% include "components/related_company_stock.html" %}{% endif %}
       </div>
       <div class="modal-footer py-2">
         <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>

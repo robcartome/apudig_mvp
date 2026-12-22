@@ -147,11 +147,11 @@ def sync_purchase_payable_notifications(
     return synchronized
 
 
-def schedule_purchase_payable_notification_sync(document):
+def schedule_purchase_payable_notification_sync(document, *, robust=False):
     company_id = document.company_id
     store_id = document.store_id
     document_id = document.pk
     transaction.on_commit(lambda: sync_purchase_payable_notifications(
         company_id=company_id, store_id=store_id, document_id=document_id
-    ))
+    ), robust=robust)
 

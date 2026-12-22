@@ -1,5 +1,12 @@
+{% load group_stock_ui %}
+{% can_consult_group_stock as allow_group_stock %}
 <article class="product-detail">
   <h3 class="product-detail__name mb-3">{{ product.name }}</h3>
+  {% if allow_group_stock and product.tracks_inventory %}
+  <button type="button" class="btn btn-outline-primary mb-3" data-group-stock-product="{{ product.pk }}">
+    <i class="ti ti-building-warehouse me-1" aria-hidden="true"></i>Consultar stock del grupo
+  </button>
+  {% endif %}
   <div class="product-detail__layout">
     <div class="product-detail__profile">
       <section class="card product-detail__card">
@@ -66,3 +73,4 @@
     </div>
   </div>
 </article>
+{% include "inventory/partials/group_product_prices.html" %}

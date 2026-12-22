@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Inicio — Administración{% endblock %}
+{% block page_title %}<h2 class="page-title">Administración</h2>{% endblock %}
+
+{% block content %}
+{% include "admin_panel/_tabs.html" %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <h3 class="h2 mb-0">Panel de administración</h3>
+  {% if active_company %}<span class="text-muted">Empresa activa · {{ active_company.name }}</span>{% endif %}
+</div>
+{% include "admin_panel/_organization_links.html" with show_settings=True %}
+{% endblock %}

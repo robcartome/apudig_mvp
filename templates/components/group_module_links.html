@@ -1,0 +1,15 @@
+{% if module %}
+<li class="nav-item mt-2"><span class="sidebar-section-label">Grupo · {{ navigation_group.name }}</span></li>
+{% for item in module.items %}
+<li class="nav-item">
+  {% if active_company_group %}
+  <a class="nav-link {% if item.active %}active{% endif %}" href="{{ item.url }}"{% if item.active %} aria-current="page"{% endif %}>{{ item.title }}</a>
+  {% else %}
+  <form method="post" action="{% url 'select_company_group' navigation_group.pk %}">
+    {% csrf_token %}<input type="hidden" name="destination" value="{{ item.destination }}">
+    <button type="submit" class="nav-link w-100 border-0 bg-transparent text-start">{{ item.title }}</button>
+  </form>
+  {% endif %}
+</li>
+{% endfor %}
+{% endif %}

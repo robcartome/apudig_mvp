@@ -1,0 +1,45 @@
+{% extends 'inventory/group_catalog/base.html' %}
+{% load static %}
+{% block catalog_content %}
+<h1 class="mb-2">Agregar productos existentes al maestro</h1>
+<p class="text-muted">Elige una empresa de origen. Puedes publicar sus productos propios o revisar los SKU que comparte con otras empresas autorizadas.</p>
+<form method="get" class="card card-body mb-3">
+  {{ form.non_field_errors }}
+  <div class="row g-3 align-items-end">
+    <div class="col-md-4"><label for="{{ form.company.id_for_label }}" class="form-label">{{ form.company.label }}</label>{{ form.company }}{{ form.company.errors }}</div>
+    <div class="col-md-4"><label for="{{ form.q.id_for_label }}" class="form-label">{{ form.q.label }}</label>{{ form.q }}{{ form.q.errors }}</div>
+    <div class="col-md-4"><label class="form-check mb-2">{{ form.shared_only }}<span class="form-check-label">{{ form.shared_only.label }}</span></label><button type="submit" class="btn btn-primary">Mostrar productos</button></div>
+  </div>
+</form>
+{% if page_obj is not None %}
+<form method="post" data-catalog-batch>
+  {% csrf_token %}
+  <input type="hidden" name="company" value="{{ form.cleaned_data.company.pk }}">
+  <input type="hidden" name="q" value="{{ form.cleaned_data.q }}">
+  {% if form.cleaned_data.shared_only %}<input type="hidden" name="shared_only" value="on">{% endif %}
+  <input type="hidden" name="action" value="review">
+  <div class="card mb-3">
+    <div class="card-header"><h2 class="card-title">{{ form.cleaned_data.company.name }} · {{ page_obj.paginator.count }} pendientes</h2></div>
+    <div class="table-responsive"><table class="table table-vcenter card-table">
+      <thead><tr><th scope="col"><label class="form-check mb-0"><input type="checkbox" class="form-check-input" data-select-page><span class="form-check-label">Toda la página</span></label></th><th scope="col">SKU local</th><th scope="col">Producto existente</th><th scope="col">Unidad</th><th scope="col">Coincidencias</th></tr></thead>
+      <tbody>{% for product in page_obj %}
+        <tr>
+          <td><input class="form-check-input" type="checkbox" name="products" value="{{ product.pk }}" aria-label="Revisar {{ product.sku }} {{ product.name }}"></td>
+          <td>{{ product.sku|default:"—" }}</td><td>{{ product.name }}</td><td>{{ product.unit.code }}</td>
+          <td>{% if product.shared_sku %}SKU compartido{% else %}Producto de origen{% endif %}</td>
+        </tr>
+      {% empty %}<tr><td colspan="5" class="text-muted py-4">No hay productos activos pendientes para esta empresa y filtros.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+  {% if page_obj.object_list %}
+  <p class="text-muted small">Selecciona hasta {{ batch_limit }} productos de esta página. El siguiente paso muestra las empresas y vínculos propuestos para cada artículo.</p>
+  <p class="small" data-selection-count aria-live="polite"></p>
+  <button type="submit" class="btn btn-primary">Revisar productos seleccionados</button>
+  {% endif %}
+</form>
+{% include 'inventory/group_catalog/pagination.html' %}
+{% else %}
+<p class="text-muted">Si falta una empresa, revisa los permisos de lectura de productos y gestión de vínculos de tu usuario en esa empresa.</p>
+{% endif %}
+{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'js/inventory/group-catalog-batch.js' %}"></script>{% endblock %}

@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .views import company_groups
 from .views import (
     admin_panel,
     company_create,
@@ -35,6 +36,12 @@ urlpatterns = [
     path("users/new/", user_create, name="user_create"),
     path("users/<uuid:pk>/", user_detail, name="user_detail"),
     path("users/<uuid:pk>/delete/", user_delete, name="user_delete"),
+    path("users/<uuid:pk>/groups/", company_groups.user_groups, name="user_groups"),
+    path("users/<uuid:pk>/groups/<uuid:group_pk>/", company_groups.user_group_update, name="user_group_update"),
+    path("groups/", company_groups.group_list, name="group_list"),
+    path("groups/new/", company_groups.group_create, name="group_create"),
+    path("groups/<uuid:pk>/", company_groups.group_detail, name="group_detail"),
+    path("groups/<uuid:pk>/companies/<uuid:company_pk>/remove/", company_groups.group_remove_company, name="group_remove_company"),
 
     # ── Roles ─────────────────────────────────────────────────────────────
     path("roles/", role_list, name="role_list"),

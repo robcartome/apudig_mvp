@@ -38,6 +38,12 @@ class PurchaseDocumentAdmin(admin.ModelAdmin):
     search_fields = ("series", "number", "supplier_name", "supplier_document_number")
     inlines = (PurchaseDocumentLineInline,)
 
+    def has_change_permission(self, request, obj=None):
+        return not (obj and obj.group_submission_id) and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return not (obj and obj.group_submission_id) and super().has_delete_permission(request, obj)
+
 
 class PurchaseOrderLineInline(admin.TabularInline):
     model = PurchaseOrderLine

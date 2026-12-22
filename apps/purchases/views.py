@@ -1,4 +1,5 @@
 from decimal import Decimal
+from botocore.exceptions import BotoCoreError, ClientError
 
 from django.contrib import messages
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
@@ -11,6 +12,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.cache import never_cache
 
 from apps.companies.models import CompanyOperationalSettings, Store
 from apps.core.amount_words import amount_to_spanish_words
@@ -34,8 +36,8 @@ from .forms import (
 )
 from .models import (
     PurchaseCategory, PurchaseDocument, PurchaseDocumentLine, PurchaseDocumentStatus,
-    PurchaseOrder, PurchaseOrderStatus, PurchasePaymentStatus, PurchaseReceipt, SupplierPayment,
-    PurchaseLandedCost,
+    PurchaseMode, PurchaseOrder, PurchaseOrderStatus, PurchasePaymentStatus, PurchaseReceipt, SupplierPayment,
+    PurchaseAttachmentKind, PurchaseLandedCost,
 )
 from .order_services import (
     approve_purchase_order, cancel_purchase_order, create_purchase_order, update_purchase_order,
@@ -43,7 +45,7 @@ from .order_services import (
 from .receipt_services import cancel_purchase_receipt, received_quantities, register_purchase_receipt
 from .payment_terms import purchase_payment_terms_config
 from .payment_services import (
-    cancel_supplier_payment, document_payment_summary, installment_paid_amount,
+    cancel_supplier_payment, document_payment_summary, installment_paid_amount, installment_reserved_amount,
     register_supplier_payment, replace_installment_schedule, apply_supplier_advance,
     update_supplier_payment_details,
 )
@@ -298,7 +300,7 @@ def purchase_document_list(request):
         request, qs, PURCHASE_DOCUMENT_SORTS, default=("issue_date", "desc")
     )
     filtered_totals = list(
-        PurchaseDocument.objects.filter(pk__in=qs.order_by().values("pk"))
+        PurchaseDocument.objects.filter(pk__in=qs.order_by().values("pk"), mode=PurchaseMode.OPERATIONAL)
         .exclude(document_status=PurchaseDocumentStatus.CANCELLED)
         .values("currency")
         .annotate(amount=Sum("total"))
@@ -493,6 +495,12 @@ def purchase_category_delete(request, pk):
     return render(request, "purchases/expense_category_confirm_delete.html", {"object": category})
 
 
+def _purchase_original_uploads(request):
+    return [(kind, request.FILES.get(field)) for kind, field in (
+        ("PDF", "original_pdf"), ("XML", "original_xml"), ("CDR", "original_cdr"), ("IMG", "original_image"),
+    ) if request.FILES.get(field)]
+
+
 def purchase_document_create(request):
     denied = _require_permission(request, "manage")
     if denied:
@@ -517,47 +525,58 @@ def purchase_document_create(request):
         request.POST or None, prefix="lines",
         form_kwargs={"company_id": company_id, "default_igv_rate": default_igv_rate},
     )
+    from .group_registration import original_allowed
+    from .originals import add_original, original_write
+    uploads = _purchase_original_uploads(request)
+    can_upload_originals = original_allowed(request.user, store, "create")
     if request.method == "POST" and form.is_valid() and formset.is_valid():
         try:
-            document = create_purchase_document_draft(
-                company_id=company_id,
-                store=store,
-                supplier=form.cleaned_data["supplier"],
-                purchase_order=form.cleaned_data.get("purchase_order"),
-                document_type=form.cleaned_data["document_type"],
-                lines=_lines(
-                    formset,
-                    update_purchase_prices=form.cleaned_data.get("update_purchase_prices", True),
-                ),
-                created_by=request.user,
-                series=form.cleaned_data["series"],
-                number=form.cleaned_data["number"],
-                issue_date=form.cleaned_data["issue_date"],
-                due_date=form.cleaned_data.get("due_date"),
-                payment_method=form.cleaned_data.get("payment_method"),
-                currency=form.cleaned_data["currency"],
-                exchange_rate=form.cleaned_data["exchange_rate"],
-                register_inventory_movement=form.cleaned_data.get("register_inventory_movement", False),
-                receipt_movements=form.cleaned_data.get("receipt_movements"),
-                warehouse=form.cleaned_data.get("warehouse"),
-                inventory_receipt_date=form.cleaned_data.get("inventory_receipt_date"),
-                global_discount_amount=form.cleaned_data.get("global_discount_amount") or Decimal("0"),
-                global_discount_before_tax=form.cleaned_data.get("global_discount_before_tax", False),
-                notes=form.cleaned_data.get("notes", ""),
-                internal_reference=form.cleaned_data.get("internal_reference", ""),
-            )
+            if uploads and not can_upload_originals:
+                raise ValueError("No tienes permiso para subir originales de compra en esta sucursal.")
+            with original_write() as stored:
+                document = create_purchase_document_draft(
+                    company_id=company_id,
+                    store=store,
+                    supplier=form.cleaned_data["supplier"],
+                    purchase_order=form.cleaned_data.get("purchase_order"),
+                    document_type=form.cleaned_data["document_type"],
+                    lines=_lines(
+                        formset,
+                        update_purchase_prices=form.cleaned_data.get("update_purchase_prices", True),
+                    ),
+                    created_by=request.user,
+                    series=form.cleaned_data["series"],
+                    number=form.cleaned_data["number"],
+                    issue_date=form.cleaned_data["issue_date"],
+                    due_date=form.cleaned_data.get("due_date"),
+                    payment_method=form.cleaned_data.get("payment_method"),
+                    currency=form.cleaned_data["currency"],
+                    exchange_rate=form.cleaned_data["exchange_rate"],
+                    register_inventory_movement=form.cleaned_data.get("register_inventory_movement", False),
+                    receipt_movements=form.cleaned_data.get("receipt_movements"),
+                    warehouse=form.cleaned_data.get("warehouse"),
+                    inventory_receipt_date=form.cleaned_data.get("inventory_receipt_date"),
+                    global_discount_amount=form.cleaned_data.get("global_discount_amount") or Decimal("0"),
+                    global_discount_before_tax=form.cleaned_data.get("global_discount_before_tax", False),
+                    notes=form.cleaned_data.get("notes", ""),
+                    internal_reference=form.cleaned_data.get("internal_reference", ""),
+                )
+                for kind, upload in uploads:
+                    add_original(document, kind, upload, request.user, stored)
         except IntegrityError:
             form.add_error(None, "Ya existe un documento con el mismo proveedor, tipo, serie y numero.")
         except ValidationError as exc:
             form.add_error(None, "; ".join(exc.messages))
         except ValueError as exc:
             form.add_error(None, str(exc))
+        except (BotoCoreError, ClientError, OSError):
+            form.add_error(None, "No se pudieron guardar los archivos. Verifica el almacenamiento y vuelve a intentarlo.")
         else:
             messages.success(request, "Documento de compra creado correctamente.")
             return redirect("purchases:document_list")
-    return render(request, "purchases/document_form.html", _form_context(
-        form, formset, company_id, "Nuevo documento de compra"
-    ))
+    context = _form_context(form, formset, company_id, "Nuevo documento de compra")
+    context["can_upload_originals"] = can_upload_originals
+    return render(request, "purchases/document_form.html", context)
 
 
 def _expense_initial_lines(document):
@@ -706,48 +725,60 @@ def purchase_document_edit(request, pk):
             "default_igv_rate": tax_rate_for_company(company_id),
         },
     )
+    from .group_registration import original_allowed
+    from .originals import add_original, original_write
+
+    uploads = _purchase_original_uploads(request)
+    can_upload_originals = original_allowed(request.user, store, "create")
     if request.method == "POST" and form.is_valid() and formset.is_valid():
         try:
-            update_purchase_document_draft(
-                document.pk,
-                company_id=company_id,
-                store=store,
-                supplier=form.cleaned_data["supplier"],
-                purchase_order=form.cleaned_data.get("purchase_order"),
-                document_type=form.cleaned_data["document_type"],
-                lines=_lines(
-                    formset,
-                    update_purchase_prices=form.cleaned_data.get("update_purchase_prices", True),
-                ),
-                updated_by=request.user,
-                series=form.cleaned_data["series"],
-                number=form.cleaned_data["number"],
-                issue_date=form.cleaned_data["issue_date"],
-                due_date=form.cleaned_data.get("due_date"),
-                payment_method=form.cleaned_data.get("payment_method"),
-                currency=form.cleaned_data["currency"],
-                exchange_rate=form.cleaned_data["exchange_rate"],
-                register_inventory_movement=form.cleaned_data.get("register_inventory_movement", False),
-                receipt_movements=form.cleaned_data.get("receipt_movements"),
-                warehouse=form.cleaned_data.get("warehouse"),
-                inventory_receipt_date=form.cleaned_data.get("inventory_receipt_date"),
-                global_discount_amount=form.cleaned_data.get("global_discount_amount") or Decimal("0"),
-                global_discount_before_tax=form.cleaned_data.get("global_discount_before_tax", False),
-                notes=form.cleaned_data.get("notes", ""),
-                internal_reference=form.cleaned_data.get("internal_reference", ""),
-            )
+            if uploads and not can_upload_originals:
+                raise ValueError("No tienes permiso para subir originales de compra en esta sucursal.")
+            with original_write() as stored:
+                updated = update_purchase_document_draft(
+                    document.pk,
+                    company_id=company_id,
+                    store=store,
+                    supplier=form.cleaned_data["supplier"],
+                    purchase_order=form.cleaned_data.get("purchase_order"),
+                    document_type=form.cleaned_data["document_type"],
+                    lines=_lines(
+                        formset,
+                        update_purchase_prices=form.cleaned_data.get("update_purchase_prices", True),
+                    ),
+                    updated_by=request.user,
+                    series=form.cleaned_data["series"],
+                    number=form.cleaned_data["number"],
+                    issue_date=form.cleaned_data["issue_date"],
+                    due_date=form.cleaned_data.get("due_date"),
+                    payment_method=form.cleaned_data.get("payment_method"),
+                    currency=form.cleaned_data["currency"],
+                    exchange_rate=form.cleaned_data["exchange_rate"],
+                    register_inventory_movement=form.cleaned_data.get("register_inventory_movement", False),
+                    receipt_movements=form.cleaned_data.get("receipt_movements"),
+                    warehouse=form.cleaned_data.get("warehouse"),
+                    inventory_receipt_date=form.cleaned_data.get("inventory_receipt_date"),
+                    global_discount_amount=form.cleaned_data.get("global_discount_amount") or Decimal("0"),
+                    global_discount_before_tax=form.cleaned_data.get("global_discount_before_tax", False),
+                    notes=form.cleaned_data.get("notes", ""),
+                    internal_reference=form.cleaned_data.get("internal_reference", ""),
+                )
+                for kind, upload in uploads:
+                    add_original(updated, kind, upload, request.user, stored)
         except IntegrityError:
             form.add_error(None, "Ya existe un documento con el mismo proveedor, tipo, serie y numero.")
         except ValidationError as exc:
             form.add_error(None, "; ".join(exc.messages))
         except ValueError as exc:
             form.add_error(None, str(exc))
+        except (BotoCoreError, ClientError, OSError):
+            form.add_error(None, "No se pudo acceder a los originales. Verifica el almacenamiento y vuelve a intentarlo.")
         else:
             messages.success(request, "Documento de compra actualizado.")
             return redirect("purchases:document_detail", pk=document.pk)
-    return render(request, "purchases/document_form.html", _form_context(
-        form, formset, company_id, "Editar documento de compra", document
-    ))
+    context = _form_context(form, formset, company_id, "Editar documento de compra", document)
+    context["can_upload_originals"] = can_upload_originals
+    return render(request, "purchases/document_form.html", context)
 
 
 def _document_payment_context(document):
@@ -777,6 +808,31 @@ def _document_payment_context(document):
     }
 
 
+def _purchase_originals_context(request, document):
+    from .group_registration import original_allowed
+
+    can_read = original_allowed(request.user, document.store, "read")
+    can_create = original_allowed(request.user, document.store, "create")
+    can_manage = original_allowed(request.user, document.store, "manage")
+    attachments = {}
+    if can_read:
+        attachments = {
+            attachment.kind: attachment
+            for attachment in document.originals.filter(removed_at__isnull=True)
+        }
+    return {
+        "can_access_originals": can_read or can_create or can_manage,
+        "can_read_originals": can_read,
+        "can_manage_originals": can_manage,
+        "can_create_originals": can_create and document.document_status in (
+            PurchaseDocumentStatus.DRAFT, PurchaseDocumentStatus.REGISTERED,
+        ),
+        "original_count": len(attachments),
+        "original_slots": [(label, attachments.get(kind)) for kind, label in PurchaseAttachmentKind.choices] if can_read else (),
+    }
+
+
+@never_cache
 def purchase_document_detail(request, pk):
     denied = _require_permission(request, "read")
     if denied:
@@ -803,6 +859,7 @@ def purchase_document_detail(request, pk):
         "landed_cost_summary": landed_summary, "landed_rows": landed_rows,
         "linked_receipt_movements": linked_receipt_movements,
         "receipt_link_form": PurchaseDocumentReceiptLinkForm(document=document),
+        **_purchase_originals_context(request, document),
         **payment_context,
         **_permission_context(request),
     })
@@ -841,6 +898,7 @@ def purchase_document_reconcile_receipts(request, pk):
 
 
 @require_GET
+@never_cache
 def purchase_document_preview(request, pk):
     """Fragmento de detalle para la vista rápida del listado."""
     denied = _require_permission(request, "read")
@@ -851,6 +909,7 @@ def purchase_document_preview(request, pk):
     return render(request, "purchases/partials/document_preview_content.html", {
         "purchase_document": document,
         "linked_receipt_movements": linked_receipt_movements,
+        **_purchase_originals_context(request, document),
         **_document_payment_context(document),
         **_permission_context(request),
     })
@@ -1212,6 +1271,7 @@ def purchase_order_detail(request, pk):
     for invoice_line in PurchaseDocumentLine.objects.filter(
         purchase_order_line__purchase_order=order,
         purchase_document__document_status=PurchaseDocumentStatus.REGISTERED,
+        purchase_document__mode=PurchaseMode.OPERATIONAL,
     ):
         bucket = invoiced.setdefault(invoice_line.purchase_order_line_id, {"quantity": 0, "amount": 0})
         bucket["quantity"] += invoice_line.quantity
@@ -1383,7 +1443,7 @@ def supplier_advance_apply(request, document_pk):
         return denied
     company_id, store = _active_scope(request)
     document = _document_or_404(request, document_pk)
-    if document.document_status != PurchaseDocumentStatus.REGISTERED:
+    if document.is_documentary or document.document_status != PurchaseDocumentStatus.REGISTERED:
         raise Http404
     form = SupplierAdvanceAllocationForm(request.POST or None, document=document)
     if request.method == "POST" and form.is_valid():
@@ -1404,17 +1464,20 @@ def supplier_payment_create(request, document_pk):
         return denied
     company_id, store = _active_scope(request)
     document = _document_or_404(request, document_pk)
-    if document.document_status != PurchaseDocumentStatus.REGISTERED:
+    if document.is_documentary or document.document_status != PurchaseDocumentStatus.REGISTERED:
         messages.error(request, "Solo se pueden pagar documentos registrados.")
         return redirect("purchases:document_detail", pk=document.pk)
     summary = document_payment_summary(document)
     if summary["balance"] <= 0:
         messages.info(request, "El documento ya se encuentra pagado.")
         return redirect("purchases:document_detail", pk=document.pk)
+    if summary["available"] <= 0:
+        messages.warning(request, "El saldo está reservado por pagos pendientes de aprobación en Tesorería.")
+        return redirect("purchases:document_detail", pk=document.pk)
     initial = {
         "payment_number": f"PAG-{SupplierPayment.objects.filter(company_id=company_id).count() + 1:06d}",
         "payment_date": timezone.localtime().strftime("%Y-%m-%dT%H:%M"),
-        "amount": summary["balance"],
+        "amount": summary["available"],
     }
     form = SupplierPaymentForm(request.POST or None, company_id=company_id, store_id=store.pk,
                                currency=document.currency, initial=initial, allow_drawer=True, supplier_id=document.supplier_id)
@@ -1425,13 +1488,13 @@ def supplier_payment_create(request, document_pk):
         if not user_has_company_permission(request.user, company_id, treasury_permission, store.pk):
             return HttpResponseForbidden("No tienes permiso para registrar este movimiento de Tesorería.")
         amount = form.cleaned_data["amount"]
-        if amount > summary["balance"]:
-            form.add_error("amount", f"El importe supera el saldo pendiente ({summary['balance']}).")
+        if amount > summary["available"]:
+            form.add_error("amount", f"El importe supera el saldo disponible para registrar ({summary['available']}).")
         else:
             remaining = amount
             allocations = []
             for installment in document.installments.order_by("due_date", "sequence"):
-                pending = installment.amount - installment_paid_amount(installment)
+                pending = installment.amount - installment_reserved_amount(installment)
                 applied = min(remaining, pending)
                 if applied > 0:
                     allocations.append({"installment": installment, "amount": applied})
@@ -1564,7 +1627,7 @@ def accounts_payable_list(request):
     supplier_id = request.GET.get("supplier", "")
     documents = PurchaseDocument.objects.filter(
         company_id=company_id, store_id=store.pk,
-        document_status=PurchaseDocumentStatus.REGISTERED,
+        document_status=PurchaseDocumentStatus.REGISTERED, mode=PurchaseMode.OPERATIONAL,
     ).select_related("supplier", "document_type").prefetch_related("installments")
     if supplier_id:
         documents = documents.filter(supplier_id=supplier_id)
@@ -1589,6 +1652,8 @@ def purchase_installment_schedule(request, document_pk):
         return denied
     company_id, _ = _active_scope(request)
     document = _document_or_404(request, document_pk)
+    if document.is_documentary:
+        raise Http404
     initial = [{"due_date": item.due_date, "amount": item.amount} for item in document.installments.all()]
     formset = PurchaseInstallmentFormSet(
         request.POST or None, prefix="installments",
@@ -1616,6 +1681,8 @@ def purchase_landed_cost_create(request, document_pk):
         return denied
     company_id, _ = _active_scope(request)
     document = _document_or_404(request, document_pk)
+    if document.is_documentary:
+        raise Http404
     eligible_lines = list(document.lines.select_related("product").filter(
         product__isnull=False, product__tracks_inventory=True
     ).order_by("position"))

@@ -14,11 +14,16 @@
 {% endblock %}
 
 {% block extra_css %}
-  <link href="{% static 'css/pos.css' %}?v={{ pos_static_version }}-20261215-5" rel="stylesheet">
+  <link href="{% static 'css/pos.css' %}?v={{ pos_static_version }}-20261220-1" rel="stylesheet">
   <link href="{% static 'css/components/cash-count.css' %}?v={{ pos_static_version }}" rel="stylesheet">
+  {% if active_company.group_id %}
+  <link href="{% static 'css/components/related-company-stock.css' %}" rel="stylesheet">
+  <script defer src="{% static 'js/components/related-company-stock.js' %}"></script>
+  {% endif %}
 {% endblock %}
 
 {% block content %}
+
 <main
   id="pos-app"
   class="pos-shell"
@@ -512,6 +517,7 @@
       <h2 id="product-commercial-title">Información del producto</h2>
       <p id="product-commercial-subtitle"></p>
       <div id="product-commercial-content" class="pos-commercial-content"><div class="pos-no-results">Cargando…</div></div>
+      {% include "components/related_company_stock.html" %}
       <div class="pos-dialog__actions"><button class="btn btn-outline-secondary" type="button" data-close-dialog>Cerrar</button></div>
     </div>
   </dialog>
@@ -709,10 +715,11 @@
     <strong id="pos-loading-text">Procesando…</strong>
   </div>
 </main>
+
 {% endblock %}
 
 {% block extra_js %}
   <script src="{% static 'vendor/zxing/zxing-browser-0.2.1.min.js' %}?v=0.2.1"></script>
   <script src="{% static 'js/pos-barcode-scanner.js' %}?v={{ pos_static_version }}"></script>
-  <script src="{% static 'js/pos.js' %}?v={{ pos_static_version }}-20261215-5"></script>
+  <script src="{% static 'js/pos.js' %}?v={{ pos_static_version }}-20261221-4"></script>
 {% endblock %}

@@ -5,11 +5,57 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css">
 <link rel="stylesheet"
     href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css">
-<link rel="stylesheet" href="{% static 'css/inventory/movement_form.css' %}">
+<link rel="stylesheet" href="{% static 'css/inventory/movement_form.css' %}?v=20261222-1">
 <style>
+    .purchase-option-help {
+        display: inline-flex;
+        align-items: center;
+        vertical-align: middle;
+    }
+
+    .form-check:has(.purchase-option-help) {
+        position: relative;
+    }
+
+    .purchase-originals summary {
+        display: list-item;
+        cursor: pointer;
+    }
+
+    .purchase-option-help__message {
+        display: none;
+        position: absolute;
+        z-index: 4;
+        inset-block-start: 100%;
+        inset-inline-start: 0;
+        width: min(18rem, 100%);
+        padding: .5rem;
+        color: var(--tblr-body-color);
+        background: var(--tblr-bg-surface);
+        border: 1px solid var(--tblr-border-color);
+        border-radius: .375rem;
+        box-shadow: var(--tblr-shadow-dropdown);
+    }
+
+    .purchase-option-help button:focus-visible + .purchase-option-help__message,
+    .purchase-option-help__message:not([hidden]) {
+        display: block !important;
+    }
+
+    @media (hover: hover) {
+        .purchase-option-help:hover .purchase-option-help__message {
+            display: block !important;
+        }
+    }
+
     #lines-table td.num-cell {
         text-align: right;
         padding-right: .6rem;
+    }
+
+    @media (min-width: 768px) {
+        #purchase-lines-body > .line-row > td:first-child { padding-inline-start: .85rem; }
+        #purchase-lines-body > .line-row > td:last-child { padding-inline-end: .85rem; }
     }
 
     #lines-table .readonly-cell {
@@ -41,7 +87,7 @@
 {% if form.errors or formset.errors or formset.non_form_errors %}
     {% include "components/form_errors_alert.html" with form=form formset=formset %}
 {% endif %}
-<form method="post" novalidate id="purchase-form">
+<form method="post" enctype="multipart/form-data" novalidate id="purchase-form">
     {% csrf_token %}
     <div class="card mb-3 movement-header">
         <div class="card-header d-flex justify-content-between align-items-center">
@@ -74,8 +120,11 @@
                 </div>
                 <div class="col-md-6 col-xl-2" id="exchange-rate-field">
                     <label class="form-label">Tipo de cambio</label>
-                    {{ form.exchange_rate }}
-                    <div class="form-hint">Tipo de cambio guardado en este documento.</div>
+                    <div class="input-group">
+                        {{ form.exchange_rate }}
+                        <button type="button" class="btn btn-outline-secondary" aria-label="Información sobre el tipo de cambio" aria-expanded="false" aria-controls="exchange-rate-help" data-help-toggle><i class="ti ti-info-circle" aria-hidden="true"></i></button>
+                    </div>
+                    <div id="exchange-rate-help" class="form-hint mt-1" hidden>Tipo de cambio guardado en este documento.</div>
                 </div>
                 <div class="col-md-6 col-xl-3">
                     <label class="form-label required">Tipo de documento</label>
@@ -121,21 +170,37 @@
                     {{ form.inventory_receipt_date }}{{ form.inventory_receipt_date.errors }}
                 </div>
                 <div class="col-md-6 col-xl-3">
-                    <div class="form-check mt-4">{{ form.update_purchase_prices }}<label class="form-check-label"
-                            for="{{ form.update_purchase_prices.id_for_label }}">Actualizar precios de compra al registrar</label>
-                        <div class="form-hint small">Usará el precio unitario del comprobante para actualizar el producto y su relación con el proveedor.</div>
+                    <div class="form-check mt-md-4">{{ form.update_purchase_prices }}
+                        <label class="form-check-label" for="{{ form.update_purchase_prices.id_for_label }}">Actualizar precios de compra al registrar</label>
+                        {% include "purchases/partials/option_help.html" with help_id="purchase-prices-help" help_label="Información sobre la actualización de precios" help_text="Usará el precio unitario del comprobante para actualizar el producto y su relación con el proveedor." %}
                     </div>
                 </div>
                 <div class="col-md-6 col-xl-3">
-                    <div class="form-check mt-4">{{ form.register_inventory_movement }}<label class="form-check-label"
-                            for="{{ form.register_inventory_movement.id_for_label }}">Registrar recepcion de
-                            inventario ahora</label>
-                        <div class="form-hint small">Márcalo solo si la mercadería llega junto con la factura.</div>
+                    <div class="form-check mt-md-4">{{ form.register_inventory_movement }}
+                        <label class="form-check-label" for="{{ form.register_inventory_movement.id_for_label }}">Registrar recepción de inventario ahora</label>
+                        {% include "purchases/partials/option_help.html" with help_id="purchase-reception-help" help_label="Información sobre la recepción de inventario" help_text="Márcalo solo si la mercadería llega junto con la factura." %}
                     </div>
                 </div>
             </div>
         </div>
     </div>
+    {% if can_upload_originals %}
+    <details class="card mb-3 purchase-originals" {% if form.errors or formset.errors or formset.non_form_errors %}open{% endif %}>
+        <summary class="card-header fw-semibold py-3">Archivos originales <span class="small fw-normal text-muted ms-1">Opcional</span></summary>
+        <div class="card-body">
+            <p class="text-muted">Adjunta los archivos disponibles. El XML debe coincidir con los datos y el total del comprobante.
+                {% if purchase_document %}<a href="{% url 'purchases:original_list' purchase_document.pk %}">Ver o reemplazar originales guardados</a>.{% endif %}
+            </p>
+            <div class="row g-3">
+                {% include "purchases/partials/original_file_field.html" with field_id="original-pdf" field_name="original_pdf" label="Representación impresa" formats="PDF" icon="ti-file-type-pdf" color="red" accept=".pdf,application/pdf" only %}
+                {% include "purchases/partials/original_file_field.html" with field_id="original-xml" field_name="original_xml" label="Comprobante electrónico" formats="XML" icon="ti-file-code" color="blue" accept=".xml,application/xml,text/xml" only %}
+                {% include "purchases/partials/original_file_field.html" with field_id="original-cdr" field_name="original_cdr" label="Constancia de recepción" formats="CDR en XML" icon="ti-file-check" color="green" accept=".xml,application/xml,text/xml" only %}
+                {% include "purchases/partials/original_file_field.html" with field_id="original-image" field_name="original_image" label="Foto o escaneo" formats="JPG o PNG" icon="ti-photo" color="azure" accept=".jpg,.jpeg,.png,image/jpeg,image/png" only %}
+            </div>
+            <p class="text-muted small mt-2 mb-0">La imagen se convierte a WebP. Si el formulario tiene errores, vuelve a seleccionar los archivos.</p>
+        </div>
+    </details>
+    {% endif %}
     <div class="alert alert-info py-2" id="payment-workflow-help">
         El pago se habilita despues de registrar el documento. Desde el listado podras pagarlo total o parcialmente.
     </div>
@@ -151,12 +216,11 @@
     </ul>
     <div class="card mb-3" id="purchase-detail-card">
         <div class="card-header">
-            <h3 class="card-title d-flex gap-2">Detalle de la compra <span
-                    class="badge bg-azure-lt text-azure">Editable</span></h3>
+            <h3 class="card-title">Detalle de la compra</h3>
         </div>
         {{ formset.management_form }}
         <div class="px-3 py-2"><label class="form-label" for="barcode-search">Escanear código de barras</label><div class="input-group" style="max-width: 420px"><input id="barcode-search" class="form-control" autocomplete="off" placeholder="Escanea o escribe el código"><button id="barcode-btn" type="button" class="btn btn-outline-secondary">Agregar</button></div><div id="barcode-message" class="form-hint" role="status" aria-live="polite"></div></div><div class="table-responsive">
-            <table class="table table-sm table-vcenter mb-0" id="lines-table">
+            <table class="table table-sm table-vcenter mb-0 commercial-lines" id="lines-table">
                 <thead class="table-light">
                     <tr>
                         <th>#</th>
@@ -418,12 +482,39 @@
 </div>
 {% endblock %}
 {% block extra_js %}
+<script>
+document.querySelectorAll('[data-help-toggle]').forEach((button) => {
+    button.addEventListener('click', () => {
+        const help = document.getElementById(button.getAttribute('aria-controls'));
+        help.hidden = !help.hidden;
+        button.setAttribute('aria-expanded', String(!help.hidden));
+    });
+});
+document.querySelectorAll('#purchase-form .form-hint:not([role]):not([hidden])').forEach((hint, index) => {
+    if (!hint.textContent.trim()) return;
+    const id = `purchase-help-${index}`;
+    hint.id = id;
+    hint.hidden = true;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-sm btn-ghost-secondary p-1 ms-1';
+    button.setAttribute('aria-label', 'Mostrar información');
+    button.setAttribute('aria-expanded', 'false');
+    button.setAttribute('aria-controls', id);
+    button.innerHTML = '<i class="ti ti-info-circle" aria-hidden="true"></i>';
+    hint.before(button);
+    button.addEventListener('click', () => {
+        hint.hidden = !hint.hidden;
+        button.setAttribute('aria-expanded', String(!hint.hidden));
+    });
+});
+</script>
 <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script src="{% static 'js/plugins/select2.js' %}"></script>
 <script src="{% static 'js/api.js' %}"></script>
 <script src="{% static 'js/components/partner-picker.js' %}"></script>
-<script src="{% static 'js/components/product-picker.js' %}?v=20261028-1"></script>
+<script src="{% static 'js/components/product-picker.js' %}?v=20261222-1"></script>
 <script src="{% static 'js/components/stock-by-warehouse.js' %}"></script>
 <script src="{% static 'js/purchases/payment-terms.js' %}?v=20261127-1"></script>
 <script src="{% static 'js/purchases/document-form.js' %}?v=20261127-1"></script><script src="{% static 'js/components/barcode-entry.js' %}?v=20261122-2"></script>{% endblock %}

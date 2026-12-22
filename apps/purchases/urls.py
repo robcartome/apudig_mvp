@@ -1,11 +1,27 @@
 from django.urls import path
 
-from . import views
+from . import group_price_views, group_views, group_write_views, views
 
 
 app_name = "purchases"
 
 urlpatterns = [
+    path("grupo/", group_views.group_purchase_list, name="group_purchase_list"),
+    path("grupo/precios/", group_price_views.group_price_history, name="group_price_history"),
+    path("grupo/precios/<uuid:line_id>/publicar/", group_price_views.group_price_publish, name="group_price_publish"),
+    path("grupo/precios/<uuid:pk>/revocar/", group_price_views.group_price_revoke, name="group_price_revoke"),
+    path("grupo/registrar/", group_write_views.purchase_destination, name="group_purchase_destination"),
+    path("grupo/registrar/<uuid:store_id>/<str:mode>/", group_write_views.group_register, name="group_register"),
+    path("grupo/registrar/<uuid:store_id>/<str:mode>/producto/", group_write_views.group_add_product, name="group_add_product"),
+    path("grupo/registrar/<uuid:store_id>/<str:mode>/proveedor/", group_write_views.group_add_supplier, name="group_add_supplier"),
+    path("grupo/<uuid:pk>/", group_views.group_purchase_detail, name="group_purchase_detail"),
+    path("grupo/<uuid:pk>/pdf/", group_views.group_purchase_document_pdf, name="group_purchase_pdf"),
+    path("grupo/<uuid:pk>/originales/", group_write_views.purchase_originals, {"group": True}, name="group_original_list"),
+    path("grupo/<uuid:pk>/originales/<uuid:attachment_id>/", group_write_views.purchase_original_download, {"group": True}, name="group_original_download"),
+    path("grupo/<uuid:pk>/originales/<uuid:attachment_id>/retirar/", group_write_views.purchase_original_remove, {"group": True}, name="group_original_remove"),
+    path("documents/<uuid:pk>/originales/", group_write_views.purchase_originals, name="original_list"),
+    path("documents/<uuid:pk>/originales/<uuid:attachment_id>/", group_write_views.purchase_original_download, name="original_download"),
+    path("documents/<uuid:pk>/originales/<uuid:attachment_id>/retirar/", group_write_views.purchase_original_remove, name="original_remove"),
     path("expense-categories/new/", views.purchase_category_create, name="expense_category_create"),
     path("expense-categories/<uuid:pk>/edit/", views.purchase_category_update, name="expense_category_update"),
     path("expense-categories/<uuid:pk>/toggle/", views.purchase_category_toggle, name="expense_category_toggle"),

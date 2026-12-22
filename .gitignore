@@ -7,3 +7,4 @@ db.sqlite3
 staticfiles/
 media/
 .vscode/
+private_purchase_originals/

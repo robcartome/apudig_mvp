@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Trazabilidad de productos · {{ group.name }}{% endblock %}
+{% block content %}
+<h1>Trazabilidad de productos del grupo</h1>
+<p class="text-muted">El reporte abre con las operaciones del mes actual. Para localizar una compra, elige <strong>Compras</strong> en Origen, busca el artículo y abre el comprobante de la empresa que lo compró.</p>
+<form method="get" class="card card-body mb-4">
+  {{ form.non_field_errors }}
+  {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+  {% if master %}<p>Producto maestro: <strong>{{ master }}</strong>. La consulta usa sus vínculos vigentes.</p>{% endif %}
+  <div class="row g-3">
+    {% for field in form.visible_fields %}
+    <div class="col-sm-6 col-lg-3">
+      <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}
+    </div>
+    {% endfor %}
+  </div>
+  <div class="mt-3 d-flex gap-2"><button class="btn btn-primary">Ver reporte</button><a href="{% url 'inventory:group_traceability' %}{% if purchase_view %}?kind=purchases{% endif %}" class="btn btn-outline-secondary">Restablecer al mes actual</a></div>
+</form>
+{% for section in sections %}
+<section class="card mb-4">
+  <div class="card-header"><h2 class="card-title">{{ section.title }} · {{ section.page.paginator.count }} líneas</h2></div>
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <thead><tr><th scope="col">Fecha</th><th scope="col">Empresa / sucursal</th><th scope="col">Artículo / SKU</th><th scope="col">Documento / operación</th><th scope="col">Estado</th><th scope="col" class="text-end">Cantidad</th></tr></thead>
+      <tbody>
+        {% for row in section.rows %}
+        <tr>
+          <td>{{ row.date|date:"d/m/Y" }}</td>
+          <td>{{ row.doc.store.company.name }}<div class="small text-muted">{{ row.doc.store.name }}{% if row.warehouse %} · {{ row.warehouse.name }}{% endif %}{% if row.destination %} → {{ row.destination.name }}{% endif %}</div></td>
+          <td>{{ row.line.product.name }}<div class="small text-muted">{{ row.line.product.sku }}</div></td>
+          <td>{% if section.kind == "purchases" %}<a href="{{ row.url }}">{{ row.reference }}</a><div class="small text-muted">{{ row.document_type }} · {{ row.supplier }}</div>
+            {% elif row.access %}<form method="post" action="{% url 'select_company' %}">
+              {% csrf_token %}<input type="hidden" name="access_id" value="{{ row.access }}"><input type="hidden" name="next" value="{{ row.url }}">
+              <button class="btn btn-link p-0" title="Abrir en la empresa de origen">{{ row.reference }}</button>
+            </form>{% else %}{{ row.reference }}{% endif %}</td>
+          <td>{{ row.status }}</td><td class="text-end">{{ row.line.quantity|floatformat:"-4" }} {{ row.line.unit_code }}</td>
+        </tr>
+        {% empty %}<tr><td colspan="6" class="text-muted">Sin registros para estos filtros.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if section.page.has_other_pages %}
+  <nav class="card-footer d-flex gap-2 align-items-center" aria-label="Páginas de {{ section.title }}">
+    {% if section.previous %}<a href="{{ section.previous }}">Anterior</a>{% endif %}
+    <span>Página {{ section.page.number }} de {{ section.page.paginator.num_pages }}</span>
+    {% if section.next %}<a href="{{ section.next }}">Siguiente</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% empty %}
+{% if not form.errors %}<p class="alert alert-info">El origen seleccionado no está disponible para tus permisos.</p>{% endif %}
+{% endfor %}
+{% endblock %}

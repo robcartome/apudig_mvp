@@ -1,0 +1,8 @@
+{% if active_company.group_id %}
+<details class="related-stock" data-related-stock hidden
+         data-url="{% url 'inventory:api_related_company_stock' '00000000-0000-0000-0000-000000000000' %}"
+         data-company="{{ active_company.pk }}">
+  <summary><i class="ti ti-building-community" aria-hidden="true"></i> Stock en otras empresas del grupo</summary>
+  <div class="related-stock-content" aria-live="polite"></div>
+</details>
+{% endif %}

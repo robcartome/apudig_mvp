@@ -2,7 +2,8 @@ import uuid
 from decimal import Decimal
 
 from django.conf import settings
-from django.db import models
+from django.core.exceptions import ValidationError
+from django.db import models, transaction
 
 from apps.core.managers import CompanyScopedManager, CompanyScopedQuerySet
 from apps.core.models import TimeStampedModel
@@ -31,7 +32,35 @@ class UserCompanyAccessManager(CompanyScopedManager):
         return self.get_queryset().for_user(user)
 
 
+class CompanyGroup(TimeStampedModel):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField("nombre", max_length=255)
+    is_active = models.BooleanField("activo", default=True)
+
+    class Meta:
+        db_table = "company_groups"
+        ordering = ["name", "pk"]
+        verbose_name = "grupo empresarial"
+        verbose_name_plural = "grupos empresariales"
+
+    def __str__(self):
+        return self.name
+
+
+class CompanyQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        if {"group", "group_id"}.intersection(kwargs):
+            raise ValidationError("Cambia la membresía mediante el formulario de empresa.")
+        return super().update(**kwargs)
+
+    def bulk_create(self, objs, **kwargs):
+        if {"group", "group_id"}.intersection(kwargs.get("update_fields") or ()):
+            raise ValidationError("Cambia la membresía mediante el formulario de empresa.")
+        return super().bulk_create(objs, **kwargs)
+
+
 class Company(TimeStampedModel):
+    objects = CompanyQuerySet.as_manager()
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255)
     ruc = models.CharField(max_length=15, unique=True)
@@ -39,6 +68,10 @@ class Company(TimeStampedModel):
     email = models.EmailField(max_length=255, blank=True)
     phone = models.CharField(max_length=30, blank=True)
     is_active = models.BooleanField(default=True)
+    group = models.ForeignKey(
+        CompanyGroup, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="companies", verbose_name="grupo empresarial",
+    )
 
     class Meta:
         db_table = "companies"
@@ -46,6 +79,41 @@ class Company(TimeStampedModel):
 
     def __str__(self) -> str:
         return self.name
+
+    def _validate_group_change(self, previous_group):
+        if str(previous_group) != str(self.group_id) and self.products.filter(group_product__isnull=False).exists():
+            raise ValidationError({"group": "Desvincula todos los productos antes de retirar o cambiar la empresa de grupo."})
+
+    def clean(self):
+        super().clean()
+        if not self._state.adding:
+            previous = type(self).objects.filter(pk=self.pk).values_list("group_id", flat=True).first()
+            self._validate_group_change(previous)
+
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        fields = kwargs.get("update_fields")
+        if not self._state.adding and (fields is None or {"group", "group_id"}.intersection(fields)):
+            previous = type(self).objects.select_for_update().values_list("group_id", flat=True).get(pk=self.pk)
+            self._validate_group_change(previous)
+        return super().save(*args, **kwargs)
+
+
+class UserCompanyGroupAccess(TimeStampedModel):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="company_group_accesses")
+    group = models.ForeignKey(CompanyGroup, on_delete=models.PROTECT, related_name="user_accesses")
+    is_active = models.BooleanField("activo", default=True)
+    can_manage_catalog = models.BooleanField("puede administrar el catálogo maestro", default=False)
+
+    class Meta:
+        db_table = "user_company_group_accesses"
+        constraints = [models.UniqueConstraint(fields=("user", "group"), name="uniq_user_company_group_access")]
+        verbose_name = "acceso a grupo empresarial"
+        verbose_name_plural = "accesos a grupos empresariales"
+
+    def __str__(self):
+        return f"{self.user} · {self.group}"
 
 
 class TaxRate(TimeStampedModel):

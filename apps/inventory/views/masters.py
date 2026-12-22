@@ -22,6 +22,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from django.views.generic import ListView
 
@@ -30,6 +31,8 @@ from apps.companies.models import Company, Store
 from apps.users.permissions import user_has_company_permission
 
 from ..forms import ProductFamilyForm, BulkImportForm, BrandForm, CategoryForm, ProductForm, ProductSupplierFormSet, ProductUnitFormSet, UnitForm, WarehouseForm, WarehouseLocationForm
+from ..group_catalog_selectors import can_incorporate, can_manage_catalog, local_master_products, search_masters
+from ..group_catalog_services import ExistingLocalProduct, incorporate_local_product, product_version, reactivate_local_product
 from ..models import ProductFamily, Brand, Category, Product, ProductSupplier, ProductUnit, Unit, Warehouse, WarehouseLocation, PriceList, ProductPrice
 from ..importers import (
     ENTITY_LABELS,
@@ -629,6 +632,7 @@ def product_list(request):
     })
 
 
+@never_cache
 def product_detail(request, pk):
     if not request.user.is_authenticated:
         return redirect("login")
@@ -640,12 +644,29 @@ def product_detail(request, pk):
     ):
         return HttpResponseForbidden("No tienes permiso para ver productos.")
     product = get_object_or_404(get_product_detail_queryset(company.pk), pk=pk)
+    context = {"product": product}
+    master = product.group_product
+    if master and master.group_id == company.group_id and master.active and master.group.is_active:
+        from apps.purchases.group_price_selectors import (
+            administrative_price_history_stores, latest_company_prices, price_history_lines,
+        )
+        from ..group_catalog_selectors import READ_PRODUCTS, scoped_companies
+
+        readable = scoped_companies(request.user, master.group_id, READ_PRODUCTS).filter(
+            pk__in=scoped_companies(request.user, master.group_id, "read.inventory.products"),
+        )
+        context["remote_sale_prices"] = Product.objects.filter(
+            group_product=master, active=True, company__in=readable,
+        ).exclude(company=company).select_related("company", "unit").order_by("company__name", "sku")
+        stores = administrative_price_history_stores(request.user, master.group_id)
+        lines = price_history_lines(stores, master.group_id).filter(product__group_product=master)
+        context["recent_group_purchases"] = latest_company_prices(lines, master.group_id, per_company=3)
     template = (
         "inventory/partials/product_detail.html"
         if request.headers.get("X-Requested-With") == "XMLHttpRequest"
         else "inventory/product_detail.html"
     )
-    return render(request, template, {"product": product})
+    return render(request, template, context)
 
 
 @require_POST
@@ -663,7 +684,11 @@ def product_set_active(request, pk):
     value = request.POST.get("active")
     if value not in {"true", "false"}:
         return JsonResponse({"error": "Selecciona un estado válido."}, status=400)
-    set_product_active(product, active=value == "true")
+    try:
+        set_product_active(product, active=value == "true")
+    except (ValidationError, IntegrityError) as exc:
+        error = exc.messages[0] if isinstance(exc, ValidationError) else "Conflicto con otro producto activo."
+        return JsonResponse({"error": error}, status=409)
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return JsonResponse({"active": product.active})
     messages.success(request, "Estado del producto actualizado.")
@@ -677,14 +702,31 @@ def product_set_active(request, pk):
 
 @transaction.atomic
 @classification_permission(manage=True)
-def product_create(request):
+def product_create(request, master_pk=None):
     if not request.user.is_authenticated:
         return redirect("login")
     company, err = _require_company(request)
     if err:
         return err
+    store_id = request.active_store_id
+    can_use_catalog = can_incorporate(request.user, company, store_id)
+    can_create_master = can_use_catalog and can_manage_catalog(request.user, company.group_id)
+    create_master = request.method == "POST" and request.POST.get("create_group_master") == "on" and not master_pk
+    if (master_pk and not can_use_catalog) or (create_master and not can_create_master):
+        return HttpResponseForbidden("No tienes permiso para incorporar productos en este contexto.")
+
+    master, initial = None, {}
+    if master_pk:
+        master = get_object_or_404(search_masters(company.group_id), pk=master_pk, active=True)
+        existing = list(local_master_products(company, master))
+        if existing:
+            return render(request, "inventory/product_incorporation_existing.html", {
+                "master": master, "rows": [{"product": item, "version": product_version(item)} for item in existing],
+                "has_active": existing[0].active,
+            })
+        initial = {field: getattr(master, field) for field in ("name", "description", "model", "barcode", "unit")}
     price_lists = PriceList.objects.filter(company=company, active=True).order_by("-is_default", "-name")
-    form = ProductForm(request.POST or None, request.FILES or None, company=company, protect_creation=True)
+    form = ProductForm(request.POST or None, request.FILES or None, initial=initial, company=company, protect_creation=True)
     unit_formset = ProductUnitFormSet(
         request.POST or None, prefix="units", queryset=ProductUnit.objects.none()
     )
@@ -693,14 +735,28 @@ def product_create(request):
         queryset=ProductSupplier.objects.none(), company=company,
     )
     supplier_formset_valid = not supplier_formset.is_bound or supplier_formset.is_valid()
-    if request.method == "POST" and form.is_valid() and unit_formset.is_valid() and supplier_formset_valid:
+    valid_product = request.method == "POST" and form.is_valid()
+    if request.method == "POST" and master and not valid_product and local_master_products(company, master).exists():
+        return redirect("inventory:product_from_master", master_pk=master.pk)
+    if create_master and not valid_product and form.has_error("creation_token", "already_created"):
+        existing = Product.objects.filter(pk=form.instance.pk, company=company, group_product__group_id=company.group_id).first()
+        if existing:
+            return redirect("inventory:product_from_master", master_pk=existing.group_product_id)
+    if valid_product and unit_formset.is_valid() and supplier_formset_valid:
         product = form.save(commit=False)
-        uploaded_key = ""
+        uploaded_keys = []
         try:
-            _apply_product_image_changes(product, form.cleaned_data)
-            uploaded_key = product.image_key
             with transaction.atomic():
-                product.save()
+                if master or create_master:
+                    incorporate_local_product(request.user, company.pk, store_id, product, master_id=master_pk)
+                _apply_product_image_changes(product, form.cleaned_data)
+                image_fields = [field for _, _, key, thumbnail, _ in PRODUCT_IMAGE_SLOTS
+                                for field in (key, thumbnail) if getattr(product, field)]
+                uploaded_keys = [getattr(product, field) for field in image_fields]
+                if not (master or create_master):
+                    product.save()
+                elif image_fields:
+                    product.save(update_fields=[*image_fields, "updated_at"])
                 unit_formset.instance = product
                 unit_formset.save()
                 if supplier_formset.is_bound:
@@ -729,27 +785,22 @@ def product_create(request):
                     except InvalidOperation:
                         continue
                     ProductPrice.objects.create(product=product, price_list=price_list, amount=amount, currency="PEN")
+        except ExistingLocalProduct as exc:
+            return redirect("inventory:product_from_master", master_pk=exc.master_id)
         except ProductImageStorageError as exc:
             form.add_error("image_file", str(exc))
         except ValidationError as exc:
+            _cleanup_new_product_images(uploaded_keys)
             if hasattr(exc, "error_dict"):
                 for field, errors in exc.error_dict.items():
                     form.add_error(field if field in form.fields else None, errors)
             else:
                 form.add_error(None, exc)
         except IntegrityError as exc:
-            if uploaded_key:
-                try:
-                    delete_product_image(uploaded_key)
-                except ProductImageStorageError:
-                    pass
+            _cleanup_new_product_images(uploaded_keys)
             _handle_product_supplier_integrity_error(request, supplier_formset, exc)
         except Exception:
-            if uploaded_key:
-                try:
-                    delete_product_image(uploaded_key)
-                except ProductImageStorageError:
-                    pass
+            _cleanup_new_product_images(uploaded_keys)
             raise
         else:
             messages.success(
@@ -768,7 +819,47 @@ def product_create(request):
         "form": form, "title": "Nuevo producto", "cancel_url": "inventory:product_list",
         "price_list_data": price_list_data, "unit_formset": unit_formset,
         "supplier_formset": supplier_formset,
+        "incorporation_master": master, "can_use_catalog": can_use_catalog,
+        "can_create_group_master": can_create_master, "create_group_master": create_master,
     })
+
+
+def _cleanup_new_product_images(keys):
+    for key in keys:
+        try:
+            delete_product_image(key)
+        except ProductImageStorageError:
+            pass
+
+
+@classification_permission(manage=True)
+def product_master_picker(request):
+    company, err = _require_company(request)
+    if err:
+        return err
+    if not can_incorporate(request.user, company, request.active_store_id):
+        return HttpResponseForbidden("No tienes permiso para incorporar productos en este contexto.")
+    query = request.GET.get("q", "").strip()[:120]
+    return render(request, "inventory/product_master_picker.html", {
+        "company": company, "query": query,
+        "page_obj": _paginate(request, search_masters(company.group_id, query).filter(active=True)),
+    })
+
+
+@require_POST
+@classification_permission(manage=True)
+def product_master_reactivate(request, master_pk, pk):
+    company, err = _require_company(request)
+    if err:
+        return err
+    try:
+        product = reactivate_local_product(
+            request.user, company.pk, request.active_store_id, master_pk, pk, request.POST.get("version", ""),
+        )
+    except ValidationError as exc:
+        messages.error(request, exc.messages[0])
+        return redirect("inventory:product_from_master", master_pk=master_pk)
+    return redirect("inventory:product_update", pk=product.pk)
 
 
 @transaction.atomic

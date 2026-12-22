@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block title %}Selecciona el contexto adecuado · APUDIG{% endblock %}
+{% block page_title %}Contexto de trabajo{% endblock %}
+{% block content %}
+<section class="card mx-auto my-4" style="max-width:48rem" aria-labelledby="context-notice-title">
+  <div class="card-body p-4">
+    <div class="mb-3"><span class="avatar avatar-lg bg-primary-lt"><i class="ti ti-switch-horizontal fs-1" aria-hidden="true"></i></span></div>
+    {% if required_context == 'group' %}
+    <h1 class="h2" id="context-notice-title">Esta página pertenece a un grupo empresarial</h1>
+    <p>Actualmente estás trabajando en <strong>{{ active_company.name }}</strong>{% if active_store %}, sucursal {{ active_store.name }}{% endif %}.</p>
+    <p>Para abrir las consultas grupales, elige un grupo empresarial autorizado en el selector superior o pulsa <strong>Seleccionar grupo empresarial</strong>. Después, abre la opción correspondiente desde el menú del grupo.</p>
+    {% if not available_groups %}<p class="alert alert-info">Tu usuario no tiene grupos disponibles. Solicita al administrador una asignación de grupo y los permisos para las consultas que necesitas.</p>{% endif %}
+    {% else %}
+    <h1 class="h2" id="context-notice-title">Esta página requiere una empresa activa</h1>
+    <p>Actualmente estás trabajando en el grupo <strong>{{ active_company_group.name }}</strong>.</p>
+    <p>Para consultar o registrar operaciones de una empresa, selecciona su empresa y sucursal en el selector superior o pulsa <strong>Seleccionar empresa o sucursal</strong>. Después, abre la opción desde el menú de la empresa.</p>
+    {% if not available_accesses %}<p class="alert alert-info">Tu usuario no tiene empresas o sucursales disponibles. Solicita al administrador que revise tus accesos.</p>{% endif %}
+    {% endif %}
+    {% if cancelled_submission %}<p class="alert alert-warning">La solicitud no se procesó y no se guardaron cambios. Selecciona el contexto adecuado y vuelve a abrir el formulario antes de enviarlo.</p>{% endif %}
+    <div class="d-flex flex-wrap gap-2 mt-4">
+      {% if required_context == 'group' and available_groups or required_context == 'company' and available_accesses %}
+      <a class="btn btn-primary" href="{% url 'select_company' %}">{% if required_context == 'group' %}Seleccionar grupo empresarial{% else %}Seleccionar empresa o sucursal{% endif %}</a>
+      {% endif %}
+      <a class="btn btn-outline-secondary" href="{% if active_company_group %}{% url 'company_group_workspace' %}{% else %}{% url 'dashboard' %}{% endif %}">Volver a mi contexto actual</a>
+    </div>
+    <p class="text-muted small mt-3 mb-0">Cada contexto muestra únicamente la información que tu usuario tiene autorizada.</p>
+  </div>
+</section>
+{% endblock %}

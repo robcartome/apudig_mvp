@@ -1428,18 +1428,31 @@
     focusCartField(lineId, search ? 'quantity' : 'description');
   }
 
+  const commercialDialog = byId('product-commercial-dialog');
+  const commercialGroupPanel = commercialDialog.querySelector('[data-related-stock]');
+  let commercialLookup;
+  commercialDialog.addEventListener('close', () => {
+    if (commercialDialog.open) return;
+    commercialLookup = null;
+    commercialGroupPanel?.dispatchEvent(new CustomEvent('stock:product'));
+  });
+
   async function openProductCommercial(productId, view) {
     const line = state.cart.get(productId);
     if (!line) return;
+    const lookup = {};
+    commercialLookup = lookup;
+    commercialGroupPanel?.dispatchEvent(new CustomEvent('stock:product'));
     byId('product-commercial-title').textContent =
       view === 'prices' ? 'Listas de precios' : 'Stock por almacén';
     byId('product-commercial-subtitle').textContent = `${line.sku} · ${line.name}`;
     byId('product-commercial-content').innerHTML =
       '<div class="pos-no-results">Cargando información…</div>';
-    openDialog(byId('product-commercial-dialog'));
+    openDialog(commercialDialog);
     try {
       const url = endpoints.productCommercial.replace('{id}', encodeURIComponent(productId));
       const data = await api(url);
+      if (commercialLookup !== lookup || !commercialDialog.open) return;
       if (view === 'prices') {
         const rows = [
           {
@@ -1456,8 +1469,12 @@
         byId('product-commercial-content').innerHTML = data.product.tracks_inventory
           ? `<div class="pos-commercial-list">${data.warehouses.length ? data.warehouses.map((item) => `<div class="${item.is_current ? 'is-current' : ''}"><span><i class="ti ti-building-warehouse"></i><strong>${escapeHtml(item.warehouse)}</strong><small>${escapeHtml(item.store)}${item.is_current ? ' · Sucursal actual' : ''}</small></span><b>${fixed(item.quantity, 3)} ${escapeHtml(data.product.unit)}</b></div>`).join('') : '<div class="pos-no-results">No existen almacenes activos.</div>'}</div>`
           : '<div class="pos-no-results">Este producto o servicio no controla existencias.</div>';
+        if (data.product.tracks_inventory) {
+          commercialGroupPanel?.dispatchEvent(new CustomEvent('stock:product', {detail: productId}));
+        }
       }
     } catch (error) {
+      if (commercialLookup !== lookup || !commercialDialog.open) return;
       byId('product-commercial-content').innerHTML =
         `<div class="pos-form-error"><i class="ti ti-alert-circle"></i><span>${escapeHtml(error.message)}</span></div>`;
     }

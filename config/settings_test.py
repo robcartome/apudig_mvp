@@ -2,6 +2,9 @@
 
 from .settings import *  # noqa: F403
 
+# Tests use temporary local directories or mocked R2.
+PURCHASE_ORIGINALS_R2_BUCKET = ""
+
 
 DATABASES = {
     "default": {

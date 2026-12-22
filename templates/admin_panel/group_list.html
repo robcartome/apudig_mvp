@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Grupos empresariales — Administración{% endblock %}
+{% block page_title %}<h2 class="page-title">Administración</h2>{% endblock %}
+{% block content %}
+{% include "admin_panel/_tabs.html" %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+  <h3 class="h2 mb-0">Grupos empresariales</h3>
+  <a class="btn btn-primary" href="{% url 'users:group_create' %}"><i class="ti ti-plus me-1" aria-hidden="true"></i>Nuevo grupo</a>
+</div>
+<form method="get" class="row g-2 align-items-end mb-4" role="search" aria-label="Buscar grupos">
+  <div class="col-12 col-sm-6 col-md-4">
+    <label class="form-label" for="group-search">Buscar grupo</label>
+    <input id="group-search" type="search" name="q" value="{{ query }}" class="form-control" placeholder="Nombre del grupo" maxlength="120">
+  </div>
+  <div class="col-auto"><button type="submit" class="btn btn-outline-primary">Buscar</button></div>
+  {% if query %}<div class="col-auto"><a class="btn btn-ghost-secondary" href="{% url 'users:group_list' %}">Limpiar</a></div>{% endif %}
+</form>
+<div class="row g-3">
+  {% for group in page_obj %}
+  <div class="col-12 col-md-6 col-xl-4">
+    <article class="card h-100">
+      <div class="card-body">
+        <div class="d-flex align-items-start justify-content-between gap-2 mb-3">
+          <h4 class="card-title mb-0 text-break"><a href="{% url 'users:group_detail' group.pk %}">{{ group.name }}</a></h4>
+          {% if group.is_active %}<span class="badge bg-success-lt">Activo</span>{% else %}<span class="badge bg-secondary-lt">Inactivo</span>{% endif %}
+        </div>
+        <div class="d-flex flex-wrap gap-3 text-muted">
+          <span><i class="ti ti-building me-1" aria-hidden="true"></i>{{ group.company_total }} empresas</span>
+          <span><i class="ti ti-users me-1" aria-hidden="true"></i>{{ group.access_total }} accesos activos</span>
+        </div>
+      </div>
+      <div class="card-footer"><a class="btn btn-sm btn-outline-primary" href="{% url 'users:group_detail' group.pk %}">Configurar grupo</a></div>
+    </article>
+  </div>
+  {% empty %}
+  <div class="col-12"><div class="card card-body text-center text-muted py-5">
+    {% if query %}No se encontraron grupos para «{{ query }}».{% else %}Aún no hay grupos empresariales.{% endif %}
+  </div></div>
+  {% endfor %}
+</div>
+{% include "partials/pagination.html" %}
+{% endblock %}
