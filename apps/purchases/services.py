@@ -5,6 +5,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
+from apps.companies.models import Company
 from apps.core.models import AuditLog
 from apps.inventory.models import (Movement, MovementDetail, MovementOrigin,
                                    MovementStatus, MovementType, Product,
@@ -14,8 +15,9 @@ from apps.inventory.pricing import unit_value
 from apps.inventory.services import (confirm_movement, register_entry,
                                      register_exit)
 
+from .fiscal_identity import fiscal_key
 from .models import (PurchaseDocument, PurchaseDocumentLine,
-                     PurchaseDocumentReceiptMatch, PurchaseDocumentStatus)
+                     PurchaseDocumentReceiptMatch, PurchaseDocumentStatus, PurchaseMode, PurchasePaymentStatus)
 
 MONEY = Decimal("0.01")
 
@@ -238,7 +240,7 @@ def _replace_receipt_matches(document, receipt_movements):
         # PostgreSQL solo debe bloquear la fila de Movement, no el lado opcional.
         Movement.objects.select_for_update(of=("self",)).filter(
             pk__in=movement_ids
-        ).select_related("supplier")
+        ).order_by("pk").select_related("supplier", "warehouse")
     )
     if len(movements) != len(movement_ids):
         raise ValueError("Uno de los ingresos seleccionados no existe.")
@@ -247,6 +249,8 @@ def _replace_receipt_matches(document, receipt_movements):
             movement.type != MovementType.ENTRY
             or movement.status != MovementStatus.CONFIRMED
             or movement.store_id != document.store_id
+            or movement.warehouse_id is None
+            or movement.warehouse.store_id != document.store_id
             or movement.supplier_id != document.supplier_id
         ):
             raise ValueError("Los ingresos relacionados deben estar confirmados y pertenecer al mismo proveedor y sucursal.")
@@ -299,7 +303,7 @@ def reconcile_purchase_document_receipts(
     document = PurchaseDocument.objects.select_for_update().get(
         pk=document_id, company_id=company_id
     )
-    if document.document_status != PurchaseDocumentStatus.REGISTERED:
+    if document.mode != PurchaseMode.OPERATIONAL or document.document_status != PurchaseDocumentStatus.REGISTERED:
         raise ValueError("Solo se pueden conciliar recepciones de facturas registradas.")
     _replace_receipt_matches(document, receipt_movements)
     _audit(document, "RECONCILE_RECEIPT", reconciled_by)
@@ -317,6 +321,7 @@ def _audit(document, action, user=None):
             "company_id": str(document.company_id),
             "store_id": str(document.store_id),
             "status": document.document_status,
+            "mode": document.mode,
             "series": document.series,
             "number": document.number,
         },
@@ -399,9 +404,23 @@ def _update_current_purchase_prices(document):
             relation.save(update_fields=["purchase_price", "updated_at"])
 
 
+def _guard_local_identity(company_id, supplier, document_type, fields, *, exclude=None):
+    Company.objects.select_for_update().get(pk=company_id)
+    key = fiscal_key(supplier.document_number, document_type, fields.get("series"), fields.get("number"))
+    if key and PurchaseDocument.objects.filter(company_id=company_id, fiscal_key=key).exclude(pk=exclude).exists():
+        raise ValueError("Ya existe un comprobante con esos datos fiscales en la empresa compradora.")
+
+
 @transaction.atomic
 def create_purchase_document_draft(*, company_id, store, supplier, document_type, lines, created_by=None, **kwargs):
+    _guard_local_identity(company_id, supplier, document_type, kwargs)
     receipt_movements = kwargs.pop("receipt_movements", None)
+    if kwargs.get("mode") == PurchaseMode.DOCUMENTARY and (
+        receipt_movements or any(kwargs.get(name) for name in (
+            "warehouse", "register_inventory_movement", "purchase_order", "payment_method", "due_date", "inventory_receipt_date",
+        ))
+    ):
+        raise ValueError("El registro documentario solo admite datos del comprobante.")
     _validate_header(company_id, store, supplier, lines)
     _validate_warehouse(store, kwargs.get("warehouse"))
     _validate_purchase_order(company_id, store, supplier, kwargs.get("purchase_order"))
@@ -434,6 +453,7 @@ def create_purchase_document_draft(*, company_id, store, supplier, document_type
 
 @transaction.atomic
 def update_purchase_document_draft(document_id, *, company_id, store, supplier, document_type, lines, updated_by=None, **kwargs):
+    _guard_local_identity(company_id, supplier, document_type, kwargs, exclude=document_id)
     receipt_movements = kwargs.pop("receipt_movements", None)
     document = PurchaseDocument.objects.select_for_update().get(pk=document_id, company_id=company_id)
     if document.document_status != PurchaseDocumentStatus.DRAFT:
@@ -458,6 +478,11 @@ def update_purchase_document_draft(document_id, *, company_id, store, supplier, 
     for field, value in {**kwargs, **totals}.items():
         setattr(document, field, value)
     document.full_clean(exclude=("created_by",))
+    from .originals import _verify_supplier_xml, _xml_tree, storage_for_key
+    for attachment in document.originals.filter(removed_at__isnull=True, kind__in=("XML", "CDR")):
+        storage, key = storage_for_key(attachment.storage_key)
+        with storage.open(key, "rb") as original:
+            _verify_supplier_xml(_xml_tree(original.read()), attachment.kind, document)
     document.save()
     _replace_lines(document, normalized, calculated)
     _replace_receipt_matches(document, receipt_movements)
@@ -466,7 +491,7 @@ def update_purchase_document_draft(document_id, *, company_id, store, supplier, 
 
 
 @transaction.atomic
-def register_purchase_document(document_id, *, company_id, registered_by=None):
+def register_purchase_document(document_id, *, company_id, registered_by=None, robust_notifications=False):
     document = (
         PurchaseDocument.objects
         .select_related("warehouse", "supplier", "document_type")
@@ -480,6 +505,12 @@ def register_purchase_document(document_id, *, company_id, registered_by=None):
         raise ValueError("Solo se pueden registrar documentos en borrador.")
     if not document.lines.exists():
         raise ValueError("El documento debe tener al menos una linea.")
+    if document.mode == PurchaseMode.DOCUMENTARY:
+        document.document_status = PurchaseDocumentStatus.REGISTERED
+        document.payment_status = PurchasePaymentStatus.NOT_APPLICABLE
+        document.save(update_fields=["document_status", "payment_status", "updated_at"])
+        _audit(document, "REGISTER_DOCUMENTARY", registered_by)
+        return document
     inventory_lines = list(
         document.lines.select_related("product", "unit").filter(product__tracks_inventory=True)
     )
@@ -527,13 +558,17 @@ def register_purchase_document(document_id, *, company_id, registered_by=None):
     from .payment_services import ensure_document_installment
     ensure_document_installment(document)
     from .notification_providers import schedule_purchase_payable_notification_sync
-    schedule_purchase_payable_notification_sync(document)
+    if robust_notifications:
+        schedule_purchase_payable_notification_sync(document, robust=True)
+    else:
+        schedule_purchase_payable_notification_sync(document)
     _audit(document, "REGISTER", registered_by)
     return document
 
 
 @transaction.atomic
 def cancel_purchase_document(document_id, *, company_id, cancelled_by=None):
+    Company.objects.select_for_update().get(pk=company_id)
     document = PurchaseDocument.objects.select_for_update().get(pk=document_id, company_id=company_id)
     if document.document_status == PurchaseDocumentStatus.CANCELLED:
         return document
@@ -580,16 +615,27 @@ def cancel_purchase_document(document_id, *, company_id, cancelled_by=None):
         confirm_movement(reversal, confirmed_by=cancelled_by)
     document.document_status = PurchaseDocumentStatus.CANCELLED
     document.save(update_fields=["document_status", "updated_at"])
-    from .notification_providers import schedule_purchase_payable_notification_sync
-    schedule_purchase_payable_notification_sync(document)
+    if document.mode == PurchaseMode.OPERATIONAL:
+        from .notification_providers import schedule_purchase_payable_notification_sync
+        schedule_purchase_payable_notification_sync(document)
     _audit(document, "CANCEL", cancelled_by)
     return document
 
 
 @transaction.atomic
 def delete_purchase_document_draft(document_id, *, company_id, deleted_by=None):
+    from .models import PendingPurchaseOriginalDeletion
+    from .originals import delete_pending_original
+
     document = PurchaseDocument.objects.select_for_update().get(pk=document_id, company_id=company_id)
     if document.document_status != PurchaseDocumentStatus.DRAFT:
         raise ValueError("Solo se pueden eliminar documentos en borrador.")
+    keys = list(document.originals.values_list("storage_key", flat=True))
+    PendingPurchaseOriginalDeletion.objects.bulk_create([
+        PendingPurchaseOriginalDeletion(storage_key=key) for key in keys
+    ])
+    document.originals.all().delete()
     _audit(document, "DELETE", deleted_by)
     document.delete()
+    for key in keys:
+        transaction.on_commit(lambda key=key: delete_pending_original(key), robust=True)

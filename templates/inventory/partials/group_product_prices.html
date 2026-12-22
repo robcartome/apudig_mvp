@@ -1,0 +1,23 @@
+{% if remote_sale_prices %}
+<details class="card mb-3">
+  <summary class="card-body py-2 fw-semibold">Precios de venta en otras empresas del grupo</summary>
+  <div class="table-responsive"><table class="table table-sm table-vcenter mb-0">
+    <thead><tr><th scope="col">Empresa</th><th scope="col">SKU local</th><th scope="col">Precio base de venta</th></tr></thead>
+    <tbody>{% for row in remote_sale_prices %}
+      <tr><td>{{ row.company.name }}</td><td>{{ row.sku }}</td><td>PEN {{ row.price_sale|floatformat:2 }} / {{ row.unit.code }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</details>
+{% endif %}
+{% if recent_group_purchases %}
+<details class="card mb-3">
+  <summary class="card-body py-2 fw-semibold">Historial de precios de compra del grupo</summary>
+  <p class="px-3 small text-muted mb-2">Hasta tres líneas de compra recientes por empresa autorizada. Precio comercial antes de descuentos.</p>
+  {% include "purchases/partials/company_price_comparison.html" with price_rows=recent_group_purchases master=product.group_product %}
+  <form method="post" action="{% url 'select_company_group' product.company.group_id %}" class="p-3">
+    {% csrf_token %}<input type="hidden" name="destination" value="prices">
+    <input type="hidden" name="master" value="{{ product.group_product_id }}">
+    <button type="submit" class="btn btn-sm btn-outline-primary">Abrir historial completo del artículo</button>
+  </form>
+</details>
+{% endif %}

@@ -1,0 +1,36 @@
+{% extends 'inventory/group_catalog/base.html' %}
+{% block catalog_content %}
+<div class="d-flex flex-wrap justify-content-between gap-3 mb-3">
+  <div><h1 class="mb-1">Productos existentes pendientes</h1>
+    <p class="text-muted mb-0">Productos de tus empresas que todavía no están vinculados al catálogo maestro.</p></div>
+  {% if can_manage %}<a class="btn btn-primary align-self-start" href="{% url 'inventory:group_catalog_batch' %}">Carga masiva por empresa</a>{% endif %}
+</div>
+<div class="card card-body mb-3">
+  <p class="mb-1"><strong>Agregar al maestro</strong> permite publicar un producto existente, aunque ninguna otra empresa lo tenga aún.</p>
+  <p class="mb-0"><strong>Buscar coincidencias</strong> permite revisar productos de otras empresas o elegir un maestro ya creado. Un SKU compartido requiere comprobar también las características del artículo.</p>
+</div>
+{% include 'inventory/group_catalog/search.html' %}
+<div class="card table-responsive">
+  <table class="table table-vcenter card-table">
+    <thead><tr><th scope="col">Empresa</th><th scope="col">Producto</th><th scope="col">Unidad base</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead>
+    <tbody>
+    {% for product in page_obj %}
+    <tr><td>{{ product.company.name }}</td><td>{{ product }}</td><td>{{ product.unit.code }}</td><td>{{ product.active|yesno:'Activo,Inactivo' }}</td><td>
+      <div class="d-flex flex-wrap gap-2">
+        {% if product.catalog_selection_token %}
+        <form method="post" action="{% url 'inventory:group_master_create' %}" class="m-0">
+          {% csrf_token %}<input type="hidden" name="action" value="review">
+          <input type="hidden" name="selection" value="{{ product.catalog_selection_token }}">
+          <button type="submit" class="btn btn-sm btn-outline-primary">Agregar al maestro</button>
+        </form>
+        {% endif %}
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'inventory:group_product_candidates' product.pk %}">Buscar coincidencias</a>
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'inventory:group_product_link' product.pk %}">Vincular a un maestro</a>
+      </div>
+    </td></tr>
+    {% empty %}<tr><td colspan="5">No hay productos pendientes en tu alcance.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include 'inventory/group_catalog/pagination.html' %}
+{% endblock %}

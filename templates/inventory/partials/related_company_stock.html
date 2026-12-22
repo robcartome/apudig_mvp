@@ -1,0 +1,31 @@
+<p><strong>Disponibilidad en {{ group.name }}</strong></p>
+{% if report.rows %}
+<div class="related-stock-table">
+  <table class="table table-sm">
+    <thead><tr><th scope="col">Empresa / almacén</th><th scope="col">Físico</th><th scope="col">Comprometido</th><th scope="col">Disponible est.</th></tr></thead>
+    <tbody>
+      {% for row in report.rows %}
+      <tr>
+        <td><strong>{{ row.warehouse.store.company.name }}</strong><br>{{ row.warehouse.store.name }} · {{ row.warehouse.name }}{% if not row.normalized %}<br><small>Equivalencia pendiente</small>{% endif %}</td>
+        <td>{{ row.physical|floatformat:"-3" }} {{ row.product.unit.code }}</td>
+        <td>{{ row.committed|floatformat:"-3" }} {{ row.product.unit.code }}</td>
+        <td>{{ row.available|floatformat:"-3" }} {{ row.product.unit.code }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    {% if report.totals %}
+    <tfoot><tr>
+      <th scope="row">Total con equivalencia verificada</th>
+      <td>{{ report.totals.physical|floatformat:"-3" }} {{ report.master.unit.code }}</td>
+      <td>{{ report.totals.committed|floatformat:"-3" }} {{ report.master.unit.code }}</td>
+      <td>{{ report.totals.available|floatformat:"-3" }} {{ report.master.unit.code }}</td>
+    </tr></tfoot>
+    {% endif %}
+  </table>
+</div>
+<small>Consulta informativa. La venta usa el stock de su propio almacén.</small>
+{% elif report %}
+<p>No hay existencias ni compromisos para este producto en otras empresas del grupo.</p>
+{% else %}
+<p>Este artículo no tiene un vínculo de inventario activo con el catálogo maestro del grupo.</p>
+{% endif %}

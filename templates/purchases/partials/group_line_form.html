@@ -1,0 +1,12 @@
+<fieldset class="border rounded p-3 mb-3">
+  <legend class="h5">Línea</legend>
+  {{ line.non_field_errors }}
+  {% for field in line.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+  <div class="row g-2">
+    {% for field in line.visible_fields %}
+    <div class="col-12 col-md-4">
+      <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}
+    </div>
+    {% endfor %}
+  </div>
+</fieldset>

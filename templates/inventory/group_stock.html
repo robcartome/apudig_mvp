@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% block title %}Stock consolidado · {{ group.name }}{% endblock %}
+{% block content %}
+<main class="container py-4">
+  <nav aria-label="Grupo empresarial"><a href="{% url 'company_group_workspace' %}">{{ group.name }}</a></nav>
+  <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mt-2 mb-3">
+    <div>
+      <h1 class="mb-1">Stock consolidado</h1>
+      <p class="text-muted mb-0">Incluye almacenes activos de las empresas y sucursales autorizadas.</p>
+    </div>
+    {% if page_obj is not None %}<a class="btn btn-outline-primary" href="{% querystring format='xlsx' page=None %}"><i class="ti ti-download me-1" aria-hidden="true"></i>Exportar Excel</a>{% endif %}
+  </div>
+
+  <form method="get" class="card card-body mb-3" role="search" aria-label="Filtrar stock de grupo">
+    {{ form.master }}{{ form.master.errors }}
+    {% if selected_master %}<p class="mb-3 fw-semibold">Maestro seleccionado · {{ selected_master.name }}</p>{% endif %}
+    <div class="row g-2 align-items-end">
+      {% for field in form.visible_fields %}
+        <div class="col-12 col-md-6 col-xl">
+          <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}
+        </div>
+      {% endfor %}
+      <div class="col-12 col-xl-auto d-flex gap-2">
+        <button class="btn btn-primary" type="submit">Consultar</button>
+        {% if request.GET %}<a class="btn btn-outline-secondary" href="{% url 'inventory:group_stock' %}">Limpiar</a>{% endif %}
+      </div>
+    </div>
+  </form>
+
+  {% for item in groups %}
+  <section class="card mb-3" aria-labelledby="heading-{{ item.master.pk }}">
+    <div class="card-header d-flex flex-wrap justify-content-between gap-3">
+      <div>
+        <h2 class="card-title mb-1" id="heading-{{ item.master.pk }}">{{ item.master.name }}</h2>
+        <span class="text-muted">{% if item.master.sku %}{{ item.master.sku }} · {% endif %}Unidad canónica {{ item.master.unit.code }}</span>
+      </div>
+      {% if item.totals is not None %}
+      <dl class="d-flex flex-wrap gap-3 mb-0">
+        <div><dt class="small text-muted">Físico verificado</dt><dd class="fw-semibold mb-0">{{ item.totals.physical|floatformat:'-12' }}</dd></div>
+        <div><dt class="small text-muted">Comprometido</dt><dd class="fw-semibold mb-0">{{ item.totals.committed|floatformat:'-12' }}</dd></div>
+        <div><dt class="small text-muted">Disponible estimado</dt><dd class="fw-semibold mb-0">{{ item.totals.available|floatformat:'-12' }}</dd></div>
+      </dl>
+      {% else %}<span class="text-muted">Subtotal pendiente de equivalencias</span>{% endif %}
+    </div>
+    {% if item.pending %}<div class="card-body py-2 bg-yellow-lt small">{{ item.pending }} fila{{ item.pending|pluralize }} pendiente{{ item.pending|pluralize }} de equivalencia, fuera del subtotal.</div>{% endif %}
+    {% if item.rows %}
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead><tr><th scope="col">Empresa / sucursal</th><th scope="col">Almacén</th><th scope="col">Producto local</th><th scope="col">Unidad</th><th scope="col" class="text-end">Físico</th><th scope="col" class="text-end">Comprometido</th><th scope="col" class="text-end">Disponible</th><th scope="col" class="text-end">Físico en {{ item.master.unit.code }}</th></tr></thead>
+        <tbody>
+        {% for row in item.rows %}
+          <tr>
+            <td>{{ row.warehouse.store.company.name }}<div class="text-muted small">{{ row.warehouse.store.name }}</div></td>
+            <td>{{ row.warehouse.name }}</td>
+            <td>{{ row.product.name }}<div class="text-muted small">{{ row.product.sku }}{% if not row.product.active %} · Inactivo{% endif %}</div></td>
+            <td>{{ row.product.unit.code }}</td>
+            <td class="text-end">{{ row.physical|floatformat:'-12' }}</td>
+            <td class="text-end">{{ row.committed|floatformat:'-12' }}</td>
+            <td class="text-end">{{ row.available|floatformat:'-12' }}</td>
+            <td class="text-end">{% if row.normalized is not None %}{{ row.normalized.physical|floatformat:'-12' }}{% else %}<span class="badge bg-yellow-lt">Pendiente</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<div class="card-body text-muted">Sin existencias ni compromisos registrados en este ámbito.</div>{% endif %}
+  </section>
+  {% empty %}
+  {% if page_obj is not None %}<div class="card card-body text-muted">No hay productos maestros vinculados para estos filtros.</div>{% endif %}
+  {% endfor %}
+  {% if groups %}<p class="text-muted small">Disponible estimado = físico menos cantidades de ventas en borrador configuradas para mover stock.</p>{% endif %}
+  {% include 'partials/pagination.html' %}
+</main>
+{% endblock %}

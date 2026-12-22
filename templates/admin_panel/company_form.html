@@ -14,6 +14,36 @@
   </div>
 </div>
 
+{% if request.user.is_superuser and company %}
+<section class="card mb-3" aria-labelledby="company-group-title">
+  <div class="card-body">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div>
+        <h4 id="company-group-title" class="card-title mb-1">Grupo empresarial</h4>
+        {% if company.group_id %}
+        <span>{{ company.group.name }}</span>
+        {% if not company.group.is_active %}<span class="badge bg-secondary-lt ms-1">Inactivo</span>{% endif %}
+        {% else %}<span class="text-muted">Empresa independiente</span>{% endif %}
+      </div>
+      {% if company.group_id %}<a class="btn btn-outline-primary" href="{% url 'users:group_detail' company.group_id %}">Configurar grupo</a>{% endif %}
+    </div>
+    {% if membership_form %}
+      {% if membership_form.group.field.queryset or membership_form.errors %}
+      <form method="post" class="row g-2 align-items-end mt-2">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="assign_company_group">
+        <div class="col-12 col-sm-7 col-lg-5">
+          <label class="form-label" for="{{ membership_form.group.id_for_label }}">Asignar grupo activo</label>
+          {{ membership_form.group }}{{ membership_form.group.errors }}
+        </div>
+        <div class="col-auto"><button class="btn btn-outline-primary" type="submit">Asignar grupo</button></div>
+      </form>
+      {% else %}<a class="btn btn-outline-primary mt-2" href="{% url 'users:group_create' %}">Crear grupo</a>{% endif %}
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
 <form method="post" enctype="multipart/form-data" novalidate>
   {% csrf_token %}
 

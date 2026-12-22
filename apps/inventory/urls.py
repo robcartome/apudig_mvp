@@ -1,6 +1,10 @@
 from django.urls import path
 
-from .views.masters import product_code_preview
+from .views import group_catalog, group_stock
+from .views.operational_group_stock import operational_group_stock, related_company_stock
+from .views.group_movements import group_movement_list
+from .views.group_traceability import group_traceability
+from .views.masters import product_code_preview, product_master_picker, product_master_reactivate
 from .views import (
     family_list, family_create, family_update, family_delete,
     admin_panel,
@@ -42,6 +46,18 @@ from .views import (
 app_name = "inventory"
 
 urlpatterns = [
+    path("grupo/trazabilidad/", group_traceability, name="group_traceability"),
+    path("grupo/movimientos/", group_movement_list, name="group_movement_list"),
+    path("grupo/stock/", group_stock.group_stock, name="group_stock"),
+    path("grupo/catalogo/", group_catalog.catalog, name="group_catalog"),
+    path("grupo/catalogo/nuevo/", group_catalog.master_form, name="group_master_create"),
+    path("grupo/catalogo/carga-masiva/", group_catalog.batch_publish, name="group_catalog_batch"),
+    path("grupo/catalogo/<uuid:pk>/", group_catalog.master_detail, name="group_master_detail"),
+    path("grupo/catalogo/<uuid:pk>/editar/", group_catalog.master_form, name="group_master_edit"),
+    path("grupo/catalogo/<uuid:pk>/incorporar/", group_catalog.incorporation_destination, name="group_incorporation_destination"),
+    path("grupo/productos/pendientes/", group_catalog.unlinked_products, name="group_unlinked_products"),
+    path("grupo/productos/<uuid:pk>/candidatos/", group_catalog.candidates, name="group_product_candidates"),
+    path("grupo/productos/<uuid:pk>/vinculo/", group_catalog.product_link, name="group_product_link"),
     path("api/products/code-preview/", product_code_preview, name="api_product_code_preview"),
     path("import/<str:entity>/", bulk_import, name="bulk_import"),
     path("import/<str:entity>/template/", bulk_import_template, name="bulk_import_template"),
@@ -51,6 +67,7 @@ urlpatterns = [
     path("api/products/",        product_search,       name="api_product_search"),
     path("api/products/stock/",  product_stock,        name="api_product_stock"),
     path("api/products/stock-by-warehouse/", product_stock_by_warehouse, name="api_product_stock_by_warehouse"),
+    path("api/products/<uuid:pk>/related-stock/", related_company_stock, name="api_related_company_stock"),
     path("api/products/create/", product_quick_create, name="api_product_create"),
     path("api/price-list/<uuid:pk>/prices/", price_list_prices, name="api_price_list_prices"),
     path("api/suppliers/",       supplier_search,      name="api_supplier_search"),
@@ -124,7 +141,11 @@ urlpatterns = [
     # Products
     path("products/", product_list, name="product_list"),
     path("products/new/", product_create, name="product_create"),
+    path("products/new/catalog/", product_master_picker, name="product_master_picker"),
+    path("products/new/catalog/<uuid:master_pk>/", product_create, name="product_from_master"),
+    path("products/new/catalog/<uuid:master_pk>/reactivate/<uuid:pk>/", product_master_reactivate, name="product_master_reactivate"),
     path("products/<uuid:pk>/", product_detail, name="product_detail"),
+    path("products/<uuid:pk>/group-stock/", operational_group_stock, name="operational_group_stock"),
     path("products/<uuid:pk>/status/", product_set_active, name="product_set_active"),
     path("products/<uuid:pk>/edit/", product_update, name="product_update"),
     path("products/<uuid:pk>/delete/", product_delete, name="product_delete"),

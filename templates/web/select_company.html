@@ -5,7 +5,7 @@
 <div class="container container-tight py-4">
   <div class="text-center mb-4">
     <h1 class="fw-bold text-primary">APUDIG</h1>
-    <p class="text-muted">Selecciona la empresa y sucursal para continuar</p>
+    <p class="text-muted">{% if group_options %}Selecciona tu contexto de trabajo{% else %}Selecciona la empresa y sucursal para continuar{% endif %}</p>
   </div>
 
   <div class="card card-md">
@@ -46,6 +46,20 @@
           </button>
         </div>
       </form>
+      {% endif %}
+
+      {% if group_options %}
+      <div class="border-top mt-4 pt-3">
+        <h2 class="h3">Grupos empresariales</h2>
+        <p class="text-muted small">Consulta compras, ventas, stock y productos maestros de tus empresas autorizadas. Puedes volver a una empresa desde el selector superior.</p>
+        {% if active_company_group %}<p class="badge bg-primary-lt">Grupo activo · {{ active_company_group.name }}</p>{% endif %}
+        {% for group in group_options %}
+        <form method="post" action="{% url 'select_company_group' group.pk %}" class="mb-2">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline-primary w-100">{{ group.name }}</button>
+        </form>
+        {% endfor %}
+      </div>
       {% endif %}
 
       <div class="text-center mt-3">

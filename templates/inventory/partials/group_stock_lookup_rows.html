@@ -1,0 +1,13 @@
+<h4 class="h5">{{ label }}</h4>
+{% if rows %}
+<div class="table-responsive mb-3"><table class="table table-sm table-vcenter">
+  <thead><tr><th scope="col">Empresa / sucursal / almacén</th><th scope="col">SKU / unidad</th>
+    <th scope="col" class="text-end">Físico</th><th scope="col" class="text-end">Comprometido</th><th scope="col" class="text-end">Disponible</th>{% if master %}<th scope="col">Equivalencia</th>{% endif %}</tr></thead>
+  <tbody>{% for row in rows %}<tr>
+    <td>{{ row.warehouse.store.company.name }} · {{ row.warehouse.store.name }}<div class="small text-muted">{{ row.warehouse.name }}</div></td>
+    <td>{{ row.product.sku }} · {{ row.product.unit.code }}</td>
+    <td class="text-end">{{ row.physical|floatformat:"-6" }}</td><td class="text-end">{{ row.committed|floatformat:"-6" }}</td><td class="text-end">{{ row.available|floatformat:"-6" }}</td>
+    {% if master %}<td>{% if row.normalized is not None %}× {{ row.product.group_factor|floatformat:"-6" }} {{ master.unit.code }}{% else %}<span class="badge bg-yellow-lt">Pendiente</span>{% endif %}</td>{% endif %}
+  </tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<p class="text-muted small">Sin registros de stock o compromisos en esta sección.</p>{% endif %}

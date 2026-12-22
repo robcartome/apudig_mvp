@@ -9,6 +9,7 @@ from django.dispatch import receiver
 from django.conf import settings
 from django.db import models, transaction
 from django.db.models import Max, Q
+from django.db.models.functions import Trim, Upper
 from django.utils import timezone
 
 from apps.core.managers import CompanyScopedManager, CompanyScopedQuerySet
@@ -187,8 +188,10 @@ class PriceList(TimeStampedModel):
 
 class ProductQuerySet(CompanyScopedQuerySet):
     def update(self, **kwargs):
-        if {"sku", "company", "company_id"}.intersection(kwargs):
+        if {"sku", "company", "company_id", "group_product", "group_product_id", "group_factor", "group_factor_evidence"}.intersection(kwargs):
             raise ValidationError("Para cambiar la identidad usa product.save() y sus validaciones.")
+        if {"active", "unit", "unit_id"}.intersection(kwargs):
+            raise ValidationError("Cambia el estado o la unidad de un producto vinculado mediante su formulario.")
         return super().update(**kwargs)
 
     def bulk_create(self, objs, **kwargs):
@@ -204,6 +207,74 @@ class ProductQuerySet(CompanyScopedQuerySet):
 class ProductManager(CompanyScopedManager):
     def get_queryset(self):
         return ProductQuerySet(self.model, using=self._db)
+
+
+class GroupProductQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError("Edita el maestro mediante el servicio de catálogo.")
+
+    def bulk_create(self, objs, **kwargs):
+        raise ValidationError("Crea los maestros mediante el servicio de catálogo.")
+
+
+class GroupProduct(TimeStampedModel):
+    objects = GroupProductQuerySet.as_manager()
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    group = models.ForeignKey("companies.CompanyGroup", on_delete=models.PROTECT, related_name="master_products", editable=False)
+    name = models.CharField("nombre", max_length=500)
+    description = models.CharField("descripción", max_length=1000, blank=True)
+    brand_name = models.CharField("marca canónica", max_length=255, blank=True)
+    model = models.CharField("modelo", max_length=200, blank=True)
+    specification = models.CharField("características y medidas", max_length=500, blank=True)
+    manufacturer_code = models.CharField("código de fabricante", max_length=100, blank=True)
+    barcode = models.CharField("código de barras", max_length=100, blank=True)
+    sku = models.CharField("SKU maestro", max_length=100, blank=True)
+    unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="group_products", verbose_name="unidad canónica")
+    active = models.BooleanField("activo", default=True)
+    identity_signature = models.CharField(max_length=64, editable=False)
+
+    class Meta:
+        db_table = "inventory_group_products"
+        ordering = ("name", "pk")
+        constraints = [
+            models.UniqueConstraint("group", Upper(Trim("sku")), condition=~Q(sku=""), name="uniq_group_product_sku"),
+            models.UniqueConstraint(fields=("group", "identity_signature"), name="uniq_group_product_identity"),
+        ]
+
+    def __str__(self):
+        return f"{self.sku} · {self.name}" if self.sku else self.name
+
+    def clean(self):
+        super().clean()
+        from .group_matching import master_signature, normalize_sku
+
+        self.sku = normalize_sku(self.sku)
+        self.identity_signature = master_signature(self)
+        old = type(self).objects.filter(pk=self.pk).first()
+        if old and old.group_id != self.group_id:
+            raise ValidationError("El grupo de un producto maestro es fijo.")
+        if old and (old.unit_id != self.unit_id or (old.active and not self.active)) and old.local_products.exists():
+            raise ValidationError("Desvincula los productos locales antes de cambiar la unidad o desactivar el maestro.")
+
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        from apps.companies.models import CompanyGroup
+        from .group_matching import master_signature, normalize_sku
+
+        group = CompanyGroup.objects.select_for_update().get(pk=self.group_id)
+        if not group.is_active:
+            raise ValidationError("El grupo empresarial está inactivo.")
+        if kwargs.get("update_fields") is not None:
+            raise ValidationError("Guarda la ficha maestra completa para conservar su identidad.")
+        self.sku = normalize_sku(self.sku)
+        self.identity_signature = master_signature(self)
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
+@receiver(pre_delete, sender=GroupProduct)
+def protect_group_product(sender, instance, **kwargs):
+    raise ProtectedError("Desactiva el producto maestro para conservar su historial.", [instance])
 
 
 class Product(TimeStampedModel):
@@ -242,6 +313,11 @@ class Product(TimeStampedModel):
     category = models.ForeignKey(Category, on_delete=models.SET_NULL, null=True, blank=True, related_name="products")
     brand = models.ForeignKey(Brand, on_delete=models.SET_NULL, null=True, blank=True, related_name="products")
     unit = models.ForeignKey(Unit, on_delete=models.PROTECT, related_name="products")
+    group_product = models.ForeignKey(
+        GroupProduct, on_delete=models.PROTECT, related_name="local_products", null=True, blank=True, editable=False,
+    )
+    group_factor = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True, editable=False)
+    group_factor_evidence = models.CharField(max_length=500, blank=True, default="", editable=False)
     active = models.BooleanField(default=True)
     tracks_inventory = models.BooleanField(
         default=True,
@@ -252,6 +328,15 @@ class Product(TimeStampedModel):
         db_table = "products"
         ordering = ["name"]
         unique_together = (("company", "sku"),)
+        constraints = [
+            models.UniqueConstraint(fields=("company", "group_product"), condition=Q(active=True, group_product__isnull=False), name="uniq_active_company_group_product"),
+            models.CheckConstraint(condition=Q(group_product__isnull=True) | Q(company__isnull=False), name="group_product_requires_company"),
+            models.CheckConstraint(
+                condition=(Q(group_factor__isnull=True, group_factor_evidence="") | (
+                    Q(group_product__isnull=False, group_factor__isnull=False, group_factor__gt=0) & ~Q(group_factor_evidence="")
+                )), name="group_product_valid_equivalence",
+            ),
+        ]
         indexes = [
             models.Index(
                 fields=("company", "barcode"),
@@ -278,7 +363,7 @@ class Product(TimeStampedModel):
 
     @property
     def deletion_blocked(self):
-        return any(value for name, value in self.__dict__.items() if name.startswith("has_operation_") or name == "has_stock_usage")
+        return bool(self.group_product_id) or any(value for name, value in self.__dict__.items() if name.startswith("has_operation_") or name == "has_stock_usage")
 
     def __str__(self) -> str:
         return f"[{self.sku}] {self.name}"
@@ -344,6 +429,30 @@ class Product(TimeStampedModel):
             )
             if url
         ]
+
+
+class ProductReferencePrice(models.Model):
+    """A published PEN price per canonical unit, with its original calculation."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    group = models.ForeignKey("companies.CompanyGroup", on_delete=models.PROTECT)
+    master = models.ForeignKey(GroupProduct, on_delete=models.PROTECT)
+    destination = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="group_price_references")
+    source_line = models.ForeignKey("purchases.PurchaseDocumentLine", on_delete=models.PROTECT)
+    amount = models.DecimalField(max_digits=36, decimal_places=8)
+    snapshot = models.JSONField()
+    published_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    published_at = models.DateTimeField(auto_now_add=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("destination",), condition=models.Q(closed_at__isnull=True),
+                name="uniq_open_group_product_reference",
+            ),
+        ]
+        ordering = ["-published_at", "-pk"]
 
 
 class ProductSupplier(TimeStampedModel):
@@ -842,6 +951,12 @@ class MovementDetail(models.Model):
         if self.physical_quantity is None:
             return None
         return Decimal(str(self.physical_quantity)) - Decimal(str(self.quantity))
+
+
+class ManualMovementSubmission(models.Model):
+    id = models.UUIDField(primary_key=True, editable=False)
+    movement = models.OneToOneField(Movement, null=True, on_delete=models.SET_NULL, related_name="manual_submission")
+    created_at = models.DateTimeField(auto_now_add=True)
 
 
 class MovementAuditLog(models.Model):

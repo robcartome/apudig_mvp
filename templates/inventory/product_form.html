@@ -29,6 +29,28 @@
 {% elif form.errors or unit_formset.errors or supplier_formset.errors %}
   {% include "components/form_errors_alert.html" %}
 {% endif %}
+{% if can_use_catalog %}
+<section class="card mb-3" aria-labelledby="product-group-catalog-title">
+  <div class="card-body">
+    <h3 class="card-title mb-2" id="product-group-catalog-title">Catálogo del grupo</h3>
+    {% if incorporation_master %}
+    <div>{{ incorporation_master.name }} · {{ incorporation_master.unit.code }}</div>
+    {% if incorporation_master.sku %}<div class="form-hint">SKU sugerido del maestro: {{ incorporation_master.sku }}</div>{% endif %}
+    <p class="form-hint mb-2">Completa el SKU, la unidad base y los precios de la empresa activa. El producto empieza con existencias en cero y equivalencia pendiente.</p>
+    <a href="{% url 'inventory:product_master_picker' %}">Elegir otro maestro</a>
+    {% else %}
+    <a class="btn btn-outline-primary" href="{% url 'inventory:product_master_picker' %}"><i aria-hidden="true" class="ti ti-search me-1"></i>Buscar en el catálogo del grupo</a>
+    {% if can_create_group_master %}
+    <label class="form-check mt-3 mb-1">
+      <input class="form-check-input" type="checkbox" name="create_group_master" {% if create_group_master %}checked{% endif %}>
+      <span class="form-check-label">Crear también un maestro de grupo</span>
+    </label>
+    <p class="form-hint mb-0">Comparte la descripción del producto y su unidad base con el grupo. El SKU y los precios se guardan en esta empresa.</p>
+    {% endif %}
+    {% endif %}
+  </div>
+</section>
+{% endif %}
 <div class="row">
 
   <!-- Columna principal -->

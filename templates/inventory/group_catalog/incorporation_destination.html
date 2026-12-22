@@ -1,0 +1,21 @@
+{% extends 'inventory/group_catalog/base.html' %}
+{% block catalog_content %}
+<h1>Incorporar {{ master.name }}</h1>
+{% if accesses %}
+<form method="post" class="card card-body">
+  {% csrf_token %}
+  <div class="row g-3 align-items-end">
+    <div class="col-sm-8">
+      <label for="destination-access" class="form-label">Empresa o sucursal de destino</label>
+      <select id="destination-access" class="form-select" name="access_id" required>
+        <option value="">Selecciona el destino</option>
+        {% for access in accesses %}<option value="{{ access.pk }}">{{ access.company.name }}{% if access.store %} · {{ access.store.name }}{% endif %}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-auto"><button type="submit" class="btn btn-primary">Continuar al alta local</button></div>
+  </div>
+</form>
+{% else %}
+<div class="alert alert-info" role="status">No tienes un destino operativo autorizado para incorporar este producto.</div>
+{% endif %}
+{% endblock %}

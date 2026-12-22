@@ -28,6 +28,17 @@ class PurchasePaymentStatus(models.TextChoices):
     UNPAID = "UNPAID", "No pagado"
     PARTIALLY_PAID = "PARTIALLY_PAID", "Parcialmente pagado"
     PAID = "PAID", "Pagado"
+    NOT_APPLICABLE = "NOT_APPLICABLE", "No aplica"
+
+
+class PurchaseMode(models.TextChoices):
+    OPERATIONAL = "OPERATIONAL", "Operativa"
+    DOCUMENTARY = "DOCUMENTARY", "Documentaria"
+
+
+class RecipientVerification(models.TextChoices):
+    MANUAL = "MANUAL", "Captura manual"
+    XML_MATCH = "XML_MATCH", "Coincidencia con XML"
 
 
 class PurchaseTaxType(models.TextChoices):
@@ -271,6 +282,11 @@ class PurchaseDocument(TimeStampedModel):
     objects = CompanyScopedManager()
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    mode = models.CharField(max_length=12, choices=PurchaseMode.choices, default=PurchaseMode.OPERATIONAL, editable=False)
+    recipient_ruc = models.CharField(max_length=11, blank=True, editable=False)
+    recipient_verification = models.CharField(max_length=12, choices=RecipientVerification.choices, blank=True, editable=False)
+    fiscal_key = models.CharField(max_length=120, null=True, editable=False)
+    group_submission_id = models.UUIDField(null=True, unique=True, editable=False)
     company = models.ForeignKey(
         "companies.Company", on_delete=models.CASCADE, related_name="purchase_documents"
     )
@@ -348,6 +364,7 @@ class PurchaseDocument(TimeStampedModel):
             ),
         ]
         constraints = [
+            models.UniqueConstraint(fields=("company", "fiscal_key"), name="uniq_company_purchase_fiscal_key"),
             models.UniqueConstraint(
                 fields=("company", "supplier", "document_type", "series", "number"),
                 condition=~models.Q(number=""),
@@ -393,6 +410,10 @@ class PurchaseDocument(TimeStampedModel):
         return f"{self.document_type.code} {reference} - {self.supplier_name}".strip()
 
     @property
+    def is_documentary(self):
+        return self.mode == PurchaseMode.DOCUMENTARY
+
+    @property
     def is_expense(self):
         """Identifica documentos creados desde el flujo separado de gastos."""
         lines = self.lines.all()
@@ -400,6 +421,8 @@ class PurchaseDocument(TimeStampedModel):
 
     @property
     def delivery_status(self):
+        if self.is_documentary:
+            return PurchaseDeliveryStatus.NOT_APPLICABLE
         """Estado calculado desde conciliaciones de ingresos, no desde el pago."""
         inventory_lines = [
             line for line in self.lines.all()
@@ -422,6 +445,41 @@ class PurchaseDocument(TimeStampedModel):
     @property
     def delivery_status_label(self):
         return PurchaseDeliveryStatus(self.delivery_status).label
+
+
+class PurchaseAttachmentKind(models.TextChoices):
+    PDF = "PDF", "PDF original"
+    XML = "XML", "XML del comprobante"
+    CDR = "CDR", "CDR (XML)"
+    IMG = "IMG", "Imagen del comprobante"
+
+
+class PurchaseAttachment(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    document = models.ForeignKey(PurchaseDocument, on_delete=models.PROTECT, related_name="originals")
+    kind = models.CharField(max_length=3, choices=PurchaseAttachmentKind.choices)
+    original_name = models.CharField(max_length=255)
+    storage_key = models.CharField(max_length=150, unique=True, editable=False)
+    content_type = models.CharField(max_length=30)
+    size = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    removed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("document", "sha256"), name="uniq_purchase_original_content"),
+            models.UniqueConstraint(
+                fields=("document", "kind"), condition=models.Q(removed_at__isnull=True),
+                name="uniq_active_purchase_original_kind",
+            ),
+        ]
+        ordering = ["kind", "pk"]
+
+
+class PendingPurchaseOriginalDeletion(models.Model):
+    storage_key = models.CharField(max_length=150, primary_key=True)
 
 
 class PurchaseDocumentLine(models.Model):

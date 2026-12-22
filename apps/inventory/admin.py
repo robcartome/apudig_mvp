@@ -94,6 +94,8 @@ class PriceListAdmin(admin.ModelAdmin):
 class ProductAdmin(GlobalClassificationAdmin):
     def get_readonly_fields(self, request, obj=None):
         from .product_codes import has_product_operations
+        if obj and obj.group_product_id:
+            return ("sku", "company", "unit") if has_product_operations(obj) else ("company", "unit")
         return ("sku", "company") if obj and has_product_operations(obj) else ()
 
     def is_protected(self, obj):

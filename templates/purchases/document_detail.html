@@ -1,13 +1,15 @@
 {% extends "base.html" %}{% load table_actions %}
-{% load formatters %}
+{% load formatters static %}
 {% block title %}Compra {{ purchase_document.series }}-{{ purchase_document.number }} - APUDIG{% endblock %}
 {% block page_title %}
 <h2 class="page-title">Documento de compra</h2>
 {% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/purchases/document-detail.css' %}">{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="purchase-detail-actions mb-3">
   <a href="{% url 'purchases:document_list' %}">Volver a documentos</a>
-  <div class="d-flex gap-2">
+  {% if purchase_document.is_documentary %}<span class="badge bg-blue-lt ms-2">Registro documentario</span>{% endif %}
+  <div class="purchase-detail-actions">
     {% if purchase_document.document_status == 'DRAFT' and can_manage_purchase_documents %}<a
       href="{% url 'purchases:document_edit' purchase_document.pk %}"
       class="btn btn-primary btn-sm"
@@ -65,20 +67,20 @@
       </button>
     </form>
     {% endif %}
-    {% if purchase_document.document_status == 'REGISTERED' and payment_summary.balance > 0 and can_manage_purchase_documents %}
+    {% if purchase_document.document_status == 'REGISTERED' and payment_summary.available > 0 and can_manage_purchase_documents %}
     <a
       href="{% url 'purchases:payment_create' purchase_document.pk %}"
       class="btn btn-primary btn-sm"
       ><i class="ti ti-cash me-1"></i>Registrar pago</a
     >
 {% endif %}
-{% if purchase_document.document_status == 'REGISTERED' and payment_summary.paid == 0 and can_manage_purchase_documents %}<a
+{% if not purchase_document.is_documentary and purchase_document.document_status == 'REGISTERED' and payment_summary.paid == 0 and can_manage_purchase_documents %}<a
       href="{% url 'purchases:installment_schedule' purchase_document.pk %}"
       class="btn btn-outline-primary btn-sm"
       ><i class="ti ti-calendar-dollar me-1"></i>Programar cuotas</a
     >
 {% endif %}
-{% if purchase_document.document_status == 'REGISTERED' and can_manage_purchase_documents %}<a
+{% if not purchase_document.is_documentary and purchase_document.document_status == 'REGISTERED' and can_manage_purchase_documents %}<a
       href="{% url 'purchases:landed_cost_create' purchase_document.pk %}"
       class="btn btn-outline-primary btn-sm"
       ><i class="ti ti-truck-delivery me-1"></i>Agregar costo adicional</a
@@ -86,75 +88,29 @@
 {% endif %}
   </div>
 </div>
-<div class="row">
-  <div class="col-md-6 mb-3">
-    <div class="card h-100">
-      <div class="card-header"><h3 class="card-title">Comprobante</h3></div>
-      <div class="card-body">
-        <dl class="row mb-0">
-          <dt class="col-5">Documento</dt>
-          <dd class="col-7">
-            {{ purchase_document.document_type.name }} {{ purchase_document.series }}-{{ purchase_document.number }}
-          </dd>
-          <dt class="col-5">Emision</dt>
-          <dd class="col-7">{{ purchase_document.issue_date|date:"d/m/Y" }}</dd>
-          <dt class="col-5">Vencimiento</dt>
-          <dd class="col-7">
-            {{ purchase_document.due_date|date:"d/m/Y"|default:"-" }}
-          </dd>
-          <dt class="col-5">Fecha de creacion</dt>
-          <dd class="col-7">
-            {{ purchase_document.created_at|date:"d/m/Y H:i" }}
-          </dd>
-          <dt class="col-5">Condicion de pago</dt>
-          <dd class="col-7">
-            {{ purchase_document.payment_method|default:"â€”" }}
-          </dd>
-          <dt class="col-5">Moneda</dt>
-          <dd class="col-7">{{ purchase_document.currency|currency_symbol }}</dd>
-          {% if purchase_document.currency != 'PEN' %}
-          <dt class="col-5">Tipo de cambio</dt>
-          <dd class="col-7">{{ purchase_document.exchange_rate }}</dd>
-          {% endif %}
-          <dt class="col-5">Estado documental</dt>
-          <dd class="col-7">
-            {{ purchase_document.get_document_status_display }}
-          </dd>
-          <dt class="col-5">Estado de pago</dt>
-          <dd class="col-7">
-            {{ purchase_document.get_payment_status_display }}
-          </dd>
-          <dt class="col-5">Estado de recepciÃ³n</dt>
-          <dd class="col-7">
-            {% include "components/status_badge.html" with status=purchase_document.delivery_status label=purchase_document.delivery_status_label %}
-          </dd>
-          <dt class="col-5">Inventario</dt>
-          <dd class="col-7">
-            {% if purchase_document.register_inventory_movement %}Generar
-            recepcion{% else %}Sin afectacion automatica{% endif %}
-          </dd>
-          {% if purchase_document.warehouse %}
-          <dt class="col-5">Almacen</dt>
-          <dd class="col-7">{{ purchase_document.warehouse }}</dd>
-          {% endif %}
-        </dl>
-      </div>
-    </div>
+{% include "purchases/partials/document_overview.html" %}
+{% include "purchases/partials/document_original_status.html" %}
+<section class="card mb-3">
+  <div class="card-header"><h2 class="card-title">Datos del registro</h2></div>
+  <div class="card-body">
+    <dl class="purchase-overview__facts purchase-registration-facts mb-0">
+      <div><dt>Fecha de creación</dt><dd>{{ purchase_document.created_at|date:"d/m/Y H:i" }}</dd></div>
+      <div><dt>Condición de pago</dt><dd>{{ purchase_document.payment_method|default:"—" }}</dd></div>
+      <div><dt>Moneda</dt><dd>{{ purchase_document.currency }}</dd></div>
+      {% if purchase_document.currency != 'PEN' %}
+      <div><dt>Tipo de cambio</dt><dd>{{ purchase_document.exchange_rate }}</dd></div>
+      {% endif %}
+      <div><dt>Inventario</dt><dd>{% if purchase_document.register_inventory_movement %}Con recepción automática{% else %}Sin recepción automática{% endif %}</dd></div>
+      {% if purchase_document.warehouse %}
+      <div><dt>Almacén</dt><dd>{{ purchase_document.warehouse }}</dd></div>
+      {% endif %}
+    </dl>
   </div>
-  <div class="col-md-6 mb-3">
-    <div class="card h-100">
-      <div class="card-header"><h3 class="card-title">Proveedor</h3></div>
-      <div class="card-body">
-        <h3>{{ purchase_document.supplier_name }}</h3>
-        <div>{{ purchase_document.supplier_document_number }}</div>
-        <div class="text-muted">{{ purchase_document.supplier_address }}</div>
-      </div>
-    </div>
-  </div>
-</div>
+</section>
 <div class="card mb-3">
+  <div class="card-header"><h2 class="card-title">Artículos del comprobante</h2></div>
   <div class="table-responsive">
-    <table class="table table-sm card-table">
+    <table class="table table-sm card-table purchase-item-table">
       <thead>
         <tr>
           <th>#</th>
@@ -172,22 +128,22 @@
       <tbody>
         {% for row in landed_rows %}
         <tr>
-          <td>{{ row.line.position }}</td>
-          <td>
+          <td class="purchase-item-index">{{ row.line.position }}</td>
+          <td class="purchase-item-title">
             {% if row.line.product %}{{ row.line.product }}{% else %}{{ row.line.purchase_category }}{% endif %}
           </td>
-          <td>{{ row.line.description }}</td>
-          <td>
+          <td class="purchase-item-description">{{ row.line.description }}</td>
+          <td data-label="Unidad">
             {% if row.line.product %}{{ row.line.unit_code }}{% else %}â€”{% endif %}
           </td>
-          <td class="text-end">{{ row.line.quantity|smart_number }}</td>
-          <td class="text-end">{{ row.line.unit_price|floatformat:2 }}</td>
-          <td class="text-end">{{ row.line.price_unit|floatformat:2 }}</td>
-          <td class="text-end">{{ row.allocated|floatformat:2 }}</td>
-          <td class="text-end fw-semibold">
+          <td data-label="Cantidad" class="text-end">{{ row.line.quantity|smart_number }}</td>
+          <td data-label="Valor unitario" class="text-end">{{ row.line.unit_price|floatformat:2 }}</td>
+          <td data-label="Precio unitario" class="text-end">{{ row.line.price_unit|floatformat:2 }}</td>
+          <td data-label="Costo adicional" class="text-end">{{ row.allocated|floatformat:2 }}</td>
+          <td data-label="Costo adquirido por unidad" class="text-end fw-semibold">
             {{ row.acquired_unit_cost|floatformat:2 }}
           </td>
-          <td class="text-end">{{ row.line.total }}</td>
+          <td data-label="Total factura" class="text-end">{{ row.line.total }}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -352,7 +308,7 @@
     </table>
   </div>
 </div>
-{% include "purchases/partials/payment_summary.html" %}
+{% if not purchase_document.is_documentary %}{% include "purchases/partials/payment_summary.html" %}{% endif %}
 {% if audit_logs %}
 <div class="card">
   <div class="card-header"><h3 class="card-title">Bitácora</h3></div>

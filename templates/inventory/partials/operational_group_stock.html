@@ -1,0 +1,44 @@
+<div data-group-stock-result>
+  <h3 class="h4 mb-1">{{ product.name }} · {{ product.sku }}</h3>
+  <p class="text-muted small">Consulta {{ checked_at|date:"d/m/Y H:i:s" }} · Disponible estimado = físico menos ventas en borrador que descuentan stock. La venta se valida en su almacén local.</p>
+  {% if draft_excluded %}<p class="small text-muted">El borrador en edición se excluye de los compromisos para comparar la cantidad actual.</p>{% endif %}
+  {% if cart %}<p class="small text-muted">La cantidad del carrito se muestra por separado de los compromisos guardados.</p>{% endif %}
+  {% if not product.tracks_inventory %}
+    <p class="alert alert-info">Este producto no gestiona existencias.</p>
+  {% elif not master %}
+    <p class="alert alert-info">Este producto no tiene una vinculación grupal activa. Se muestra la disponibilidad local.</p>
+  {% elif not report.rows %}
+    <p class="alert alert-info">No hay existencias ni compromisos registrados en el ámbito autorizado.</p>
+  {% endif %}
+  {% if short_local %}
+    <p class="alert alert-warning">La disponibilidad estimada del almacén activo es insuficiente para esta cantidad. Hay existencias autorizadas en otras empresas.</p>
+  {% endif %}
+  {% if quantity is not None %}
+    <p class="mb-2">Cantidad consultada {{ quantity|floatformat:"-4" }} {{ unit.code }} · Equivale a {{ requested|floatformat:"-10" }} {{ product.unit.code }}</p>
+  {% endif %}
+  {% if active_row %}
+    <section class="card card-body mb-3">
+      <h4 class="h5 mb-2">Almacén activo · {{ active.name }}</h4>
+      <p class="mb-1">Físico {{ active_row.physical|floatformat:"-6" }} · Comprometido {{ active_row.committed|floatformat:"-6" }} · Disponible {{ active_row.available|floatformat:"-6" }} {{ product.unit.code }}</p>
+      {% if unit.pk != product.unit_id or factor != 1 %}<p class="mb-0 small text-muted">Disponible equivalente {{ equivalent|floatformat:"-6" }} {{ unit.code }}</p>{% endif %}
+    </section>
+  {% elif product.tracks_inventory %}
+    <p class="text-muted">Sin almacén activo identificado. Consulta el detalle autorizado por almacén.</p>
+  {% endif %}
+  {% if master %}
+    <h4 class="h5">Subtotales autorizados · {{ master.unit.code }}</h4>
+    <div class="table-responsive mb-3"><table class="table table-sm mb-1">
+      <thead><tr><th scope="col">Ámbito</th><th scope="col" class="text-end">Físico</th><th scope="col" class="text-end">Comprometido</th><th scope="col" class="text-end">Disponible</th></tr></thead>
+      <tbody>
+        {% include "inventory/partials/group_stock_subtotal.html" with label="Empresa activa" summary=local_totals %}
+        {% include "inventory/partials/group_stock_subtotal.html" with label="Otras empresas" summary=other_totals %}
+        {% include "inventory/partials/group_stock_subtotal.html" with label="Total consolidado" summary=report %}
+      </tbody>
+    </table></div>
+    <p class="text-muted small">Los totales se limitan a los almacenes autorizados y a las equivalencias verificadas.</p>
+  {% endif %}
+  {% include "inventory/partials/group_stock_lookup_rows.html" with label="Otros registros de la empresa activa" rows=local_rows %}
+  {% if master %}
+    {% include "inventory/partials/group_stock_lookup_rows.html" with label="Otras empresas autorizadas" rows=other_rows %}
+  {% endif %}
+</div>

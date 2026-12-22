@@ -63,6 +63,16 @@ class CatalogProductListSerializer(ProductImageSerializerMixin, serializers.Mode
         return data
 
 
+class PublicCatalogProductListSerializer(CatalogProductListSerializer):
+    class Meta(CatalogProductListSerializer.Meta):
+        fields = ("id", "name", "sku", "unit", "brand", "category", "image", "images", "thumbnail", "thumbnails")
+
+
+class PublicCatalogProductDetailSerializer(PublicCatalogProductListSerializer):
+    class Meta(PublicCatalogProductListSerializer.Meta):
+        fields = (*PublicCatalogProductListSerializer.Meta.fields, "description")
+
+
 class CatalogProductPriceListSerializer(serializers.Serializer):
     price_list_name = serializers.CharField(source="price_list.name")
     amount = serializers.CharField()
@@ -126,7 +136,7 @@ class CatalogProductDetailSerializer(ProductImageSerializerMixin, serializers.Mo
         return float(total)
 
     def get_stock_by_warehouse(self, obj):
-        rows = obj.stocks.select_related("warehouse").order_by("warehouse__name")
+        rows = obj.stocks.all()
         return [
             {
                 "warehouse_name": row.warehouse.name if row.warehouse else "",

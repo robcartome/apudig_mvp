@@ -1,0 +1,37 @@
+{% extends 'inventory/group_catalog/base.html' %}
+{% block catalog_content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+  <div><h1 class="mb-1">Catálogo maestro</h1><p class="text-muted mb-0">Artículos compartidos por las empresas de {{ group.name }}.</p></div>
+  {% if can_manage %}<a class="btn btn-primary" href="{% url 'inventory:group_catalog_batch' %}">Agregar productos existentes</a>{% endif %}
+</div>
+<div class="row g-3 mb-4">
+  <div class="col-md-4"><section class="card card-body h-100">
+    <h2 class="h3">Publicar lo que ya tienes</h2>
+    <p>Hay {{ pending_count }} producto{{ pending_count|pluralize }} local{{ pending_count|pluralize:"es" }} pendiente{{ pending_count|pluralize }} en tu alcance. Elige una empresa y revisa sus productos para agregarlos al maestro.</p>
+    <a href="{% url 'inventory:group_unlinked_products' %}" class="mt-auto">Ver productos pendientes</a>
+  </section></div>
+  <div class="col-md-4"><section class="card card-body h-100">
+    <h2 class="h3">Revisar SKU compartidos</h2>
+    <p>Para MFT y FT, la carga masiva propone productos con el mismo SKU. Confirma su identidad, unidad y presentación antes de vincularlos.</p>
+    {% if can_manage %}<a href="{% url 'inventory:group_catalog_batch' %}?shared_only=on" class="mt-auto">Preparar carga masiva</a>{% endif %}
+  </section></div>
+  <div class="col-md-4"><section class="card card-body h-100">
+    <h2 class="h3">Usar el catálogo en otra empresa</h2>
+    <p>Abre la ficha de un maestro y elige la empresa de destino para incorporar su producto local con su propio SKU.</p>
+    {% if can_manage %}<a href="{% url 'inventory:group_master_create' %}" class="mt-auto">Crear una ficha maestra manualmente</a>{% endif %}
+  </section></div>
+</div>
+<h2 class="h3">Productos del catálogo</h2>
+{% include 'inventory/group_catalog/search.html' %}
+<div class="card table-responsive">
+  <table class="table table-vcenter card-table">
+    <thead><tr><th scope="col">Producto</th><th scope="col">SKU maestro</th><th scope="col">Marca</th><th scope="col">Unidad canónica</th><th scope="col">Estado</th></tr></thead>
+    <tbody>
+    {% for master in page_obj %}
+    <tr><td><a href="{% url 'inventory:group_master_detail' master.pk %}">{{ master.name }}</a></td><td>{{ master.sku|default:'—' }}</td><td>{{ master.brand_name|default:'—' }}</td><td>{{ master.unit.code }}</td><td>{{ master.active|yesno:'Activo,Inactivo' }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="text-muted py-4">No hay maestros para esta búsqueda. Revisa los productos pendientes para publicar los que ya existen en tus empresas.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include 'inventory/group_catalog/pagination.html' %}
+{% endblock %}

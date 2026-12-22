@@ -2,6 +2,7 @@
 {% block title %}Documentos de compra - APUDIG{% endblock %}
 {% block page_title %}<h2 class="page-title">Documentos de compra</h2>{% endblock %}
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/purchases/document-detail.css' %}">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css">
 <link rel="stylesheet" href="{% static 'css/components/table-scroll-sync.css' %}">
@@ -21,16 +22,17 @@
 {% block content %}
 <div class="purchase-list-header mb-3">
   <span class="text-muted purchase-list-header__description">Comprobantes recibidos de proveedores</span>
-  <div class="purchase-list-header__actions"><a href="{% url 'purchases:advance_list' %}" class="btn btn-outline-secondary btn-sm">Anticipos</a><a href="{% url 'purchases:analytics' %}"
-      class="btn btn-outline-secondary btn-sm"><i class="ti ti-chart-bar me-1"></i>Analítica</a><a
-      href="{% url 'purchases:accounts_payable_list' %}" class="btn btn-outline-secondary btn-sm"><i
-        class="ti ti-cash me-1"></i>Cuentas por pagar</a><a href="{% url 'purchases:order_list' %}"
-      class="btn btn-outline-secondary btn-sm"><i class="ti ti-clipboard-list me-1"></i>Órdenes de compra</a><a
-      href="{% url 'purchases:price_history' %}" class="btn btn-outline-secondary btn-sm"><i
-        class="ti ti-chart-line me-1"></i>Histórico de precios</a>{% if can_manage_purchase_documents %}<a
-      href="{% url 'purchases:expense_create' %}" class="btn btn-outline-primary btn-sm"><i class="ti ti-receipt me-1"></i>Nuevo gasto</a><a
-      href="{% url 'purchases:document_create' %}" class="btn btn-primary btn-sm"><i class="ti ti-plus me-1"></i>Nuevo
-      comprobante</a>{% endif %}</div>
+  <div class="purchase-list-header__actions">
+    {% if can_manage_purchase_documents %}
+      <a href="{% url 'purchases:document_create' %}" class="btn btn-primary btn-sm"><i class="ti ti-plus me-1"></i>Nuevo comprobante</a>
+      <a href="{% url 'purchases:expense_create' %}" class="btn btn-outline-primary btn-sm"><i class="ti ti-receipt me-1"></i>Nuevo gasto</a>
+    {% endif %}
+    <a href="{% url 'purchases:advance_list' %}" class="btn btn-outline-secondary btn-sm">Anticipos</a>
+    <a href="{% url 'purchases:analytics' %}" class="btn btn-outline-secondary btn-sm"><i class="ti ti-chart-bar me-1"></i>Analítica</a>
+    <a href="{% url 'purchases:accounts_payable_list' %}" class="btn btn-outline-secondary btn-sm"><i class="ti ti-cash me-1"></i>Cuentas por pagar</a>
+    <a href="{% url 'purchases:order_list' %}" class="btn btn-outline-secondary btn-sm"><i class="ti ti-clipboard-list me-1"></i>Órdenes de compra</a>
+    <a href="{% url 'purchases:price_history' %}" class="btn btn-outline-secondary btn-sm"><i class="ti ti-chart-line me-1"></i>Histórico de precios</a>
+  </div>
 </div>
 {% include "components/list_filters.html" %}
 <div class="card">
@@ -65,9 +67,9 @@
           </td>
           <td class="text-end">{{ doc.currency|currency_symbol }} {{ doc.total|floatformat:2 }}</td>
           <td>{{ doc.payment_method|default:"—" }}</td>
-          <td>{% include "components/status_badge.html" with status=doc.payment_status label=doc.get_payment_status_display %}</td>
+          <td>{% if doc.is_documentary %}Documentaria{% else %}{% include "components/status_badge.html" with status=doc.payment_status label=doc.get_payment_status_display %}{% if doc.pending_approval_amount > 0 %}<div class="small text-warning fw-bold">Pendiente de aprobación · {{ doc.currency|currency_symbol }} {{ doc.pending_approval_amount|floatformat:2 }}</div>{% endif %}{% endif %}</td>
           <td>{{ doc.last_payment_date|date:"d/m/Y H:i"|default:"—" }}</td>
-          <td class="text-end fw-semibold">{{ doc.currency|currency_symbol }} {{ doc.payment_balance|floatformat:2 }}</td>
+          <td class="text-end fw-semibold">{% if doc.is_documentary %}—{% else %}{{ doc.currency|currency_symbol }} {{ doc.payment_balance|floatformat:2 }}{% endif %}</td>
           <td>{% include "components/status_badge.html" with status=doc.delivery_status label=doc.delivery_status_label %}</td>
           <td>{% include "components/status_badge.html" with status=doc.document_status label=doc.get_document_status_display %}</td>
           <td class="text-center">
@@ -96,14 +98,14 @@
             aria-label="Registrar documento"><i aria-hidden="true" class="ti ti-circle-check"></i><span class="table-action__label">Registrar documento</span></button>
             </form>
             {% endif %}
-            {% if doc.document_status == 'REGISTERED' and doc.payment_status != 'PAID' and can_manage_purchase_documents %}
+            {% if not doc.is_documentary and doc.document_status == 'REGISTERED' and doc.payment_available > 0 and can_manage_purchase_documents %}
             <button type="button" class="table-action js-quick-payment"
             data-payment-url="{% url 'purchases:payment_create' doc.pk %}"
             data-detail-url="{% url 'purchases:payment_create' doc.pk %}"
             data-document="{{ doc.series }}-{{ doc.number }}"
             data-supplier="{{ doc.supplier_name }}" data-supplier-id="{{ doc.supplier_id }}"
             data-currency="{{ doc.currency }}"
-            data-balance="{{ doc.payment_balance|unlocalize }}"
+            data-balance="{{ doc.payment_available|floatformat:2|unlocalize }}" data-total="{{ doc.total|unlocalize }}" data-paid="{{ doc.paid_amount|unlocalize }}" data-pending="{{ doc.pending_approval_amount|unlocalize }}" data-outstanding="{{ doc.payment_balance|unlocalize }}"
             title="Registrar pago" aria-label="Registrar pago"><i aria-hidden="true" class="ti ti-cash"></i><span class="table-action__label">Registrar pago</span></button>
             {% endif %}
             {% if doc.document_status == 'REGISTERED' and can_authorize_purchase_documents %}
@@ -150,8 +152,8 @@
       <input type="hidden" name="payment_number" value="{{ quick_payment_number }}">
       <div class="modal-header"><h5 class="modal-title"><i class="ti ti-cash me-1"></i>Registrar pago</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
-        <div class="alert alert-info py-2"><strong id="quick-payment-document"></strong><span class="ms-2" id="quick-payment-supplier"></span></div>
-        <div class="row g-3">
+        <div class="alert alert-warning py-2">Los pagos desde un fondo de efectivo requieren aprobación en Tesorería. Hasta aprobarlos, el saldo continúa pendiente.</div><div class="alert alert-info py-2"><strong id="quick-payment-document"></strong><span class="ms-2" id="quick-payment-supplier"></span></div>
+        <p class="small" id="quick-payment-totals"></p><div class="row g-3">
           <div class="col-md-4"><label class="form-label required">Fecha y hora</label><input type="datetime-local" class="form-control" name="payment_date" value="{{ quick_payment_date }}" required></div>
           <div class="col-md-4"><label class="form-label required">Importe</label><div class="input-group"><span class="input-group-text" id="quick-payment-currency"></span><input type="number" class="form-control" name="amount" id="quick-payment-amount" min="0.01" step="0.01" required></div><div class="form-hint">Puede registrar un adelanto menor al saldo.</div></div>
           <div class="col-md-4"><label class="form-label required">Medio de pago</label><select class="form-select" name="means_of_payment" required><option value="">Seleccionar</option>{% for means in payment_means %}<option value="{{ means.pk }}">{{ means.name }}</option>{% endfor %}</select></div>
@@ -165,11 +167,15 @@
     </form>
   </div></div>
 </div>
-<div class="modal fade" id="documentPreviewModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content">
-    <div class="modal-header"><h5 class="modal-title"><i class="ti ti-file-invoice me-1"></i>Detalle del documento de compra</h5>
+<div class="modal fade" id="documentPreviewModal" tabindex="-1" aria-hidden="true" aria-labelledby="documentPreviewTitle">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-sm-down"><div class="modal-content">
+    <div class="modal-header"><h5 id="documentPreviewTitle" class="modal-title"><i class="ti ti-file-invoice me-1"></i>Detalle del documento de compra</h5>
       <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
     <div class="modal-body" id="document-preview-body"><div class="text-center text-muted py-4">Cargando…</div></div>
+    <div class="modal-footer purchase-detail-actions">
+      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+      <a class="btn btn-primary" id="document-preview-detail" href="{% url 'purchases:document_list' %}">Abrir detalle completo</a>
+    </div>
   </div></div>
 </div>
 {% endblock %}
@@ -197,6 +203,7 @@
           document.getElementById('quick-payment-document').textContent = button.dataset.document;
           document.getElementById('quick-payment-supplier').textContent = button.dataset.supplier;
           document.getElementById('quick-payment-currency').textContent = button.dataset.currency;
+          document.getElementById('quick-payment-totals').textContent = `Total: ${button.dataset.total} · Pagado: ${button.dataset.paid} · Pendiente: ${button.dataset.outstanding} · En aprobación: ${button.dataset.pending} · Disponible: ${button.dataset.balance} ${button.dataset.currency}`;
           const amount = document.getElementById('quick-payment-amount');
           amount.value = Number(button.dataset.balance).toFixed(2);
           amount.max = button.dataset.balance;
@@ -209,17 +216,31 @@
     const bodyEl = document.getElementById('document-preview-body');
     if (!modalEl || !bodyEl || !window.bootstrap) return;
     const modal = new bootstrap.Modal(modalEl);
+    const fullDetail = document.getElementById('document-preview-detail');
+    let previewRequest;
+    modalEl.addEventListener('hide.bs.modal', () => previewRequest?.abort());
     document.querySelectorAll('.js-document-preview').forEach(function (button) {
       button.addEventListener('click', async function (event) {
         event.preventDefault();
+        previewRequest?.abort();
+        const request = new AbortController();
+        previewRequest = request;
+        fullDetail.href = button.href;
+        bodyEl.setAttribute('aria-busy', 'true');
         bodyEl.innerHTML = '<div class="text-center text-muted py-4">Cargando…</div>';
         modal.show();
         try {
-          const response = await fetch(button.dataset.previewUrl, {headers: {'X-Requested-With': 'XMLHttpRequest'}});
+          const response = await fetch(button.dataset.previewUrl, {
+            headers: {'X-Requested-With': 'XMLHttpRequest'}, signal: request.signal,
+          });
           if (!response.ok) throw new Error('No se pudo cargar el documento');
-          bodyEl.innerHTML = await response.text();
+          const fragment = await response.text();
+          if (!request.signal.aborted) bodyEl.innerHTML = fragment;
         } catch (error) {
+          if (request.signal.aborted) return;
           bodyEl.innerHTML = '<div class="alert alert-danger mb-0">No se pudo cargar el detalle. Intenta nuevamente.</div>';
+        } finally {
+          if (previewRequest === request) bodyEl.setAttribute('aria-busy', 'false');
         }
       });
     });

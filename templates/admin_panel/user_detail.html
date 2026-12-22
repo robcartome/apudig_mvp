@@ -59,6 +59,13 @@
       </a>
     </li>
     {% endif %}
+    {% if request.user.is_superuser %}
+    <li class="nav-item">
+      <a class="nav-link" href="{% url 'users:user_groups' target.pk %}">
+        <i class="ti ti-buildings me-1" aria-hidden="true"></i>Grupos empresariales
+      </a>
+    </li>
+    {% endif %}
   </ul>
 </div>
 

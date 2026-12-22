@@ -78,6 +78,8 @@ window.ProductPicker = (function ($) {
   function emitCleared(row) {
     const hiddenInput = row.querySelector('input[type=hidden][name*="-product"]');
     if (hiddenInput) hiddenInput.value = '';
+    const heading = row.querySelector('.line-num');
+    if (heading) delete heading.dataset.productTitle;
 
     row.dispatchEvent(new CustomEvent('product-picker:cleared', {
       bubbles: true,
@@ -201,6 +203,12 @@ window.ProductPicker = (function ($) {
       </div>`);
   }
 
+  function selectedProductName(product) {
+    const parts = String(product.text || '').split('|');
+    return product.name || product.element?.dataset?.name
+      || (parts.length > 1 ? parts.slice(1).join('|').trim() : product.text) || '';
+  }
+
   function buildSelectedLabel(product) {
     // Una opción cargada por código puede traer solo ``text`` con el formato
     // "SKU | Nombre", sin las propiedades completas de una búsqueda AJAX.
@@ -208,7 +216,7 @@ window.ProductPicker = (function ($) {
     const textParts = String(product.text || '').split('|').map(part => part.trim());
     const hasCodeAndName = textParts.length > 1;
     const code = product.sku || optionData.sku || (hasCodeAndName ? textParts[0] : 'SIN-COD');
-    const name = product.name || optionData.name || (hasCodeAndName ? textParts.slice(1).join(' | ') : product.text) || '';
+    const name = selectedProductName(product);
     if (!settings.showStock) {
       return product.sku || optionData.sku || hasCodeAndName ? `${code} | ${name}` : name;
     }
@@ -216,8 +224,14 @@ window.ProductPicker = (function ($) {
     return `${code} | ${name} | Stock sucursal: ${total}`;
   }
 
-  function renderSelection(product) {
-    return $('<div>').text(buildSelectedLabel(product));
+  function renderSelection(product, row) {
+    const heading = row.querySelector('.line-num');
+    if (heading) {
+      if (product.id) heading.dataset.productTitle = selectedProductName(product);
+      else delete heading.dataset.productTitle;
+    }
+    const label = buildSelectedLabel(product);
+    return $('<span class="product-picker-selection">').text(label).attr('title', label);
   }
 
   function init(row) {
@@ -270,7 +284,7 @@ window.ProductPicker = (function ($) {
         },
       },
       templateResult: renderOption,
-      templateSelection: renderSelection,
+      templateSelection: product => renderSelection(product, row),
     }));
 
     $select.on('select2:select', function (event) {

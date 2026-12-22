@@ -300,7 +300,7 @@ class ProductForm(forms.ModelForm):
         except (signing.BadSignature, KeyError, ValueError, TypeError):
             raise forms.ValidationError("El formulario venció o no es válido. Abre un formulario nuevo.")
         if Product.objects.filter(pk=self.instance.pk).exists():
-            raise forms.ValidationError("Este formulario ya creó un producto. Abre un formulario nuevo para otra alta.")
+            raise forms.ValidationError("Este formulario ya creó un producto. Abre un formulario nuevo para otra alta.", code="already_created")
         return token
 
     def clean(self):

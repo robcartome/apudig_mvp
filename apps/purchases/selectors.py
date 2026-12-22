@@ -10,7 +10,7 @@ from django.utils import timezone
 from apps.inventory.models import ProductSupplier
 
 from .models import (
-    LandedCostStatus, PurchaseDocument, PurchaseDocumentLine, PurchaseDocumentStatus,
+    LandedCostStatus, PurchaseDocument, PurchaseDocumentLine, PurchaseDocumentStatus, PurchaseMode,
     PurchaseLandedCostAllocation, PurchaseOrderLine, PurchaseReceiptLine,
     PurchaseReceiptStatus, SupplierPaymentAllocation, SupplierPaymentStatus,
 )
@@ -18,7 +18,7 @@ from .models import (
 
 def get_dashboard_purchases(company_id, store_id, date_from, date_to, currency):
     """Registered purchases in the selected currency and branch."""
-    documents = PurchaseDocument.objects.filter(company_id=company_id, store_id=store_id)
+    documents = PurchaseDocument.objects.filter(company_id=company_id, store_id=store_id, mode=PurchaseMode.OPERATIONAL)
     current = documents.filter(
         document_status=PurchaseDocumentStatus.REGISTERED, currency=currency,
         issue_date__range=(date_from, date_to),
@@ -47,11 +47,16 @@ def search_purchase_documents(
             Value(Decimal("0")),
             output_field=DecimalField(max_digits=14, decimal_places=2),
         ),
+        pending_approval_amount=Coalesce(
+            Sum("installments__payment_allocations__amount", filter=Q(installments__payment_allocations__payment__status="PENDING")),
+            Value(Decimal("0")), output_field=DecimalField(max_digits=14, decimal_places=2),
+        ),
         last_payment_date=Max(
             "installments__payment_allocations__payment__payment_date",
             filter=Q(installments__payment_allocations__payment__status="REGISTERED"),
         ),
     ).annotate(
+        payment_available=ExpressionWrapper(F("total") - F("paid_amount") - F("pending_approval_amount"), output_field=DecimalField(max_digits=14, decimal_places=2)),
         payment_balance=ExpressionWrapper(
             F("total") - F("paid_amount"),
             output_field=DecimalField(max_digits=14, decimal_places=2),
@@ -88,7 +93,7 @@ def search_purchase_documents(
     if supplier_id:
         qs = qs.filter(supplier_id=supplier_id)
     if payment_status:
-        qs = qs.filter(payment_status=payment_status)
+        qs = qs.filter(payment_status=payment_status, mode=PurchaseMode.OPERATIONAL)
     if total_min is not None:
         qs = qs.filter(total__gte=total_min)
     if total_max is not None:
@@ -119,6 +124,7 @@ def get_purchase_price_history(
         .filter(
             purchase_document__company_id=company_id,
             purchase_document__document_status=PurchaseDocumentStatus.REGISTERED,
+            purchase_document__mode=PurchaseMode.OPERATIONAL,
             product__isnull=False,
         )
         .select_related("purchase_document__supplier", "product", "unit")
@@ -194,6 +200,7 @@ def get_purchase_price_comparison(
         .filter(
             purchase_document__company_id=company_id,
             purchase_document__document_status=PurchaseDocumentStatus.REGISTERED,
+            purchase_document__mode=PurchaseMode.OPERATIONAL,
             product__isnull=False,
         )
         .select_related("purchase_document__supplier", "product")
@@ -283,6 +290,7 @@ def get_purchase_analytics(company_id, store_id, *, date_from=None, date_to=None
     documents = PurchaseDocument.objects.filter(
         company_id=company_id, store_id=store_id,
         document_status=PurchaseDocumentStatus.REGISTERED,
+        mode=PurchaseMode.OPERATIONAL,
     ).select_related("supplier", "document_type")
     if date_from:
         documents = documents.filter(issue_date__gte=date_from)
@@ -362,6 +370,7 @@ def get_purchase_analytics(company_id, store_id, *, date_from=None, date_to=None
         for row in PurchaseDocumentLine.objects.filter(
             purchase_order_line_id__in=order_line_ids,
             purchase_document__document_status=PurchaseDocumentStatus.REGISTERED,
+            purchase_document__mode=PurchaseMode.OPERATIONAL,
         ).values("purchase_order_line_id").annotate(total=Sum("quantity"))
     }
     ordered_qty = sum((line.quantity for line in order_lines), Decimal("0"))

@@ -1,9 +1,10 @@
-{% extends "base.html" %}{% load table_actions static %}
+{% extends "base.html" %}{% load table_actions static group_stock_ui %}
 {% block title %}Productos — APUDIG{% endblock %}
 {% block page_title %}<h2 class="page-title">Productos</h2>{% endblock %}
 {% block extra_css %}<link href="{% static 'css/inventory/product-detail.css' %}?v=20261201-3" rel="stylesheet"><link href="{% static 'css/inventory/product-list.css' %}?v=20261201-1" rel="stylesheet">{% endblock %}
 
 {% block content %}
+{% can_consult_group_stock as allow_group_stock %}
 <div class="page-header d-print-none mb-3">
   <div class="row align-items-center g-2">
     <div class="col">
@@ -87,6 +88,11 @@
               <span class="table-action__label">Editar</span>
             </a>
             {% secondary_actions %}
+            {% if allow_group_stock and obj.tracks_inventory %}
+            <button type="button" class="table-action" data-group-stock-product="{{ obj.pk }}">
+              <i aria-hidden="true" class="ti ti-building-warehouse"></i><span class="table-action__label">Consultar stock del grupo</span>
+            </button>
+            {% endif %}
             {% if obj.deletion_blocked %}
             <span class="table-action text-muted" aria-disabled="true" title="Tiene operaciones o existencias. Puede desactivarlo."><i class="ti ti-lock"></i><span class="table-action__label">Eliminar no disponible</span></span>
             {% else %}
@@ -119,5 +125,6 @@
     <div class="modal-body" data-product-detail-body></div>
   </div></div>
 </div>
+{% if allow_group_stock %}{% include "components/operational_group_stock_dialog.html" %}{% endif %}
 {% endblock %}
 {% block extra_js %}<script src="{% static 'js/inventory/product-list.js' %}?v=20261201-1"></script>{% endblock %}

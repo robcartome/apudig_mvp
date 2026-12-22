@@ -6,59 +6,56 @@
 {% include "admin_panel/_tabs.html" %}
 
 
-<div class="row g-3 mb-3">
-  <div class="col-12 col-lg-8">
-    <div class="card h-100" style="border: 1.5px solid #066fd1;">
-      <div class="card-body d-flex align-items-center gap-3">
-        <div class="text-primary fs-2"><i class="ti ti-building-store"></i></div>
-        <div>
-          <h3 class="mb-1">Gestión de Empresas</h3>
-          <p class="text-muted mb-0 small">
-            Aquí se listan todas las empresas, incluyendo tiendas o sucursales asociadas.
-            Puedes editar cada empresa para configurar sus datos, branding y usuarios asignados.
-          </p>
-        </div>
-      </div>
-    </div>
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+  <div>
+    <h3 class="h2 mb-1">Empresas</h3>
+    <span class="text-muted">{{ companies|length }} empresa{{ companies|length|pluralize }} · {{ total_stores }} sucursal{{ total_stores|pluralize:"es" }}</span>
   </div>
-  <div class="col-12 col-lg-4">
-    <div class="card h-100">
-      <div class="card-body d-flex align-items-center justify-content-around text-center">
-        <div>
-          <div class="h2 mb-0 text-primary fw-bold">{{ companies|length }}</div>
-          <div class="text-muted small">Empresas listadas</div>
-        </div>
-        <div class="vr mx-2"></div>
-        <div>
-          <div class="h2 mb-0 text-primary fw-bold">{{ total_stores }}</div>
-          <div class="text-muted small">Tiendas / sucursales</div>
-        </div>
-      </div>
-      <div class="card-footer text-muted small text-center">
-        Usa esta pantalla para editar o eliminar empresas.
-      </div>
-    </div>
-  </div>
-</div>
-
-<div class="d-flex justify-content-end gap-2 mb-3">
   {% if request.user.is_superuser %}
-  <a href="{% url 'users:company_create' %}" class="btn btn-primary">
-    <i class="ti ti-plus me-1"></i>Agregar Empresa
-  </a>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'users:group_list' %}" class="btn btn-outline-secondary"><i class="ti ti-buildings me-1" aria-hidden="true"></i>Grupos empresariales</a>
+    <a href="{% url 'users:company_create' %}" class="btn btn-primary"><i class="ti ti-plus me-1" aria-hidden="true"></i>Nueva empresa</a>
+  </div>
   {% endif %}
 </div>
 
 <div class="card">
+  {% if request.user.is_superuser %}
+  <div class="card-body border-bottom">
+    <form method="get" class="row g-2 align-items-end" role="search" aria-label="Filtrar empresas">
+      <div class="col-12 col-sm-6 col-lg-4">
+        <label class="form-label" for="company-search">Buscar empresa</label>
+        <input id="company-search" type="search" name="q" value="{{ query }}" maxlength="120" class="form-control" placeholder="Nombre o RUC">
+      </div>
+      <div class="col-12 col-sm-6 col-lg-4">
+        <label class="form-label" for="company-group-filter">Grupo empresarial</label>
+        <select id="company-group-filter" name="group" class="form-select">
+          <option value="">Todos los grupos</option>
+          <option value="independent" {% if group_filter == 'independent' %}selected{% endif %}>Sin grupo</option>
+          {% for group in groups %}
+          {% with group_id=group.pk|stringformat:'s' %}
+          <option value="{{ group_id }}" {% if group_filter == group_id %}selected{% endif %}>{{ group.name }}{% if not group.is_active %} (inactivo){% endif %}</option>
+          {% endwith %}
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-auto d-flex gap-2">
+        <button class="btn btn-outline-primary" type="submit">Filtrar</button>
+        {% if query or group_filter %}<a href="{% url 'users:company_list' %}" class="btn btn-ghost-secondary">Limpiar</a>{% endif %}
+      </div>
+    </form>
+  </div>
+  {% endif %}
   <div class="table-responsive">
     <table class="table table-vcenter table-hover card-table">
       <thead>
         <tr>
-          <th style="width:130px;">RUC Empresa</th>
-          <th>Nombre Empresa</th>
-          <th style="width:90px;">Tema</th>
-          <th>Dirección</th>
-          <th style="width:90px;" class="text-center">ACCIONES</th>
+          <th scope="col">RUC</th>
+          <th scope="col">Empresa o sucursal</th>
+          {% if request.user.is_superuser %}<th scope="col">Grupo empresarial</th>{% endif %}
+          <th scope="col">Tema</th>
+          <th scope="col">Dirección</th>
+          <th scope="col" class="text-end">Acciones</th>
         </tr>
       </thead>
       <tbody>
@@ -66,11 +63,11 @@
         <tr class="fw-semibold">
           <td class="text-primary">{{ company.ruc }}</td>
           <td>
-            {{ company.name }}
+            <a href="{% url 'users:company_edit' company.pk %}" class="text-body">{{ company.name }}</a>
             {% with count=company.stores.count %}
             {% if count %}
             <span class="badge bg-blue-lt ms-2">
-              <i class="ti ti-door me-1"></i>{{ count }} Tienda{% if count != 1 %}/Sucursal{% endif %}
+              <i class="ti ti-door me-1" aria-hidden="true"></i>{{ count }} sucursal{{ count|pluralize:"es" }}
             </span>
             {% endif %}
             {% endwith %}
@@ -78,6 +75,16 @@
             <span class="badge bg-danger-lt ms-1">Inactiva</span>
             {% endif %}
           </td>
+          {% if request.user.is_superuser %}
+          <td>
+            {% if company.group_id %}
+            <a class="badge {% if company.group.is_active %}bg-indigo-lt{% else %}bg-secondary-lt{% endif %}" href="{% url 'users:group_detail' company.group_id %}">
+              {{ company.group.name }}{% if not company.group.is_active %} · Inactivo{% endif %}
+            </a>
+            {% elif company.is_active %}<a href="{% url 'users:company_edit' company.pk %}#company-group-title" class="btn btn-sm btn-outline-secondary">Asignar grupo</a>
+            {% else %}<span class="text-muted small">Sin grupo</span>{% endif %}
+          </td>
+          {% endif %}
           <td>
             {% if company.branding.primary_color %}
             <span class="badge" style="background-color:{{ company.branding.primary_color }}; color:#fff; font-size:.75rem; padding:.35em .65em; border-radius:4px;">
@@ -91,7 +98,7 @@
             {% if company.address %}<i class="ti ti-map-pin me-1"></i>{{ company.address }}
             {% else %}—{% endif %}
           </td>
-          <td class="text-center">
+          <td class="text-end">
             {% table_actions %}
             {% secondary_actions %}
             <a href="{% url 'users:company_edit' company.pk %}" class="table-action" title="Editar" aria-label="Editar">
@@ -113,9 +120,10 @@
             <span class="text-muted">{{ store.name }}</span>
             {% if not store.active %}<span class="badge bg-danger-lt ms-1">Inactiva</span>{% endif %}
           </td>
+          {% if request.user.is_superuser %}<td></td>{% endif %}
           <td></td>
           <td class="text-muted small">{{ store.address|default:"—" }}</td>
-          <td class="text-center">
+          <td class="text-end">
             {% table_actions %}
             {% secondary_actions %}
             <a href="{% url 'users:store_edit' company.pk store.pk %}" class="table-action" title="Editar sucursal" aria-label="Editar sucursal">
@@ -130,10 +138,9 @@
         {% endfor %}
         {% empty %}
         <tr>
-          <td colspan="5" class="text-center text-muted py-5">
-            <i class="ti ti-building-off fs-2 d-block mb-2"></i>
-            No hay empresas registradas.
-            <a href="{% url 'users:company_create' %}">Crear la primera empresa</a>
+          <td colspan="{% if request.user.is_superuser %}6{% else %}5{% endif %}" class="text-center text-muted py-5">
+            {% if query or group_filter %}No se encontraron empresas con estos filtros.
+            {% else %}No hay empresas en este ámbito.{% endif %}
           </td>
         </tr>
         {% endfor %}

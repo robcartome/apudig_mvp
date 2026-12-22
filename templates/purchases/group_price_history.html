@@ -1,0 +1,98 @@
+{% extends 'base.html' %}
+{% block title %}Historial de precios · {{ group.name }}{% endblock %}
+{% block content %}
+<main class="container-xl py-4">
+  <a href="{% url 'company_group_workspace' %}">{{ group.name }}</a>
+  <h1 class="my-3">Historial de precios de compra</h1>
+  <form method="get" class="card card-body mb-4" role="search">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-8"><label for="{{ form.master.id_for_label }}" class="form-label">{{ form.master.label }}</label>{{ form.master }}{{ form.master.errors }}</div>
+      <div class="col-md-auto"><button class="btn btn-primary" type="submit">Consultar</button></div>
+    </div>
+  </form>
+  {% if master %}
+  <h2 class="h3 mb-1">{{ master.name }}</h2>
+  <p class="text-muted">{{ criterion }} · Comparación en PEN por {{ master.unit.code }}</p>
+  <section class="card mb-4">
+    <div class="card-header"><h2 class="card-title">Última compra por empresa</h2></div>
+    {% include "purchases/partials/company_price_comparison.html" with price_rows=latest_prices %}
+  </section>
+  <section class="card mb-4">
+    <div class="card-header"><h2 class="card-title">Líneas facturadas</h2></div>
+    <div class="table-responsive"><table class="table table-vcenter card-table">
+      <thead><tr><th scope="col">Comprobante</th><th scope="col">Empresa / sucursal</th><th scope="col">Proveedor</th>
+        <th scope="col">SKU local / cantidad</th><th scope="col">Original por unidad</th><th scope="col">Comparable</th><th scope="col">Referencia</th></tr></thead>
+      <tbody>
+      {% for row in comparisons %}
+        {% with line=row.line doc=row.line.purchase_document %}
+        <tr>
+          <td><a href="{% url 'purchases:group_purchase_detail' doc.pk %}">{{ doc.document_type.code }} {{ doc.series }}-{{ doc.number }}</a>
+            <div class="small text-muted">{{ doc.issue_date|date:"d/m/Y" }} · {{ doc.get_mode_display }}</div></td>
+          <td>{{ doc.company.name }}<div class="small text-muted">{{ doc.store.name }}</div></td>
+          <td>{{ doc.supplier_name }}</td>
+          <td>{% firstof line.product_code line.product.sku %}<div class="small">{{ line.quantity|floatformat:"-4" }} {{ line.unit_code }}</div>
+            {% if row.linked_at %}<div class="small text-muted">Vínculo {{ row.linked_at|date:"d/m/Y" }}</div>{% endif %}</td>
+          <td>{{ doc.currency }} {{ line.price_unit|floatformat:"-6" }}
+            <div class="small text-muted">Neto {{ line.unit_price|floatformat:"-6" }} · {{ line.get_tax_type_display }} {{ line.igv_rate|floatformat:"-2" }} %</div>
+            {% if line.discount_amount or line.global_discount_amount %}<div class="small text-muted">Descuento de línea {{ line.discount_amount }} · General asignado {{ line.global_discount_amount }}</div>{% endif %}
+          </td>
+          <td>{% if row.amount is not None %}{{ row.amount|floatformat:"-8" }}
+            <div class="small text-muted">TC {{ row.snapshot.exchange_rate }} · Factores {{ row.snapshot.line_factor }} × {{ row.snapshot.group_factor }}</div>
+            {% else %}<span class="text-muted">{{ row.reason }}</span>{% endif %}</td>
+          <td>{% if row.can_publish and row.amount is not None %}
+            <a class="btn btn-sm btn-outline-primary" href="{% url 'purchases:group_price_publish' line.pk %}">Publicar</a>{% endif %}</td>
+        </tr>
+        {% endwith %}
+      {% empty %}<tr><td colspan="7" class="text-muted">Sin líneas de compra autorizadas para este maestro.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+  {% include 'partials/pagination.html' %}
+
+  {% if changes %}
+  <section class="card mb-4">
+    <div class="card-header"><h2 class="card-title">Hasta cinco cambios por sucursal, producto y proveedor</h2></div>
+    <div class="table-responsive"><table class="table table-vcenter card-table">
+      <thead><tr><th scope="col">Origen</th><th scope="col">Cambios recientes en PEN por {{ master.unit.code }}</th></tr></thead>
+      <tbody>
+      {% for series in changes %}
+        {% with first=series.0.line doc=series.0.line.purchase_document %}
+        <tr><td>{{ doc.company.name }} · {{ doc.store.name }}<div class="small text-muted">{{ first.product.sku }} · {{ doc.supplier_name }}</div></td>
+          <td><ul class="list-inline mb-0">{% for change in series %}<li class="list-inline-item me-3">
+            <span class="text-muted">{{ change.line.purchase_document.issue_date|date:"d/m/Y" }}</span> <strong>{{ change.amount|floatformat:"-8" }}</strong>
+          </li>{% endfor %}</ul></td></tr>
+        {% endwith %}
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <div class="card-header"><h2 class="card-title">Referencias publicadas</h2></div>
+    <div class="table-responsive"><table class="table table-vcenter card-table">
+      <thead><tr><th scope="col">Destino</th><th scope="col">Publicación</th><th scope="col">Referencia</th><th scope="col">Procedencia</th><th scope="col">Acciones</th></tr></thead>
+      <tbody>
+      {% for item in references %}
+        {% with ref=item.reference %}
+        <tr><td>{{ ref.destination.company.name }} · {{ ref.destination.sku }}</td><td>{{ ref.published_at|date:"d/m/Y H:i" }}</td>
+          <td>{% if item.source %}PEN {{ ref.amount|floatformat:"-8" }} / {{ ref.snapshot.canonical_unit }}{% else %}—{% endif %}
+            <div class="small text-muted">{% if ref.closed_at %}Cerrada{% elif item.effective %}Vigente{% else %}No disponible{% endif %}</div></td>
+          <td>{% if item.source %}<a href="{% url 'purchases:group_purchase_detail' item.source.purchase_document_id %}">{{ ref.snapshot.series }}-{{ ref.snapshot.number }}</a>{% else %}—{% endif %}</td>
+          <td>{% if item.can_revoke %}<form method="post" action="{% url 'purchases:group_price_revoke' ref.pk %}">
+            {% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Revocar</button></form>{% endif %}</td></tr>
+        {% endwith %}
+      {% empty %}<tr><td colspan="5" class="text-muted">Sin referencias publicadas en tu ámbito.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+  {% if reference_page.has_other_pages %}
+  <nav class="d-flex justify-content-end align-items-center gap-2 mt-3" aria-label="Páginas de referencias">
+    {% if reference_page.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="{% querystring references_page=reference_page.previous_page_number %}">Anterior</a>{% endif %}
+    <span class="text-muted">Página {{ reference_page.number }} de {{ reference_page.paginator.num_pages }}</span>
+    {% if reference_page.has_next %}<a class="btn btn-sm btn-outline-secondary" href="{% querystring references_page=reference_page.next_page_number %}">Siguiente</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% endif %}
+</main>
+{% endblock %}

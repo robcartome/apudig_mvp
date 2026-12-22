@@ -1,0 +1,9 @@
+<tr><th scope="row">{{ label }}
+  {% if summary.pending %}<div class="small fw-normal text-muted">{{ summary.pending }} fila{{ summary.pending|pluralize }} con equivalencia pendiente, fuera del subtotal.</div>{% endif %}
+</th>
+  {% if summary.totals is not None %}
+    <td class="text-end">{{ summary.totals.physical|floatformat:"-12" }}</td>
+    <td class="text-end">{{ summary.totals.committed|floatformat:"-12" }}</td>
+    <td class="text-end">{{ summary.totals.available|floatformat:"-12" }}</td>
+  {% else %}<td colspan="3" class="text-muted text-end">Sin equivalencias verificadas</td>{% endif %}
+</tr>

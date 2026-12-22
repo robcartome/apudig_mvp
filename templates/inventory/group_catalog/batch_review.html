@@ -1,0 +1,41 @@
+{% extends 'inventory/group_catalog/base.html' %}
+{% block catalog_content %}
+<h1 class="mb-2">Revisar carga al catálogo maestro</h1>
+<p>{{ form.cleaned_data.company.name }} · Marca las propuestas que hayas comprobado. Cada artículo muestra los productos existentes que quedarán vinculados.</p>
+<form method="post" action="{% url 'inventory:group_catalog_batch' %}">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="confirm">
+  <input type="hidden" name="company" value="{{ form.cleaned_data.company.pk }}">
+  <input type="hidden" name="q" value="{{ form.cleaned_data.q }}">
+  {% if form.cleaned_data.shared_only %}<input type="hidden" name="shared_only" value="on">{% endif %}
+  {% for proposal in proposals %}
+  <section class="card mb-3">
+    <div class="card-header d-flex flex-wrap gap-2">
+      {% if proposal.token %}<label class="form-check mb-0">
+        <input class="form-check-input" type="checkbox" name="proposal" value="{{ proposal.token }}">
+        <span class="form-check-label fw-bold">{{ proposal.source.sku }} · {{ proposal.source.name }}</span>
+      </label>{% else %}<h2 class="card-title">{{ proposal.source.sku }} · {{ proposal.source.name }}</h2>{% endif %}
+    </div>
+    <div class="card-body">
+      {% if proposal.error %}
+        <p class="alert alert-warning">{{ proposal.error }}</p>
+        <a href="{% url 'inventory:group_product_candidates' proposal.source.pk %}" class="btn btn-sm btn-outline-secondary">Revisar individualmente</a>
+      {% elif proposal.master %}
+        <p class="mb-2">Vincular al maestro existente <a href="{% url 'inventory:group_master_detail' proposal.master.pk %}">{{ proposal.master }}</a>.</p>
+      {% else %}
+        <p class="mb-2">Crear maestro con los datos de {{ proposal.source.company.name }}, SKU {{ proposal.source.sku|default:"sin SKU" }} y unidad canónica {{ proposal.source.unit.code }}.</p>
+      {% endif %}
+      <ul class="mb-2">{% for product in proposal.products %}
+        <li>{{ product.company.name }} · {{ product.sku }} · {{ product.name }} · {{ product.unit.code }}{% if product.group_product_id %} · Ya vinculado{% endif %}</li>
+      {% endfor %}</ul>
+      {% if proposal.signals %}<ul class="small text-muted mb-0">{% for signal in proposal.signals %}<li>{{ signal }}</li>{% endfor %}</ul>{% endif %}
+    </div>
+  </section>
+  {% endfor %}
+  <p class="text-muted">Los productos conservan su SKU, existencias, precios e historial en cada empresa. Verifica después las equivalencias para consolidar cantidades.</p>
+  <div class="d-flex flex-wrap gap-2">
+    <button type="submit" class="btn btn-primary">Confirmar propuestas marcadas</button>
+    <a class="btn btn-outline-secondary" href="{% url 'inventory:group_catalog_batch' %}?company={{ form.cleaned_data.company.pk }}">Volver a elegir productos</a>
+  </div>
+</form>
+{% endblock %}

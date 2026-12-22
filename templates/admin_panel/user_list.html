@@ -5,109 +5,111 @@
 {% block content %}
 {% include "admin_panel/_tabs.html" %}
 
-{# ── Cabecera de la sección ── #}
-<div class="d-flex align-items-center justify-content-between mb-3">
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
   <div>
-    <h3 class="mb-0">
-      <i class="ti ti-users me-2 text-primary"></i>
-      Usuarios{% if active_company %} de <span class="text-muted fw-normal">{{ active_company.name }}</span>{% endif %}
-    </h3>
+    <h3 class="h2 mb-1">Usuarios</h3>
+    <div class="text-muted">{% if request.user.is_superuser %}Todas las empresas{% elif active_company %}{{ active_company.name }}{% endif %}</div>
   </div>
-  <div class="d-flex gap-2">
-    <a href="{% url 'users:user_create' %}" class="btn btn-primary">
-      <i class="ti ti-plus me-1"></i>Nuevo usuario
-    </a>
-  </div>
+  <a href="{% url 'users:user_create' %}" class="btn btn-primary">
+    <i class="ti ti-plus me-1" aria-hidden="true"></i>Nuevo usuario
+  </a>
 </div>
 
-{# ── Búsqueda ── #}
-<form method="get" class="mb-3">
-  <div class="input-group" style="max-width: 340px;">
-    <input type="text" name="q" value="{{ search }}" class="form-control"
-           placeholder="Buscar por nombre o correo…" autocomplete="off">
-    <button class="btn btn-outline-secondary" type="submit">
-      <i class="ti ti-search"></i>
-    </button>
-    {% if search %}
-    <a href="{% url 'users:user_list' %}" class="btn btn-outline-danger" title="Limpiar">
-      <i class="ti ti-x"></i>
-    </a>
-    {% endif %}
-  </div>
-</form>
-
-{# ── Tabla ── #}
 <div class="card">
+  <div class="card-body border-bottom">
+    <form method="get" class="row g-2 align-items-end" role="search" aria-label="Filtrar usuarios">
+      <div class="col-12 col-sm-6 col-lg-4">
+        <label class="form-label" for="user-search">Buscar usuario</label>
+        <input id="user-search" type="search" name="q" value="{{ search }}" class="form-control" placeholder="Nombre o correo" maxlength="120">
+      </div>
+      {% if groups %}
+      <div class="col-12 col-sm-6 col-lg-4">
+        <label class="form-label" for="group-filter">Grupo empresarial</label>
+        <select id="group-filter" class="form-select" name="group">
+          <option value="">Todos los grupos</option>
+          {% for group in groups %}<option value="{{ group.pk }}" {% if selected_group.pk == group.pk %}selected{% endif %}>{{ group.name }}{% if not group.is_active %} (inactivo){% endif %}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div class="col-auto d-flex gap-2">
+        <button class="btn btn-outline-primary" type="submit"><i class="ti ti-search me-1" aria-hidden="true"></i>Filtrar</button>
+        {% if search or selected_group %}<a href="{% url 'users:user_list' %}" class="btn btn-ghost-secondary">Limpiar</a>{% endif %}
+      </div>
+    </form>
+  </div>
   <div class="table-responsive">
     <table class="table table-vcenter table-hover card-table">
       <thead>
         <tr>
-          <th>NOMBRE</th>
-          <th>CORREO</th>
-          <th class="text-center">EMPRESAS</th>
-          <th>ROLES{% if active_company %} ({{ active_company.name|truncatechars:20 }}){% endif %}</th>
-          <th class="text-center">ESTADO</th>
-          <th>ACCIONES</th>
+          <th scope="col">Usuario</th>
+          <th scope="col" class="text-center">Empresas</th>
+          {% if request.user.is_superuser %}<th scope="col">Grupos empresariales</th>{% endif %}
+          {% if active_company %}<th scope="col">Roles · {{ active_company.name|truncatechars:24 }}</th>{% endif %}
+          <th scope="col">Estado</th>
+          <th scope="col" class="text-end">Acciones</th>
         </tr>
       </thead>
       <tbody>
         {% for item in users_data %}
         <tr>
           <td>
-            <a href="{% url 'users:user_detail' item.user.pk %}" class="text-body fw-semibold text-decoration-none">
-              {{ item.user.name|default:item.user.email }}
-            </a>
+            <a href="{% url 'users:user_detail' item.user.pk %}" class="text-body fw-semibold">{{ item.user.name|default:item.user.email }}</a>
+            {% if item.user.name %}<div class="small text-muted text-break">{{ item.user.email }}</div>{% endif %}
           </td>
-          <td class="text-muted">{{ item.user.email }}</td>
-          <td class="text-center">
-            <span class="badge bg-blue-lt">
-              <i class="ti ti-building me-1"></i>{{ item.company_count }}
-            </span>
-          </td>
+          <td class="text-center"><a class="badge bg-blue-lt" href="{% url 'users:user_detail' item.user.pk %}?tab=accesos" aria-label="Accesos a empresas y sucursales de {{ item.user.display_name }}">{{ item.company_count }}</a></td>
+          {% if request.user.is_superuser %}
           <td>
-            {% for rol in item.roles %}
-            <span class="badge bg-purple-lt me-1">{{ rol }}</span>
-            {% empty %}
-            <span class="text-muted small">Sin roles</span>
-            {% endfor %}
+            <div class="d-flex flex-wrap gap-1">
+              {% for access in item.user.listed_group_accesses %}
+              <a class="badge {% if access.group.is_active %}bg-indigo-lt{% else %}bg-secondary-lt{% endif %}" href="{% url 'users:group_detail' access.group_id %}">
+                {{ access.group.name }}{% if not access.group.is_active %} · Inactivo{% endif %}
+              </a>
+              {% empty %}<span class="text-muted small">Sin grupos</span>{% endfor %}
+            </div>
           </td>
-          <td class="text-center">
-            {% if item.user.is_active %}
-            <span class="badge bg-success-lt">Activo</span>
-            {% else %}
-            <span class="badge bg-danger-lt">Inactivo</span>
-            {% endif %}
-            {% if item.user.is_staff %}
-            <span class="badge bg-orange-lt ms-1">Staff</span>
-            {% endif %}
+          {% endif %}
+          {% if active_company %}
+          <td>
+            {% for role in item.roles %}<span class="badge bg-purple-lt me-1">{{ role }}</span>
+            {% empty %}<span class="text-muted small">Sin roles</span>{% endfor %}
+          </td>
+          {% endif %}
+          <td>
+            {% if item.user.is_active %}<span class="badge bg-success-lt">Activo</span>{% else %}<span class="badge bg-danger-lt">Inactivo</span>{% endif %}
+            {% if item.user.is_staff %}<span class="badge bg-orange-lt">Staff</span>{% endif %}
           </td>
           <td class="text-end">
-            {% table_actions %}
-            {% secondary_actions %}
-            <a href="{% url 'users:user_detail' item.user.pk %}"
-            class="table-action" title="Editar" aria-label="Editar">
-            <i aria-hidden="true" class="ti ti-pencil"></i>
-            <span class="table-action__label">Editar</span></a>
-<a href="{% url 'users:user_delete' item.user.pk %}"
-            class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar">
-            <i aria-hidden="true" class="ti ti-trash"></i>
-            <span class="table-action__label">Eliminar</span></a>
-            {% endtable_actions %}
+            <div class="d-flex align-items-center justify-content-end gap-2">
+              {% if request.user.is_superuser %}
+              <a href="{% url 'users:user_groups' item.user.pk %}" class="btn btn-sm btn-outline-primary" aria-label="Gestionar grupos de {{ item.user.display_name }}">
+                <i class="ti ti-buildings me-1" aria-hidden="true"></i>Grupos
+              </a>
+              {% endif %}
+              {% table_actions %}
+              {% secondary_actions %}
+              <a href="{% url 'users:user_detail' item.user.pk %}" class="table-action" title="Editar" aria-label="Editar">
+                <i class="ti ti-pencil" aria-hidden="true"></i><span class="table-action__label">Editar</span>
+              </a>
+              <a href="{% url 'users:user_delete' item.user.pk %}" class="table-action table-action--danger" title="Eliminar" aria-label="Eliminar">
+                <i class="ti ti-trash" aria-hidden="true"></i><span class="table-action__label">Eliminar</span>
+              </a>
+              {% endtable_actions %}
+            </div>
           </td>
         </tr>
         {% empty %}
-        <tr>
-          <td colspan="6" class="text-center text-muted py-4">
-            {% if search %}
-            No se encontraron usuarios para "<strong>{{ search }}</strong>".
-            {% else %}
-            No hay usuarios registrados en esta empresa.
-            {% endif %}
-          </td>
-        </tr>
+        <tr><td colspan="{% if request.user.is_superuser and active_company %}6{% elif request.user.is_superuser or active_company %}5{% else %}4{% endif %}" class="text-center text-muted py-5">
+          {% if search or selected_group %}No se encontraron usuarios con estos filtros.{% else %}No hay usuarios en este ámbito.{% endif %}
+        </td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  {% if page_obj.paginator.count %}
+  <div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span class="text-muted">{{ page_obj.start_index }}–{{ page_obj.end_index }} de {{ page_obj.paginator.count }} usuarios</span>
+    {% include "partials/pagination.html" %}
+  </div>
+  {% endif %}
 </div>
 {% endblock %}

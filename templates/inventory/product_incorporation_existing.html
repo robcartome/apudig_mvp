@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Producto local existente — APUDIG{% endblock %}
+{% block page_title %}<h2 class="page-title">Producto local existente</h2>{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between gap-3 mb-3">
+  <div><h3 class="mb-1">{{ master.name }}</h3><p class="text-muted mb-0">La empresa activa ya tiene productos vinculados a este maestro.</p></div>
+  <a class="btn btn-outline-secondary" href="{% url 'inventory:product_master_picker' %}">Volver al catálogo</a>
+</div>
+<div class="card table-responsive">
+  <table class="table table-vcenter card-table">
+    <thead><tr><th scope="col">SKU local</th><th scope="col">Producto</th><th scope="col">Estado</th><th scope="col" class="text-end">Acción</th></tr></thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.product.sku }}</td><td>{{ row.product.name }}</td>
+        <td>{% if row.product.active %}<span class="badge bg-success-lt">Activo</span>{% else %}<span class="badge bg-secondary-lt">Inactivo</span>{% endif %}</td>
+        <td class="text-end">
+          {% if row.product.active %}<a href="{% url 'inventory:product_update' row.product.pk %}" class="btn btn-sm btn-primary">Abrir producto</a>
+          {% elif not has_active %}
+          <form method="post" action="{% url 'inventory:product_master_reactivate' master.pk row.product.pk %}">
+            {% csrf_token %}<input type="hidden" name="version" value="{{ row.version }}">
+            <button class="btn btn-sm btn-outline-primary" type="submit" aria-label="Reactivar {{ row.product.sku }}">Reactivar</button>
+          </form>
+          {% else %}—{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

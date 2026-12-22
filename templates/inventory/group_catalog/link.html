@@ -1,0 +1,34 @@
+{% extends 'inventory/group_catalog/base.html' %}
+{% block catalog_content %}
+<h1>Vínculo de {{ product }}</h1>
+<p>{{ product.company.name }} · Unidad base {{ product.unit.code }} · {{ product.active|yesno:'Activo,Inactivo' }}</p>
+{% if product.group_product %}
+<p>Maestro actual: <a href="{% url 'inventory:group_master_detail' product.group_product_id %}">{{ product.group_product }}</a></p>
+<p>{% if product.group_factor is not None %}Equivalencia: {{ product.group_factor }} {{ product.group_product.unit.code }} por {{ product.unit.code }}. Evidencia: {{ product.group_factor_evidence }}{% else %}Equivalencia pendiente de verificación.{% endif %}</p>
+{% else %}<p>Producto sin vincular.</p>{% endif %}
+{% if can_edit %}
+{% include 'inventory/group_catalog/search.html' %}
+<form method="post" class="card card-body mb-4">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+  {% for field in form.visible_fields %}<div class="mb-3">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}
+  <div class="d-flex gap-2">
+    {% if product.active %}<button class="btn btn-primary" name="action" value="link" type="submit">Confirmar vínculo</button>{% endif %}
+    {% if product.group_product_id %}<button class="btn btn-outline-danger" name="action" value="unlink" type="submit" formnovalidate>Desvincular</button>{% endif %}
+  </div>
+</form>
+{% endif %}
+<h2>Historial de vinculaciones</h2>
+<div class="card table-responsive">
+  <table class="table table-vcenter card-table">
+    <thead><tr><th scope="col">Fecha</th><th scope="col">Maestro anterior</th><th scope="col">Maestro confirmado</th><th scope="col">Factor anterior / confirmado</th><th scope="col">Motivo</th></tr></thead>
+    <tbody>
+    {% for event in page_obj %}
+    <tr><td>{{ event.created_at }}</td><td>{{ event.meta_data.before.master_name|default:event.meta_data.before.master|default:'—' }}</td><td>{{ event.meta_data.after.master_name|default:event.meta_data.after.master|default:'—' }}</td><td>{{ event.meta_data.before.factor|default:'—' }} / {{ event.meta_data.after.factor|default:'—' }}</td><td>{{ event.meta_data.reason|default:'—' }}</td></tr>
+    {% empty %}<tr><td colspan="5">Todavía no hay cambios de vínculo.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include 'inventory/group_catalog/pagination.html' %}
+{% endblock %}

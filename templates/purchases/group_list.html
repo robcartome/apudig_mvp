@@ -1,0 +1,103 @@
+{% extends 'base.html' %}
+{% block title %}Compras consolidadas · {{ group.name }}{% endblock %}
+{% block content %}
+<main class="container-xl py-4">
+  <nav aria-label="Grupo empresarial"><a href="{% url 'company_group_workspace' %}">{{ group.name }}</a></nav>
+  <header class="d-flex flex-wrap align-items-center justify-content-between gap-3 my-3">
+    <h1 class="mb-0">Compras consolidadas</h1>
+    <a class="btn btn-outline-primary" href="{% url 'inventory:group_traceability' %}?kind=purchases">Rastrear compras por producto</a>
+    {% if can_compare_prices %}<a class="btn btn-outline-primary" href="{% url 'purchases:group_price_history' %}">Comparar precios de compra</a>{% endif %}
+    {% if can_register %}<a class="btn btn-primary" href="{% url 'purchases:group_purchase_destination' %}">Registrar comprobante</a>{% endif %}
+    {% if page_obj != None %}
+    <a class="btn btn-outline-primary" href="?{% if list_filters.pagination_query %}{{ list_filters.pagination_query }}&amp;{% endif %}format=xlsx">
+      <i class="ti ti-download me-1" aria-hidden="true"></i>Exportar Excel
+    </a>
+    {% endif %}
+  </header>
+
+  <form class="card card-body mb-3" method="get" role="search" aria-label="Filtrar compras">
+    {{ form.non_field_errors }}
+    <div class="row g-3">
+      {% for field in form %}
+      <div class="col-12 col-sm-6 col-lg-3">
+        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}{{ field.errors }}
+      </div>
+      {% endfor %}
+    </div>
+    <div class="d-flex gap-2 mt-3">
+      <button class="btn btn-primary" type="submit">Aplicar filtros</button>
+      <a class="btn btn-outline-secondary" href="{% url 'purchases:group_purchase_list' %}">Restablecer</a>
+    </div>
+  </form>
+
+  {% if page_obj != None %}
+  <div class="row row-cards mb-3">
+    <div class="col-sm-6 col-lg-3">
+      <div class="card card-body"><span class="text-muted">Comprobantes encontrados</span><strong class="fs-3">{{ page_obj.paginator.count }}</strong></div>
+    </div>
+    {% for item in totals %}
+    <div class="col-sm-6 col-lg-3">
+      <div class="card card-body">
+        <span class="text-muted">Compras operativas · {{ item.currency }}</span>
+        <strong class="fs-3">{{ item.total|floatformat:2 }}</strong>
+        <span class="text-muted small">{{ item.count }} comprobante{{ item.count|pluralize }}</span>
+      </div>
+    </div>
+    {% endfor %}
+    {% for item in archived_totals %}
+    <div class="col-sm-6 col-lg-3"><div class="card card-body">
+      <span class="text-muted">Importe documentado · {{ item.currency }}</span>
+      <strong class="fs-3">{{ item.total|floatformat:2 }}</strong>
+    </div></div>
+    {% endfor %}
+  </div>
+  {% if form.cleaned_data.master_name or form.cleaned_data.master_sku or form.cleaned_data.local_sku or form.cleaned_data.product %}
+  <p class="text-muted small">La búsqueda por maestro usa el vínculo vigente del producto local. Los importes corresponden al comprobante completo.</p>
+  {% endif %}
+  {% if page_obj.object_list %}
+  <div class="card">
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead><tr>
+          <th scope="col">Emisión</th><th scope="col">Empresa / sucursal</th>
+          <th scope="col">Proveedor</th><th scope="col">Comprobante</th><th scope="col">Estado</th>
+          <th scope="col">Moneda</th>
+          {% if show_amounts %}<th scope="col" class="text-end">Total</th>{% endif %}
+          {% if show_payments %}<th scope="col">Estado de pago</th>{% endif %}
+          <th scope="col" class="text-end">Acciones</th>
+        </tr></thead>
+        <tbody>
+          {% for doc in page_obj %}
+          <tr>
+            <td class="text-nowrap">{{ doc.issue_date|date:"d/m/Y" }}</td>
+            <td>{{ doc.company.name }}<div class="small text-muted">{{ doc.store.name }}</div></td>
+            <td>{{ doc.supplier_name }}<div class="small text-muted">{{ doc.supplier_document_number }}</div></td>
+            <td>
+              {{ doc.document_type.name }}
+              <div class="small text-muted">{{ doc.series }}{% if doc.series and doc.number %}-{% endif %}{{ doc.number }}</div>
+              {% for line in doc.matching_lines %}
+              <div class="small text-muted">{% firstof line.product_code line.product.sku %} {{ line.description }}</div>
+              {% endfor %}
+            </td>
+            <td>{% include "components/status_badge.html" with status=doc.document_status label=doc.get_document_status_display %}<div class="small text-muted">{{ doc.get_mode_display }}</div></td>
+            <td>{{ doc.currency }}</td>
+            {% if show_amounts %}<td class="text-end">{% if doc.can_view_amounts %}{{ doc.total|floatformat:2 }}{% else %}—{% endif %}</td>{% endif %}
+            {% if show_payments %}<td>{% if doc.can_view_payment_status %}{{ doc.get_payment_status_display }}{% else %}—{% endif %}</td>{% endif %}
+            <td class="text-end text-nowrap">
+              <a class="btn btn-sm btn-icon btn-outline-primary" href="{% url 'purchases:group_purchase_detail' doc.pk %}" aria-label="Visualizar comprobante" title="Visualizar comprobante"><i class="ti ti-eye" aria-hidden="true"></i></a>
+              {% if doc.can_view_pdf %}<a class="btn btn-sm btn-icon btn-outline-secondary" href="{% url 'purchases:group_purchase_pdf' doc.pk %}" aria-label="Abrir representación PDF" title="Abrir representación PDF"><i class="ti ti-file-type-pdf" aria-hidden="true"></i></a>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% include 'partials/pagination.html' %}
+  {% else %}
+  <div class="card card-body text-muted">No hay comprobantes para estos filtros.</div>
+  {% endif %}
+  {% endif %}
+</main>
+{% endblock %}

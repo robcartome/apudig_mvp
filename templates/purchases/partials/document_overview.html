@@ -1,0 +1,27 @@
+{% load formatters %}
+<section class="purchase-overview card mb-3" aria-label="Resumen de la compra">
+  <div class="card-body">
+    <div class="purchase-overview__heading">
+      <div>
+        <div class="small text-muted">{{ purchase_document.document_type.name }}</div>
+        <h2 class="h2 mb-1">{% if purchase_document.number %}{{ purchase_document.series }}-{{ purchase_document.number }}{% else %}Borrador sin número{% endif %}</h2>
+        <div class="fw-semibold">{{ purchase_document.supplier_name }}</div>
+        <div class="small text-muted">{{ purchase_document.supplier_document_number }}{% if purchase_document.supplier_address %} · {{ purchase_document.supplier_address }}{% endif %}</div>
+      </div>
+      <div>
+        <div class="small text-muted">Total del documento</div>
+        <strong class="fs-2 purchase-overview__amount">{{ purchase_document.currency|currency_symbol }} {{ purchase_document.total|floatformat:2 }}</strong>
+        <div>{% include "components/status_badge.html" with status=purchase_document.document_status label=purchase_document.get_document_status_display %}</div>
+      </div>
+    </div>
+    <dl class="purchase-overview__facts mb-0">
+      <div><dt>Emisión</dt><dd>{{ purchase_document.issue_date|date:"d/m/Y" }}</dd></div>
+      {% if not purchase_document.is_documentary %}
+      <div><dt>Vencimiento</dt><dd>{{ purchase_document.due_date|date:"d/m/Y"|default:"—" }}</dd></div>
+      <div><dt>Estado de pago</dt><dd>{{ purchase_document.get_payment_status_display }}</dd></div>
+      <div><dt>Saldo pendiente</dt><dd>{{ purchase_document.currency|currency_symbol }} {{ payment_summary.balance|floatformat:2 }}</dd></div>
+      {% endif %}
+      <div><dt>Recepción</dt><dd>{% include "components/status_badge.html" with status=purchase_document.delivery_status label=purchase_document.delivery_status_label %}</dd></div>
+    </dl>
+  </div>
+</section>

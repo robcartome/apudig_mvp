@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}Catálogo maestro · {{ group.name }}{% endblock %}
+{% block content %}
+<main class="container py-4">
+  <nav class="d-flex flex-wrap gap-3 mb-4" aria-label="Grupo empresarial">
+    <a href="{% url 'company_group_workspace' %}">{{ group.name }}</a>
+    <a href="{% url 'inventory:group_catalog' %}">Catálogo maestro</a>
+    <a href="{% url 'inventory:group_unlinked_products' %}">Productos locales pendientes</a>
+  </nav>
+  {% include 'components/alerts.html' %}
+  {% block catalog_content %}{% endblock %}
+</main>
+{% endblock %}

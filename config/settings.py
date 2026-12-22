@@ -58,6 +58,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "apps.companies.middleware.ActiveCompanyMiddleware",
+    "apps.companies.middleware.WorkContextNoticeMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -74,6 +75,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "apps.companies.context_processors.active_company_context",
+                "apps.companies.group_navigation.group_navigation_context",
                 "apps.core.context_processors.global_notifications_context",
             ],
         },
@@ -149,6 +151,9 @@ CORS_ALLOW_CREDENTIALS = False   # catalog is stateless (Bearer token)
 import datetime as _dt
 
 JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", SECRET_KEY)
+PUBLIC_CATALOG_COMPANY_IDS = tuple(
+    value.strip() for value in os.getenv("APUDIG_PUBLIC_CATALOG_COMPANY_IDS", "").split(",") if value.strip()
+)
 JWT_ACCESS_TTL = _dt.timedelta(hours=int(os.getenv("JWT_ACCESS_TTL_HOURS", "8")))
 JWT_REFRESH_TTL = _dt.timedelta(days=int(os.getenv("JWT_REFRESH_TTL_DAYS", "30")))
 
@@ -169,6 +174,9 @@ PRODUCT_IMAGE_THUMBNAIL_QUALITY = int(os.getenv("PRODUCT_IMAGE_THUMBNAIL_QUALITY
 # Documentos privados de Tesorería. Se sirven únicamente mediante vistas autenticadas.
 MEDIA_ROOT = BASE_DIR / "media"
 TREASURY_ATTACHMENT_MAX_SIZE = int(os.getenv("TREASURY_ATTACHMENT_MAX_SIZE", str(5 * 1024 * 1024)))
+PURCHASE_ORIGINALS_ROOT = Path(os.getenv("PURCHASE_ORIGINALS_ROOT") or BASE_DIR / "private_purchase_originals")
+PURCHASE_ORIGINALS_MAX_SIZE = int(os.getenv("PURCHASE_ORIGINALS_MAX_SIZE", str(8 * 1024 * 1024)))
+PURCHASE_ORIGINALS_R2_BUCKET = os.getenv("PURCHASE_ORIGINALS_R2_BUCKET", "")
 
 
 # ── Django REST Framework ────────────────────────────────────────────────────

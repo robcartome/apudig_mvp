@@ -1,4 +1,3 @@
-from django.db.models import Sum
 from rest_framework import serializers
 
 from apps.inventory.models import Brand, Category, Product, ProductPrice, StockByWarehouse
@@ -119,8 +118,7 @@ class ProductDetailSerializer(serializers.ModelSerializer):
         )
 
     def get_stock_total(self, obj):
-        total = obj.stocks.aggregate(total=Sum("quantity")).get("total")
-        return total or 0
+        return sum(row.quantity for row in obj.stocks.all())
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

@@ -1,5 +1,6 @@
 {% load table_actions %}
 {% load formatters %}
+{% if payment_summary.pending_approval > 0 %}<div class="alert alert-warning" role="status"><strong>Pago pendiente de aprobación</strong> · {{ purchase_document.currency|currency_symbol }} {{ payment_summary.pending_approval|floatformat:2 }} está reservado. El saldo sigue pendiente hasta aprobar la salida de efectivo en Tesorería. Disponible para registrar otro pago: {{ purchase_document.currency|currency_symbol }} {{ payment_summary.available|floatformat:2 }}.</div>{% endif %}
 <div class="card mb-3 purchase-payment-summary">
   <div class="card-header d-flex align-items-center">
     <div>

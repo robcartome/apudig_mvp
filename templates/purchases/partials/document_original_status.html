@@ -1,0 +1,35 @@
+{% if can_access_originals %}
+<details class="card mb-3 purchase-original-disclosure">
+  <summary class="card-header gap-3">
+    <i class="ti ti-paperclip text-muted fs-3" aria-hidden="true"></i>
+    <span class="flex-grow-1">
+      <span class="d-block fw-semibold">Documentos originales</span>
+      {% if can_read_originals %}<span class="d-block small text-muted">{% if original_count %}{{ original_count }} archivo{{ original_count|pluralize }} adjunto{{ original_count|pluralize }}{% else %}Aún no hay archivos adjuntos{% endif %}</span>{% endif %}
+    </span>
+    <i class="ti ti-chevron-down purchase-original-disclosure__chevron" aria-hidden="true"></i>
+  </summary>
+  {% if can_read_originals %}
+  <ul class="purchase-original-grid card-body list-unstyled mb-0">
+    {% for label, file in original_slots %}
+    <li class="purchase-original-item">
+      <i class="ti {% if file %}ti-file-check text-success{% else %}ti-file text-muted{% endif %}" aria-hidden="true"></i>
+      <div class="purchase-original-item__text">
+        <div class="fw-semibold">{{ label }}</div>
+        {% if file %}
+          <div class="small text-muted text-truncate" title="{{ file.original_name }}">{{ file.original_name }}</div>
+          <a class="small" href="{% url 'purchases:original_download' purchase_document.pk file.pk %}" aria-label="Descargar {{ label }}">Descargar</a>
+        {% else %}<span class="small text-muted">Sin adjuntar</span>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if can_create_originals or can_manage_originals %}
+  <div class="{% if can_read_originals %}card-footer{% else %}card-body{% endif %}">
+    <a href="{% url 'purchases:original_list' purchase_document.pk %}" class="btn btn-outline-primary btn-sm">
+      <i class="ti ti-file-description me-1" aria-hidden="true"></i>{% if can_create_originals and not original_count %}Adjuntar archivos{% else %}Gestionar originales{% endif %}
+    </a>
+  </div>
+  {% endif %}
+</details>
+{% endif %}
