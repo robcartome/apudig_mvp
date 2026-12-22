@@ -13,16 +13,17 @@
     paymentMethods: [],
     series: [],
     priceLists: [],
-    categories: [],
     productCategories: [],
     units: [],
     taxRates: { 10: 18, 20: 0, 30: 0, 40: 0 },
     catalogProducts: [],
     catalogRequest: 0,
+    catalogLoading: false,
+    catalogHasMore: false,
+    catalogSearch: '',
     productSearchMode: app.dataset.productSearchMode === 'CATALOG' ? 'CATALOG' : 'SEARCH',
     productEntryMode: 'SEARCH',
     selectedPriceList: null,
-    selectedCategory: '',
     permissions: new Set(),
     cart: new Map(),
     payments: [],
@@ -177,6 +178,17 @@
     alertHideTimer = null;
     byId('pos-alert').hidden = true;
     byId('pos-live-region').textContent = '';
+  }
+
+  let cartToastTimer = null;
+  function notifyCartAddition(name, quantity) {
+    const toast = byId('pos-cart-toast');
+    const message = `${name} agregado · Cantidad: ${fixed(quantity, quantity % 1 ? 3 : 0)}`;
+    toast.querySelector('span').textContent = message;
+    toast.hidden = false;
+    byId('pos-live-region').textContent = message;
+    window.clearTimeout(cartToastTimer);
+    cartToastTimer = window.setTimeout(() => { toast.hidden = true; }, 2400);
   }
 
   function setBusy(value, label = 'Procesando…') {
@@ -473,7 +485,6 @@
       state.paymentMethods = data.payment_methods || [];
       state.series = data.document_series || [];
       state.priceLists = data.price_lists || [];
-      state.categories = data.categories || [];
       state.productCategories = data.product_categories || [];
       state.units = data.units || [];
       state.taxRates = data.tax_rates || state.taxRates;
@@ -484,7 +495,6 @@
       byId('global-discount-row').title = hasPermission('apply.pos.discount')
         ? ''
         : 'Sin permiso para aplicar descuentos';
-      if (state.productSearchMode === 'CATALOG') renderCategoryFilters();
 
       const registerSelect = byId('pos-register');
       registerSelect.innerHTML = state.registers.length
@@ -633,7 +643,7 @@
     });
   }
 
-  function addProduct(product, { fromBarcode = false } = {}) {
+  function addProduct(product, { fromBarcode = false, fromCatalog = false } = {}) {
     if (product.unit_price === null) {
       showAlert(`No hay precio configurado en ${currencySymbol()} para ${product.name}.`);
       return;
@@ -681,13 +691,13 @@
     }
     state.activeCartLineId = product.id;
     markSaleDirty();
-    byId('product-search').value = '';
+    if (!fromCatalog) byId('product-search').value = '';
     hideProductResults();
     renderCart();
-    if (state.productSearchMode === 'CATALOG') loadCatalog('');
+    notifyCartAddition(product.name, state.cart.get(product.id).quantity);
     if (fromBarcode) {
       requestAnimationFrame(focusProductSearch);
-    } else {
+    } else if (!fromCatalog) {
       focusCartField(product.id, 'quantity');
     }
   }
@@ -752,8 +762,8 @@
           </td>
           <td data-label="Precio unitario"><span class="pos-currency-input-group pos-price-group"><span class="pos-input-affix currency-label">${currencySymbol()}</span><input class="pos-price-input" data-action="price" type="number" min="0" step="0.01" inputmode="decimal" value="${fixed(grossUnitPrice(line))}" ${canChangePrice ? '' : 'disabled'} aria-label="Precio unitario de ${escapeHtml(line.name)}"></span></td>
           <td data-label="Impuesto">${taxControl}</td>
-          <td data-label="Total" class="text-end"><span class="pos-line-total">${currencySymbol()} ${fixed(values.total)}</span></td>
-          <td data-label="Acciones"><div class="pos-line-actions">${canDiscount ? `<button class="pos-discount-line ${line.showDiscount || lineTotals(line).discount > 0 ? 'has-value' : ''}" data-action="discount-toggle" type="button" aria-label="${line.showDiscount ? 'Ocultar' : 'Agregar'} descuento de ${escapeHtml(line.name)}" title="${line.showDiscount ? 'Ocultar descuento' : 'Agregar descuento'}"><i class="ti ti-discount-2"></i></button>` : ''}${line.manual ? '' : `<button class="pos-line-info" data-action="prices" type="button" aria-label="Ver listas de precios de ${escapeHtml(line.name)}" title="Listas de precios"><i class="ti ti-tags"></i></button><button class="pos-line-info" data-action="stock" type="button" aria-label="Ver stock por almacén de ${escapeHtml(line.name)}" title="Stock por almacén"><i class="ti ti-building-warehouse"></i></button>`}<button class="pos-memo-line ${line.memo ? 'has-value' : ''}" data-action="memo" type="button" aria-label="Información adicional de ${escapeHtml(line.name)}" title="Información adicional"><i class="ti ti-notes"></i></button><button class="pos-remove-line" data-action="remove" type="button" aria-label="Quitar ${escapeHtml(line.name)}"><i class="ti ti-trash"></i></button></div></td>
+          <td data-label="Total" class="text-end"><span class="pos-line-total" aria-label="Total de ${escapeHtml(line.name)}: ${currencySymbol()} ${fixed(values.total)}">${currencySymbol()} ${fixed(values.total)}</span></td>
+          <td data-label="Acciones"><div class="pos-line-actions">${line.manual ? '' : `<button class="pos-line-info" data-action="detail" type="button" aria-label="Detalle de ${escapeHtml(line.name)}" title="Detalle del producto"><i class="ti ti-info-circle"></i></button>`}${canDiscount ? `<button class="pos-discount-line ${line.showDiscount || lineTotals(line).discount > 0 ? 'has-value' : ''}" data-action="discount-toggle" type="button" aria-label="${line.showDiscount ? 'Ocultar' : 'Agregar'} descuento de ${escapeHtml(line.name)}" title="${line.showDiscount ? 'Ocultar descuento' : 'Agregar descuento'}"><i class="ti ti-discount-2"></i></button>` : ''}${line.manual ? '' : `<button class="pos-line-info" data-action="prices" type="button" aria-label="Ver listas de precios de ${escapeHtml(line.name)}" title="Listas de precios"><i class="ti ti-tags"></i></button><button class="pos-line-info" data-action="stock" type="button" aria-label="Ver stock por almacén de ${escapeHtml(line.name)}" title="Stock por almacén"><i class="ti ti-building-warehouse"></i></button>`}<button class="pos-memo-line ${line.memo ? 'has-value' : ''}" data-action="memo" type="button" aria-label="Información adicional de ${escapeHtml(line.name)}" title="Información adicional"><i class="ti ti-notes"></i></button><button class="pos-remove-line" data-action="remove" type="button" aria-label="Quitar ${escapeHtml(line.name)}"><i class="ti ti-trash"></i></button></div></td>
         </tr>`;
       })
       .join('');
@@ -767,6 +777,9 @@
     });
     byId('subtotal').textContent = fixed(values.subtotal);
     byId('discount-total').textContent = fixed(values.discount);
+    const discountIndicator = byId('discount-indicator');
+    discountIndicator.hidden = values.discount <= 0;
+    discountIndicator.textContent = values.discount > 0 ? `(${currencySymbol()} ${fixed(values.discount)})` : '';
     byId('global-discount').value = fixed(state.globalDiscount);
     byId('igv-total').textContent = fixed(values.tax);
     byId('sale-total').textContent = fixed(values.total);
@@ -1066,27 +1079,13 @@
     select.disabled = !hasPermission('change.pos.pricelist') || state.priceLists.length < 2;
   }
 
-  function renderCategoryFilters() {
-    const container = byId('category-filters');
-    const categories = [{ id: '', name: 'Todos' }, ...state.categories];
-    container.innerHTML = categories
-      .map(
-        (category) => `
-      <button type="button" data-category-id="${category.id}" class="${state.selectedCategory === category.id ? 'active' : ''}">
-        ${escapeHtml(category.name)}${category.product_count === undefined ? '' : ` <span>${category.product_count}</span>`}
-      </button>`,
-      )
-      .join('');
-  }
-
-  function productQuery(search = '', categoryId = '') {
+  function productQuery(search = '') {
     const params = new URLSearchParams({
       register_id: state.register.id,
       search,
       currency: state.currency,
     });
     if (state.selectedPriceList) params.set('price_list_id', state.selectedPriceList);
-    if (categoryId) params.set('category_id', categoryId);
     return params;
   }
 
@@ -1134,10 +1133,9 @@
     if (state.productSearchMode === 'CATALOG') await loadCatalog();
   }
 
-  function renderCatalog(products) {
-    state.catalogProducts = products;
+  function renderCatalog(products, append = false) {
     const container = byId('product-catalog');
-    container.innerHTML = products.length
+    const markup = products.length
       ? products
           .map((product) => {
             const net = number(product.unit_price);
@@ -1146,7 +1144,7 @@
                 ? null
                 : net * (product.tax_type === '10' ? 1 + number(product.igv_rate) / 100 : 1);
             return `<button class="pos-product-card" type="button" data-catalog-product-id="${product.id}" ${gross === null ? 'disabled' : ''}>
-          <span class="pos-product-card__visual">${product.image ? `<img src="${escapeHtml(product.image)}" alt="">` : '<i class="ti ti-package"></i>'}</span>
+          <span class="pos-product-card__visual">${product.image ? `<img src="${escapeHtml(product.image)}" data-original="${escapeHtml(product.image_original || '')}" alt="" loading="lazy">` : '<i class="ti ti-package"></i>'}</span>
           <span class="pos-product-card__body">
             <strong>${escapeHtml(product.name)}</strong>
             <small>${escapeHtml(product.sku)} · Stock ${fixed(product.stock, 3)} ${escapeHtml(product.stock_unit || product.unit)}</small>
@@ -1155,27 +1153,37 @@
         </button>`;
           })
           .join('')
-      : '<div class="pos-catalog-empty">No hay productos disponibles en esta categoría.</div>';
+      : '<div class="pos-catalog-empty">No hay productos para esta búsqueda.</div>';
+    if (append) container.insertAdjacentHTML('beforeend', markup);
+    else container.innerHTML = markup;
   }
 
-  async function loadCatalog(search = byId('product-search').value.trim()) {
-    if (!state.register) return;
+  async function loadCatalog(search = byId('product-search').value.trim(), { append = false } = {}) {
+    if (!state.register || (append && (state.catalogLoading || !state.catalogHasMore))) return;
+    const container = byId('product-catalog');
+    if (!append) {
+      state.catalogProducts = [];
+      state.catalogHasMore = false;
+      state.catalogSearch = search;
+      container.innerHTML = '<div class="pos-catalog-empty">Cargando productos…</div>';
+      container.scrollTop = 0;
+    }
     const requestNumber = ++state.catalogRequest;
-    const categoryId = state.selectedCategory;
-    byId('product-catalog').innerHTML = '<div class="pos-catalog-empty">Cargando productos…</div>';
+    state.catalogLoading = true;
+    const params = productQuery(search);
+    params.set('catalog_offset', String(append ? state.catalogProducts.length : 0));
     try {
-      const products = await api(`${endpoints.products}?${productQuery(search, categoryId)}`);
-      if (
-        requestNumber === state.catalogRequest &&
-        search === byId('product-search').value.trim() &&
-        categoryId === state.selectedCategory
-      )
-        renderCatalog(products);
+      const page = await api(`${endpoints.products}?${params}`);
+      if (requestNumber !== state.catalogRequest || search !== byId('product-search').value.trim()) return;
+      state.catalogProducts = append ? [...state.catalogProducts, ...page.results] : page.results;
+      state.catalogHasMore = page.has_more;
+      renderCatalog(page.results, append);
     } catch (error) {
       if (requestNumber !== state.catalogRequest) return;
-      byId('product-catalog').innerHTML =
-        '<div class="pos-catalog-empty">No fue posible cargar el catálogo.</div>';
+      if (!append) container.innerHTML = '<div class="pos-catalog-empty">No fue posible cargar el catálogo.</div>';
       showAlert(error.message);
+    } finally {
+      if (requestNumber === state.catalogRequest) state.catalogLoading = false;
     }
   }
 
@@ -1261,7 +1269,7 @@
       return;
     }
     try {
-      const params = productQuery(search, state.selectedCategory);
+      const params = productQuery(search);
       const products = await api(`${endpoints.products}?${params}`);
       if (byId('product-search').value.trim() === search) {
         state.productResultsFromBarcode = false;
@@ -1425,6 +1433,7 @@
     byId('product-search').value = '';
     hideProductResults();
     renderCart();
+    notifyCartAddition(description, quantity);
     focusCartField(lineId, search ? 'quantity' : 'description');
   }
 
@@ -1444,16 +1453,24 @@
     commercialLookup = lookup;
     commercialGroupPanel?.dispatchEvent(new CustomEvent('stock:product'));
     byId('product-commercial-title').textContent =
-      view === 'prices' ? 'Listas de precios' : 'Stock por almacén';
+      view === 'detail' ? 'Detalle del producto' : view === 'prices' ? 'Listas de precios' : 'Stock por almacén';
     byId('product-commercial-subtitle').textContent = `${line.sku} · ${line.name}`;
     byId('product-commercial-content').innerHTML =
       '<div class="pos-no-results">Cargando información…</div>';
     openDialog(commercialDialog);
     try {
-      const url = endpoints.productCommercial.replace('{id}', encodeURIComponent(productId));
+      const url = endpoints.productCommercial.replace('{id}', encodeURIComponent(line.productId || productId));
       const data = await api(url);
       if (commercialLookup !== lookup || !commercialDialog.open) return;
-      if (view === 'prices') {
+      if (view === 'detail') {
+        const product = data.product;
+        byId('product-commercial-content').innerHTML = `<div class="pos-product-detail">
+          ${product.image ? `<img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}">` : '<div class="pos-product-detail__placeholder"><i class="ti ti-package"></i></div>'}
+          <div><h3>${escapeHtml(product.name)}</h3><p><strong>Código:</strong> ${escapeHtml(product.sku)}</p>
+          ${product.barcode ? `<p><strong>Código de barras:</strong> ${escapeHtml(product.barcode)}</p>` : ''}
+          ${product.category ? `<p><strong>Categoría:</strong> ${escapeHtml(product.category)}</p>` : ''}
+          ${product.description ? `<p>${escapeHtml(product.description)}</p>` : ''}</div></div>`;
+      } else if (view === 'prices') {
         const rows = [
           {
             name: 'Precio base',
@@ -2954,6 +2971,7 @@
   byId('product-search').addEventListener('input', () => {
     clearTimeout(productSearchTimer);
     if (state.productEntryMode === 'BARCODE') return;
+    if (state.productSearchMode === 'CATALOG') state.catalogRequest++;
     productSearchTimer = setTimeout(
       state.productSearchMode === 'CATALOG' ? loadCatalog : searchProducts,
       220,
@@ -2994,7 +3012,7 @@
       state.catalogProducts.length === 1
     ) {
       event.preventDefault();
-      addProduct(state.catalogProducts[0]);
+      addProduct(state.catalogProducts[0], { fromCatalog: true });
     } else if (event.key === 'Enter' && state.productResults.length) {
       event.preventDefault();
       addProduct(state.productResults[Math.max(state.activeProductIndex, 0)]);
@@ -3022,7 +3040,7 @@
     const product = state.catalogProducts.find(
       (item) => item.id === button.dataset.catalogProductId,
     );
-    if (product) addProduct(product);
+    if (product) addProduct(product, { fromCatalog: true });
   });
   byId('product-catalog').addEventListener('keydown', (event) => {
     if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(event.key)) return;
@@ -3035,14 +3053,23 @@
     const direction = ['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : -1;
     cards[(current + direction + cards.length) % cards.length].focus();
   });
-  byId('category-filters').addEventListener('click', async (event) => {
-    const button = event.target.closest('[data-category-id]');
-    if (!button) return;
-    state.selectedCategory = button.dataset.categoryId;
-    renderCategoryFilters();
-    await loadCatalog(byId('product-search').value.trim());
+  byId('product-catalog').addEventListener('scroll', (event) => {
+    const container = event.currentTarget;
+    if (container.scrollTop + container.clientHeight >= container.scrollHeight - 100) {
+      loadCatalog(state.catalogSearch, { append: true });
+    }
   });
-  byId('refresh-catalog').addEventListener('click', loadCatalog);
+  byId('product-catalog').addEventListener('error', (event) => {
+    const image = event.target;
+    if (image.tagName !== 'IMG') return;
+    if (image.dataset.original && image.src !== image.dataset.original) {
+      image.src = image.dataset.original;
+      image.dataset.original = '';
+    } else {
+      image.replaceWith(Object.assign(document.createElement('i'), { className: 'ti ti-package' }));
+    }
+  }, true);
+  byId('refresh-catalog').addEventListener('click', () => loadCatalog());
   document.addEventListener('click', (event) => {
     if (!event.target.closest('.pos-search-wrap')) hideProductResults();
     if (!event.target.closest('.pos-customer-section')) byId('customer-results').hidden = true;
@@ -3147,7 +3174,7 @@
       openLineMemo(row.dataset.lineId);
       return;
     }
-    if (action === 'prices' || action === 'stock') {
+    if (action === 'detail' || action === 'prices' || action === 'stock') {
       openProductCommercial(row.dataset.lineId, action);
       return;
     }
@@ -3559,14 +3586,6 @@
   byId('payment-correction-form').addEventListener('submit', submitPaymentCorrection);
   byId('receipt-width').addEventListener('change', (event) => setReceiptWidth(event.target.value));
   byId('print-receipt-button').addEventListener('click', () => window.print());
-
-  const saleNotes = document.querySelector('.pos-notes');
-  const compactSaleNotes = window.matchMedia('(max-width: 820px)');
-  const syncSaleNotesLayout = (event) => {
-    saleNotes.open = !event.matches;
-  };
-  syncSaleNotesLayout(compactSaleNotes);
-  compactSaleNotes.addEventListener?.('change', syncSaleNotesLayout);
 
   const updateNetworkStatus = () => {
     byId('pos-network-status').hidden = navigator.onLine;

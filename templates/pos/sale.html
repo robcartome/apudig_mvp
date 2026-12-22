@@ -14,7 +14,7 @@
 {% endblock %}
 
 {% block extra_css %}
-  <link href="{% static 'css/pos.css' %}?v={{ pos_static_version }}-20261220-1" rel="stylesheet">
+  <link href="{% static 'css/pos.css' %}?v={{ pos_static_version }}-20261221-6" rel="stylesheet">
   <link href="{% static 'css/components/cash-count.css' %}?v={{ pos_static_version }}" rel="stylesheet">
   {% if active_company.group_id %}
   <link href="{% static 'css/components/related-company-stock.css' %}" rel="stylesheet">
@@ -49,6 +49,7 @@
 >
   {% csrf_token %}
   <div id="pos-live-region" class="visually-hidden" aria-live="polite"></div>
+  <div id="pos-cart-toast" class="pos-cart-toast" aria-hidden="true" hidden><i class="ti ti-circle-check"></i><span></span></div>
   <div id="pos-network-status" class="pos-network-status" role="status" aria-live="polite" hidden>
     <i class="ti ti-wifi-off" aria-hidden="true"></i>
     Sin conexión. No se pueden consultar productos ni registrar ventas.
@@ -176,19 +177,16 @@
       </div>
 
       <div id="pos-catalog-browser" class="pos-catalog-browser"{% if pos_product_search_mode != 'CATALOG' %} hidden{% endif %}>
-        <div class="pos-catalog-toolbar">
-          <div id="category-filters" class="pos-category-filters" aria-label="Categorías de productos"></div>
-          <button id="refresh-catalog" class="pos-icon-button" type="button" aria-label="Actualizar catálogo" title="Actualizar catálogo">
-            <i class="ti ti-refresh"></i>
-          </button>
-        </div>
         <div id="product-catalog" class="pos-product-catalog" aria-label="Catálogo de productos">
           <div class="pos-catalog-empty">Seleccione una caja para cargar los productos.</div>
         </div>
       </div>
 
       <div class="pos-cart-heading">
-        <div>
+        <div class="pos-cart-heading__summary">
+          <button id="refresh-catalog" class="pos-icon-button pos-catalog-refresh" type="button" aria-label="Actualizar catálogo" title="Actualizar catálogo"{% if pos_product_search_mode != 'CATALOG' %} hidden{% endif %}>
+            <i class="ti ti-refresh"></i>
+          </button>
           <h2>Productos</h2>
           <span id="cart-count">0 artículos</span>
         </div>
@@ -220,13 +218,16 @@
       </div>
 
       <div class="pos-sale-footer">
-        <details class="pos-notes" open>
+        <details class="pos-notes">
           <summary><i class="ti ti-notes"></i><span>Información adicional</span><i class="ti ti-chevron-down pos-notes__chevron"></i></summary>
           <div class="pos-notes__content">
             <textarea id="sale-notes" rows="2" maxlength="1000" placeholder="Información adicional"></textarea>
           </div>
         </details>
-        <dl class="pos-totals" aria-label="Totales de la venta">
+        <div class="pos-sale-totals">
+        <details class="pos-totals-details">
+          <summary><i class="ti ti-receipt-tax"></i><span>Desglose y descuento <strong id="discount-indicator" hidden></strong></span><i class="ti ti-chevron-down"></i></summary>
+        <dl class="pos-totals" aria-label="Desglose de la venta">
           <div><dt>Subtotal</dt><dd><span class="currency-label">S/.</span> <span id="subtotal">0.00</span></dd></div>
           <div id="global-discount-row">
             <dt><label for="global-discount">Descuento global</label></dt>
@@ -234,8 +235,12 @@
           </div>
           <div><dt>Descuento</dt><dd><span class="currency-label">S/.</span> <span id="discount-total">0.00</span></dd></div>
           <div><dt>IGV</dt><dd><span class="currency-label">S/.</span> <span id="igv-total">0.00</span></dd></div>
+        </dl>
+        </details>
+        <dl class="pos-totals" aria-label="Total de la venta">
           <div class="pos-totals__grand"><dt>Total</dt><dd><span class="currency-label">S/.</span> <span id="sale-total">0.00</span></dd></div>
         </dl>
+        </div>
       </div>
     </section>
 
@@ -721,5 +726,5 @@
 {% block extra_js %}
   <script src="{% static 'vendor/zxing/zxing-browser-0.2.1.min.js' %}?v=0.2.1"></script>
   <script src="{% static 'js/pos-barcode-scanner.js' %}?v={{ pos_static_version }}"></script>
-  <script src="{% static 'js/pos.js' %}?v={{ pos_static_version }}-20261221-4"></script>
+  <script src="{% static 'js/pos.js' %}?v={{ pos_static_version }}-20261221-5"></script>
 {% endblock %}
