@@ -259,9 +259,9 @@
       <fieldset class="pos-document-types">
         <legend>Documento</legend>
         <div class="pos-segmented" role="group" aria-label="Tipo de documento">
-          <button type="button" data-document-type="NV" class="active">Nota de venta</button>
-          <button type="button" data-document-type="03">Boleta</button>
-          <button type="button" data-document-type="01">Factura</button>
+          {% if 'NV' in enabled_sales_document_codes %}<button type="button" data-document-type="NV">Nota de venta</button>{% endif %}
+          {% if '03' in enabled_sales_document_codes %}<button type="button" data-document-type="03">Boleta</button>{% endif %}
+          {% if '01' in enabled_sales_document_codes %}<button type="button" data-document-type="01">Factura</button>{% endif %}
         </div>
         <label for="document-series">Serie</label>
         <select id="document-series" class="form-select"></select>
@@ -726,5 +726,5 @@
 {% block extra_js %}
   <script src="{% static 'vendor/zxing/zxing-browser-0.2.1.min.js' %}?v=0.2.1"></script>
   <script src="{% static 'js/pos-barcode-scanner.js' %}?v={{ pos_static_version }}"></script>
-  <script src="{% static 'js/pos.js' %}?v={{ pos_static_version }}-20261221-5"></script>
+  <script src="{% static 'js/pos.js' %}?v={{ pos_static_version }}-20261223-1"></script>
 {% endblock %}

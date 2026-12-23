@@ -2,6 +2,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from apps.core.form_helpers import restore_product_initial
+from apps.partners.document_policy import enabled_document_types
 from django import forms
 from django.conf import settings
 from django.core import signing
@@ -560,7 +561,7 @@ class MovementHeaderForm(forms.ModelForm):
             self.fields["supplier"].queryset = Supplier.objects.none()
             self.fields["customer"].queryset = Customer.objects.none()
             self.fields["carrier"].queryset = Carrier.objects.none()
-        self.fields["document_type"].queryset = DocumentType.objects.filter(active=True).order_by("code")
+        self.fields["document_type"].queryset = enabled_document_types(store_id, "INVENTORY", company_id)
 
         # Show/hide fields by type
         if movement_type in (MovementType.TRANSFER, MovementType.ADJUSTMENT):

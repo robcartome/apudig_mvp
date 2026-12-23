@@ -6,6 +6,7 @@ para garantizar consistencia entre Movement, MovementDetail y StockByWarehouse.
 """
 from decimal import Decimal
 
+from apps.partners.document_policy import require_enabled_document_type
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -308,6 +309,7 @@ def delete_movement(movement: Movement, *, deleted_by=None) -> None:
 # ── Helpers internos ───────────────────────────────────────────────────────────
 
 def _create_movement_details(movement: Movement, lines: list[dict]) -> list[dict]:
+    _validate_movement_document_type(movement)
     _validate_movement_scope(movement, lines)
     lines = _normalize_uom_lines(lines)
     for line in lines:
@@ -325,6 +327,7 @@ def _create_movement_details(movement: Movement, lines: list[dict]) -> list[dict
 
 
 def _create_adjustment_details(movement: Movement, lines: list[dict]) -> None:
+    _validate_movement_document_type(movement)
     _validate_movement_scope(movement, lines)
     lines = _normalize_uom_lines(lines)
     for line in lines:
@@ -673,3 +676,8 @@ def save_category(category, *, company, automatic=False, sequence_number=None, e
 
 
 from .product_codes import can_delete_product, delete_product, product_code_suggestion, save_product
+
+
+def _validate_movement_document_type(movement):
+    if movement.document_type_id and not (movement.sales_document_id or movement.purchase_document_id or movement.purchase_receipt_id or movement.reversal_of_id):
+        require_enabled_document_type(movement.store_id, movement.document_type, "INVENTORY")

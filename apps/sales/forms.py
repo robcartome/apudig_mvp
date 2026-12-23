@@ -5,6 +5,7 @@ from datetime import timedelta
 from decimal import Decimal
 from uuid import UUID
 
+from apps.partners.document_policy import enabled_document_types
 from django import forms
 from django.db.models import Q
 from django.utils import timezone
@@ -65,10 +66,13 @@ class DocumentSeriesForm(forms.ModelForm):
 
     def __init__(self, *args, company_id=None, store_id=None, **kwargs):
         super().__init__(*args, **kwargs)
-        if company_id:
-            self.fields["store"].queryset = Store.objects.filter(
-                company_id=company_id, active=True
-            ).order_by("name")
+        self.fields["store"].queryset = Store.objects.filter(
+            company_id=company_id, active=True
+        ).order_by("name") if company_id else Store.objects.none()
+        if store_id and not self.is_bound and self.instance._state.adding:
+            self.initial["store"] = store_id
+        self.fields["document_type"].queryset = DocumentType.objects.filter(active=True).order_by("code")
+        self.fields["store"].required = True
         self.fields["document_type"].widget.attrs.update(_select)
         self.fields["series"].widget.attrs.update(_text)
         self.fields["store"].widget.attrs.update(_select)
@@ -80,6 +84,14 @@ class DocumentSeriesForm(forms.ModelForm):
 
     def clean_series(self):
         return self.cleaned_data["series"].upper().strip()
+
+    def clean(self):
+        cleaned = super().clean()
+        if not self.instance._state.adding and any(
+            field in self.changed_data for field in ("store", "document_type", "series")
+        ) and (self.instance.quotations.exists() or self.instance.sale_orders.exists() or self.instance.sales_documents.exists()):
+            raise forms.ValidationError("Esta serie ya tiene documentos. Crea otra serie para cambiar sucursal, tipo o código.")
+        return cleaned
 
 
 class DocumentTypeForm(forms.ModelForm):
@@ -109,7 +121,10 @@ class DocumentTypeForm(forms.ModelForm):
         }
 
     def clean_code(self):
-        return self.cleaned_data["code"].upper().strip()
+        code = self.cleaned_data["code"].upper().strip()
+        if not self.instance._state.adding and code != self.instance.code:
+            raise forms.ValidationError("El código de un tipo existente no se puede cambiar.")
+        return code
 
 
 class PaymentMethodForm(forms.ModelForm):
@@ -245,6 +260,7 @@ class QuotationHeaderForm(forms.ModelForm):
                 company_id=company_id,
                 store_id=store_id,
                 document_type__code="COT",
+                document_type__in=enabled_document_types(store_id, "SALES", company_id),
                 active=True,
             )
         if company_id:
@@ -466,13 +482,14 @@ class SaleOrderHeaderForm(forms.ModelForm):
             Customer.objects.filter(active=True), company_id
         ).order_by("legal_name")
         self.fields["customer"].widget.attrs.update(_select)
-        self.fields["document_type"].queryset = DocumentType.objects.filter(active=True).order_by("code")
+        self.fields["document_type"].queryset = enabled_document_types(store_id, "SALES", company_id)
         self.fields["document_type"].widget.attrs.update(_select)
         if company_id and store_id:
             self.fields["series"].queryset = DocumentSeries.objects.filter(
                 company_id=company_id,
                 store_id=store_id,
                 document_type__code="OV",
+                document_type__in=enabled_document_types(store_id, "SALES", company_id),
                 active=True,
             )
         self.fields["series"].widget.attrs.update(_select)
@@ -614,9 +631,7 @@ class SalesDocumentHeaderForm(forms.ModelForm):
         if store_id:
             self.fields["store"].queryset = self.fields["store"].queryset.filter(pk=store_id)
         self.fields["document_type"].widget.attrs.update(_select)
-        self.fields["document_type"].queryset = DocumentType.objects.filter(
-            active=True, category__in=("SALES", "BILLING")
-        ).order_by("code")
+        self.fields["document_type"].queryset = enabled_document_types(store_id, "SALES", company_id).exclude(code__in=("COT", "OV"))
         selected_document_type = None
         if document_type:
             try:
@@ -630,6 +645,7 @@ class SalesDocumentHeaderForm(forms.ModelForm):
                 company_id=company_id,
                 store_id=store_id,
                 document_type=selected_document_type,
+                document_type__in=enabled_document_types(store_id, "SALES", company_id),
                 active=True,
             )
         else:
@@ -862,5 +878,6 @@ class CreditNoteReasonForm(forms.Form):
                 company_id=company_id,
                 store_id=store_id,
                 document_type__code="07",
+                document_type__in=enabled_document_types(store_id, "SALES", company_id),
                 active=True,
             )

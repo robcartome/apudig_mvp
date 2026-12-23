@@ -4,6 +4,23 @@ partners/services.py — Lógica de negocio de clientes y proveedores.
 from django.db import transaction
 
 from .models import Customer, SalesCustomerProfile, Supplier
+from .models import StoreDocumentType
+
+
+@transaction.atomic
+def set_store_document_types(store, *, company, selections):
+    from apps.companies.models import Store
+    from .document_policy import eligible_document_types
+
+    Store.objects.select_for_update().get(pk=store.pk, company=company)
+    for kind, operation in selections:
+        if not eligible_document_types(operation).filter(pk=kind.pk).exists():
+            raise ValueError("El tipo de documento no es compatible con la operación.")
+    StoreDocumentType.objects.filter(store=store).delete()
+    StoreDocumentType.objects.bulk_create([
+        StoreDocumentType(store=store, document_type=kind, operation=operation)
+        for kind, operation in selections
+    ])
 
 
 @transaction.atomic

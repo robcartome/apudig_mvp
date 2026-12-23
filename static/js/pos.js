@@ -350,6 +350,10 @@
   }
 
   function setDocumentType(type) {
+    const available = Array.from(document.querySelectorAll('[data-document-type]'));
+    if (!available.some(button => button.dataset.documentType === type)) {
+      type = available[0]?.dataset.documentType || '';
+    }
     if (['01', '03'].includes(type) && !hasPermission('issue.pos.invoice')) {
       showAlert('No tiene permiso para emitir comprobantes desde el POS.');
       return;

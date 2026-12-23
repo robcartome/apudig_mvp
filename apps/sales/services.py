@@ -13,10 +13,12 @@ from datetime import date, datetime, time
 from decimal import Decimal
 
 from django.conf import settings
+from apps.partners.document_policy import require_enabled_document_type
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.core.models import AuditLog
+from apps.companies.models import Store
 from apps.inventory.models import MovementOrigin, Product, ProductUnit, StockByWarehouse, Unit
 from apps.inventory.pricing import money
 from apps.inventory.services import (
@@ -113,6 +115,10 @@ def create_document_series(
     """
     Crea una nueva serie. Lanza ValueError si ya existe la combinación.
     """
+    if not Store.objects.filter(pk=store_id, company_id=company_id, active=True).exists():
+        raise ValueError("La sucursal debe pertenecer a la empresa activa.")
+    if not document_type.active:
+        raise ValueError("El tipo de documento no está activo.")
     series_code = series_code.upper().strip()
     if DocumentSeries.objects.filter(
         company_id=company_id,
@@ -291,6 +297,11 @@ def create_quotation(store_id: str, customer, series: DocumentSeries, lines: lis
            unit_price, discount_amount (opcional), tax_type (opcional),
            igv_rate (opcional), memo (opcional).
     """
+    if series is None:
+        raise ValueError("Debe seleccionar una serie documental activa.")
+    require_enabled_document_type(store_id, series.document_type, "SALES", series.company_id)
+    if str(series.store_id) != str(store_id):
+        raise ValueError("La serie no corresponde a la sucursal.")
     requested_number = kwargs.pop("number", None)
     series, number = _reserve_quotation_number(series, requested_number)
 
@@ -356,6 +367,9 @@ def update_quotation(quotation_id, lines: list[dict], created_by=None, **kwargs)
         raise ValueError("Solo se pueden editar cotizaciones en estado Borrador.")
 
     series = kwargs.pop("series", quotation.series)
+    if series is None or series.store_id != quotation.store_id:
+        raise ValueError("La serie no corresponde a la sucursal.")
+    require_enabled_document_type(quotation.store_id, series.document_type, "SALES", series.company_id)
     requested_number = kwargs.pop("number", quotation.number)
     series, number = _reserve_quotation_number(
         series, requested_number, exclude_pk=quotation.pk
@@ -461,6 +475,11 @@ def create_sale_order(
     Crea una orden de venta, asigna número de serie y calcula totales.
     lines: misma estructura que create_quotation.
     """
+    if series is None or not series.active:
+        raise ValueError("Debe seleccionar una serie documental activa.")
+    require_enabled_document_type(store_id, document_type, "SALES", series.company_id)
+    if str(series.store_id) != str(store_id) or series.document_type_id != document_type.pk:
+        raise ValueError("La serie no corresponde a la sucursal y tipo de documento.")
     number = _next_series_number(series)
 
     lines = _normalize_lines_uom(lines)
@@ -577,6 +596,7 @@ def update_sale_order(order_id, lines: list[dict], **kwargs) -> SaleOrder:
     for attr, value in kwargs.items():
         setattr(order, attr, value)
 
+    require_enabled_document_type(order.store_id, order.document_type, "SALES")
     lines = _normalize_lines_uom(lines)
     calculated_lines = [_calculate_line(l) for l in lines]
     subtotal = sum(l["subtotal"] for l in calculated_lines)
@@ -825,6 +845,7 @@ def _validate_sales_document_input(store_id, customer, document_type, series, li
         raise ValueError("El tipo de documento es obligatorio.")
     if not isinstance(document_type, DocumentType):
         document_type = DocumentType.objects.get(code=document_type)
+    require_enabled_document_type(store_id, document_type, "SALES")
     if series is None:
         raise ValueError("La serie es obligatoria.")
     if str(series.store_id) != str(store_id) or series.document_type_id != document_type.id:
@@ -1255,6 +1276,7 @@ def issue_sales_document(sales_document_id, issued_by=None) -> SalesDocument:
         raise ValueError(
             f"Solo se pueden emitir comprobantes en Borrador. Estado actual: '{sales_document.status}'."
         )
+    require_enabled_document_type(sales_document.store_id, sales_document.document_type, "SALES")
     if sales_document.series is None or not sales_document.series.active:
         raise ValueError("La serie documental no está activa.")
     if (

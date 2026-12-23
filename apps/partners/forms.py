@@ -4,6 +4,33 @@ partners/forms.py — Formularios de clientes, proveedores y transportistas.
 from django import forms
 
 from .models import Carrier, Customer, SalesCustomerContact, SalesCustomerProfile, Supplier
+from .models import DocumentType, StoreDocumentType
+from .document_policy import eligible_document_types
+
+
+class StoreDocumentSettingsForm(forms.Form):
+    def __init__(self, *args, store, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.types = list(DocumentType.objects.order_by("code"))
+        self.operations = StoreDocumentType.Operation.choices
+        self.rows = []
+        current = set(StoreDocumentType.objects.filter(store=store).values_list("document_type_id", "operation")) if store else set()
+        eligible = {operation: set(eligible_document_types(operation).values_list("pk", flat=True)) for operation, _ in self.operations}
+        for kind in self.types:
+            cells = []
+            for operation, label in self.operations:
+                key = f"{kind.pk}_{operation}"
+                self.fields[key] = forms.BooleanField(
+                    required=False, initial=(kind.pk, operation) in current and kind.pk in eligible[operation],
+                    label=f"{kind.name}: {label}", disabled=kind.pk not in eligible[operation],
+                    widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+                )
+                cells.append(self[key])
+            self.rows.append({"type": kind, "cells": cells})
+
+    def selected(self):
+        return [(kind, operation) for kind in self.types for operation, _ in self.operations
+                if self.cleaned_data[f"{kind.pk}_{operation}"]]
 
 _text = {"class": "form-control"}
 _select = {"class": "form-select"}

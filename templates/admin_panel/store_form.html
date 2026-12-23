@@ -15,6 +15,7 @@
 </div>
 
 <div class="row justify-content-start">
+  {% if store %}<div class="col-12 mb-3"><a class="btn btn-outline-primary" href="{% url 'users:store_document_settings' %}?store={{ store.pk }}">Comprobantes y series de esta sucursal</a></div>{% endif %}
   <div class="col-12 col-md-8 col-lg-6">
     <div class="card">
       <div class="card-header">

@@ -49,6 +49,20 @@ class DocumentType(models.Model):
         return f"{self.code} - {self.name}"
 
 
+class StoreDocumentType(models.Model):
+    class Operation(models.TextChoices):
+        SALES = "SALES", "Ventas"
+        PURCHASES = "PURCHASES", "Compras"
+        INVENTORY = "INVENTORY", "Almacén"
+
+    store = models.ForeignKey("companies.Store", on_delete=models.CASCADE, related_name="enabled_document_types")
+    document_type = models.ForeignKey(DocumentType, on_delete=models.PROTECT, related_name="store_settings")
+    operation = models.CharField(max_length=12, choices=Operation.choices)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("store", "document_type", "operation"), name="uniq_store_document_operation")]
+
+
 class Customer(TimeStampedModel):
     """customers - cliente canónico (source of truth)"""
 

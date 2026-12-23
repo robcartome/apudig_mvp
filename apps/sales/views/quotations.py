@@ -20,6 +20,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.views.decorators.http import require_GET
 
+from apps.partners.document_policy import enabled_document_types
 from apps.sales.forms import QuotationHeaderForm, QuotationLineFormSet
 from apps.sales.models import SalesDocument, SalesQuotation, QUOTATION_STATUS_CHOICES, DocumentSeries
 from apps.sales.selectors import search_quotations, get_quotation_detail
@@ -113,6 +114,7 @@ def _default_quotation_series(company_id, store_id):
             company_id=company_id,
             store_id=store_id,
             document_type__code="COT",
+            document_type__in=enabled_document_types(store_id, "SALES", company_id),
             active=True,
         )
         .order_by("series")
@@ -264,6 +266,7 @@ def quotation_detail(request, pk):
             company_id=company_id,
             store_id=store_id,
             document_type__code__in=("NV", "01", "03"),
+            document_type__in=enabled_document_types(store_id, "SALES", company_id),
             active=True,
         ).order_by("document_type", "series"),
         "warehouses": Warehouse.objects.filter(
