@@ -1,3 +1,4 @@
+from apps.core.form_helpers import restore_product_initial
 from decimal import Decimal
 
 from django import forms
@@ -222,6 +223,7 @@ class PurchaseDocumentLineForm(forms.Form):
         self.fields["product"].queryset = Product.objects.filter(
             company_id=company_id, active=True
         ).select_related("unit").order_by("name") if company_id else Product.objects.none()
+        restore_product_initial(self)
 
     def clean_discount_amount(self):
         return self.cleaned_data.get("discount_amount") or Decimal("0")
@@ -231,7 +233,7 @@ class PurchaseDocumentLineForm(forms.Form):
 
 
 PurchaseDocumentLineFormSet = forms.formset_factory(
-    PurchaseDocumentLineForm, extra=1, min_num=1, validate_min=True, can_delete=True
+    PurchaseDocumentLineForm, extra=0, min_num=1, validate_min=True, can_delete=True
 )
 
 

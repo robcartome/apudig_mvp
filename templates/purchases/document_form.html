@@ -248,7 +248,7 @@
                             {{ lf.product }}
                             <select class="product-select w-100">
                                 {% if lf.product.value %}
-                                    <option value="{{ lf.product.value }}" selected>
+                                    <option value="{{ lf.product.value }}" data-sku="{{ lf.initial.product_sku|default:'' }}" data-name="{{ lf.initial.product_name|default:'' }}" selected>
                                         {{ lf.initial.product_name }}
                                     </option>
                                 {% endif %}
@@ -514,7 +514,7 @@ document.querySelectorAll('#purchase-form .form-hint:not([role]):not([hidden])')
 <script src="{% static 'js/plugins/select2.js' %}"></script>
 <script src="{% static 'js/api.js' %}"></script>
 <script src="{% static 'js/components/partner-picker.js' %}"></script>
-<script src="{% static 'js/components/product-picker.js' %}?v=20261222-1"></script>
+<script src="{% static 'js/components/product-picker.js' %}?v=20261223-2"></script>
 <script src="{% static 'js/components/stock-by-warehouse.js' %}"></script>
 <script src="{% static 'js/purchases/payment-terms.js' %}?v=20261127-1"></script>
-<script src="{% static 'js/purchases/document-form.js' %}?v=20261127-1"></script><script src="{% static 'js/components/barcode-entry.js' %}?v=20261122-2"></script>{% endblock %}
+<script src="{% static 'js/purchases/document-form.js' %}?v=20261223-2"></script><script src="{% static 'js/components/barcode-entry.js' %}?v=20261122-2"></script>{% endblock %}

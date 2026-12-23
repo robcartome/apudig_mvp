@@ -9,6 +9,7 @@ from django import forms
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.core.form_helpers import restore_product_initial
 from apps.core.managers import filter_by_company
 from apps.core.currency import currency_choices
 from apps.companies.models import Store
@@ -421,6 +422,10 @@ class QuotationLineForm(forms.Form):
         widget=forms.HiddenInput(),
     )
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        restore_product_initial(self)
+
     def clean_discount_amount(self):
         return self.cleaned_data.get("discount_amount") or Decimal("0")
 
@@ -810,6 +815,10 @@ class SalesDocumentLineForm(forms.Form):
         required=False,
         widget=forms.HiddenInput(),
     )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        restore_product_initial(self)
 
     def clean_discount_amount(self):
         return self.cleaned_data.get("discount_amount") or Decimal("0")

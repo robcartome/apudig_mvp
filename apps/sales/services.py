@@ -196,25 +196,19 @@ def _normalize_line_uom(line: dict) -> dict:
     product = normalized["product"]
     requested_unit = normalized.get("unit") or normalized.get("unit_id")
     conversions = ProductUnit.objects.select_related("unit").filter(product=product, active=True)
-    if requested_unit:
-        unit_id = getattr(requested_unit, "pk", requested_unit)
-        conversion = conversions.filter(unit_id=unit_id).first()
-        if conversion is None:
-            raise ValueError(f"La unidad seleccionada no está habilitada para {product.name}.")
+    unit_id = getattr(requested_unit, "pk", requested_unit) or product.unit_id
+    conversion = conversions.filter(unit_id=unit_id).first()
+    if conversion:
+        unit = conversion.unit
+        factor = Decimal(str(conversion.conversion_factor))
+    elif str(unit_id) == str(product.unit_id):
+        unit = product.unit
+        factor = Decimal("1")
     else:
-        conversion = conversions.filter(unit_id=product.unit_id).first()
-        if conversion is None:
-            conversion = ProductUnit.objects.create(
-                product=product,
-                unit=product.unit,
-                conversion_factor=1,
-                is_default_sale=True,
-                is_default_purchase=True,
-            )
-    factor = Decimal(str(conversion.conversion_factor))
+        raise ValueError(f"La unidad seleccionada no está habilitada para {product.name}.")
     normalized.update({
-        "unit": conversion.unit,
-        "unit_code": conversion.unit.code,
+        "unit": unit,
+        "unit_code": unit.code,
         "conversion_factor": factor,
         "stock_quantity": Decimal(str(normalized["quantity"])) * factor,
     })

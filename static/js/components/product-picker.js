@@ -18,6 +18,7 @@ window.ProductPicker = (function ($) {
 
   const DEFAULTS = {
     searchUrl: '',
+    stockUrl: '',
     createUrl: '',
     getWarehouse: () => '',
     getSupplier: () => '',
@@ -286,6 +287,17 @@ window.ProductPicker = (function ($) {
       templateResult: renderOption,
       templateSelection: product => renderSelection(product, row),
     }));
+
+    const option = $select[0].selectedOptions[0];
+    if (settings.stockUrl && option?.value && settings.showStock) {
+      const productId = option.value;
+      ApiService.get(`${settings.stockUrl}?product=${encodeURIComponent(productId)}&warehouse=${encodeURIComponent(getWarehouse())}`)
+        .then(data => {
+          if ($select.val() !== productId || !option.isConnected) return;
+          option.dataset.totalStock = data.total_stock;
+          $select.trigger('change.select2');
+        }).catch(() => {});
+    }
 
     $select.on('select2:select', function (event) {
       const product = event.params.data;

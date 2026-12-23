@@ -1,6 +1,7 @@
 from decimal import Decimal
 from uuid import UUID
 
+from apps.core.form_helpers import restore_product_initial
 from django import forms
 from django.conf import settings
 from django.core import signing
@@ -654,6 +655,8 @@ class MovementDetailForm(forms.Form):
                 .select_related("unit")
                 .order_by("name")
             )
+
+        restore_product_initial(self)
 
 MovementDetailFormSet = forms.formset_factory(
     MovementDetailForm, extra=0, min_num=1, validate_min=True

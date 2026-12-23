@@ -22,6 +22,7 @@
      data-search-url="{% url 'inventory:api_product_search' %}"
      data-create-url="{% url 'inventory:api_product_create' %}"
      data-stock-by-warehouse-url="{% url 'inventory:api_product_stock_by_warehouse' %}"
+     data-stock-url="{% url 'inventory:api_product_stock' %}"
      data-price-list-url="{% url 'inventory:api_price_list_prices' pk='00000000-0000-0000-0000-000000000000' %}"
      data-series-number-url="{% url 'sales:api_series_next_number' pk='00000000-0000-0000-0000-000000000000' %}"
      data-number-availability-url="{% url 'sales:api_series_next_number' pk='00000000-0000-0000-0000-000000000000' %}"
@@ -263,7 +264,7 @@
               <div class="catalog-product-field {% if lf.is_manual.value %}d-none{% endif %}">
                 <select class="product-select w-100">
                   {% if lf.initial.product %}
-                  <option value="{{ lf.initial.product }}" selected>{% if lf.initial.product_sku %}{{ lf.initial.product_sku }} | {% endif %}{{ lf.initial.product_name|default:'' }}</option>
+                  <option value="{{ lf.initial.product }}" data-sku="{{ lf.initial.product_sku|default:'' }}" data-name="{{ lf.initial.product_name|default:'' }}" selected>{{ lf.initial.product_name|default:'' }}</option>
                   {% endif %}
                 </select>
               </div>
@@ -504,9 +505,9 @@
 <script src="{% static 'js/api.js' %}?v=20260812-1"></script>
 <script src="{% static 'js/plugins/select2.js' %}"></script>
 <script src="{% static 'js/components/partner-picker.js' %}?v=20260812-1"></script>
-<script src="{% static 'js/components/product-picker.js' %}?v=20261222-1"></script>
+<script src="{% static 'js/components/product-picker.js' %}?v=20261223-2"></script>
 <script src="{% static 'js/components/stock-by-warehouse.js' %}?v=20261221-1"></script>
-<script src="{% static 'js/sales/document-lines.js' %}?v=20261221-1"></script>
+<script src="{% static 'js/sales/document-lines.js' %}?v=20261223-2"></script>
 <script>
 (function () {
   const cfg = document.getElementById('sales-form-config');

@@ -107,20 +107,17 @@ def _normalize_uom_lines(lines: list[dict]) -> list[dict]:
         conversion = ProductUnit.objects.select_related("unit").filter(
             product=product, unit_id=unit_id, active=True
         ).first()
-        if conversion is None:
-            if str(unit_id) != str(product.unit_id):
-                raise ValueError(f"La unidad seleccionada no está habilitada para {product.name}.")
-            conversion = ProductUnit.objects.create(
-                product=product,
-                unit=product.unit,
-                conversion_factor=1,
-                is_default_sale=True,
-                is_default_purchase=True,
-            )
-        factor = Decimal(str(conversion.conversion_factor))
+        if conversion:
+            unit = conversion.unit
+            factor = Decimal(str(conversion.conversion_factor))
+        elif str(unit_id) == str(product.unit_id):
+            unit = product.unit
+            factor = Decimal("1")
+        else:
+            raise ValueError(f"La unidad seleccionada no está habilitada para {product.name}.")
         line.update({
-            "unit_id": conversion.unit_id,
-            "unit_code": conversion.unit.code,
+            "unit_id": unit.pk,
+            "unit_code": unit.code,
             "conversion_factor": factor,
             "stock_quantity": Decimal(str(line["quantity"])) * factor,
         })
