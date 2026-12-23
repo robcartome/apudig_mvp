@@ -65,6 +65,7 @@
 
   ProductPicker.configure({
     searchUrl: config.dataset.searchUrl,
+    stockUrl: config.dataset.stockUrl,
     createUrl: config.dataset.createUrl,
     getWarehouse: () => warehouse?.value || '',
     getSupplier: () => supplier?.value || '',

@@ -73,6 +73,7 @@
   // ── ProductPicker ──────────────────────────────────────────────────────────
   ProductPicker.configure({
     searchUrl: configEl.dataset.searchUrl,
+    stockUrl: configEl.dataset.stockUrl,
     createUrl: configEl.dataset.createUrl,
     getWarehouse: () => warehouse?.value || '',
     modalId: 'quickCreateModal',
@@ -686,7 +687,10 @@
     if (priceInput) priceInput.step = PRICE_STEP;
     const unitHidden = row.querySelector('input[name*="-unit_price"]');
     if (priceInput && !priceInput.value && unitHidden?.value) {
-      priceInput.value = (parseFloat(unitHidden.value) * IGV_MULT).toFixed(PRICE_DECIMALS);
+      const taxType = row.querySelector('select[name$="-tax_type"]')?.value;
+      const rate = parseFloat(row.querySelector('input[name$="-igv_rate"]')?.value) || 0;
+      const multiplier = taxType === '10' ? 1 + rate / 100 : 1;
+      priceInput.value = (parseFloat(unitHidden.value) * multiplier).toFixed(PRICE_DECIMALS);
     }
 
     // Sync igv_rate hidden → igv display

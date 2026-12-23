@@ -373,11 +373,13 @@ def get_pos_payment_methods(*, company_id) -> QuerySet:
 
 
 def get_pos_document_series(*, company_id, store_id) -> QuerySet:
+    from apps.partners.document_policy import enabled_document_types
     return DocumentSeries.objects.filter(
         company_id=company_id,
         store_id=store_id,
         document_type__code__in=("NV", "01", "03", "07", "08"),
         document_type__active=True,
+        document_type__in=enabled_document_types(store_id, "SALES", company_id),
         active=True,
     ).select_related("document_type").order_by("document_type__code", "series")
 

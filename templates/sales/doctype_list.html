@@ -14,9 +14,9 @@
       </nav>
     </div>
     <div class="col-auto">
-      <a href="{% url 'sales:doctype_create' %}" class="btn btn-primary btn-sm">
+      {% if request.user.is_superuser %}<a href="{% url 'sales:doctype_create' %}" class="btn btn-primary btn-sm">
         <i class="ti ti-plus me-1"></i>Nuevo tipo
-      </a>
+      </a>{% endif %}
     </div>
   </div>
 </div>
@@ -62,9 +62,9 @@
           <td>
             {% table_actions %}
             {% secondary_actions %}
-            <a href="{% url 'sales:doctype_update' obj.pk %}" class="table-action" title="Editar" aria-label="Editar">
+            {% if request.user.is_superuser %}<a href="{% url 'sales:doctype_update' obj.pk %}" class="table-action" title="Editar" aria-label="Editar">
             <i aria-hidden="true" class="ti ti-edit"></i>
-            <span class="table-action__label">Editar</span></a>
+            <span class="table-action__label">Editar</span></a>{% endif %}
             {% endtable_actions %}
           </td>
         </tr>

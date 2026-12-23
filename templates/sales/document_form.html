@@ -24,6 +24,7 @@
      data-search-url="{% url 'inventory:api_product_search' %}"
      data-create-url="{% url 'inventory:api_product_create' %}"
      data-stock-by-warehouse-url="{% url 'inventory:api_product_stock_by_warehouse' %}"
+     data-stock-url="{% url 'inventory:api_product_stock' %}"
      data-price-list-url="{% url 'inventory:api_price_list_prices' pk='00000000-0000-0000-0000-000000000000' %}"
      data-series-options-url="{% url 'sales:api_series_options' %}"
      data-series-number-url="{% url 'sales:api_series_next_number' pk='00000000-0000-0000-0000-000000000000' %}"
@@ -441,8 +442,8 @@
 <script src="{% static 'js/api.js' %}?v=20260812-1"></script>
 <script src="{% static 'js/plugins/select2.js' %}"></script>
 <script src="{% static 'js/components/partner-picker.js' %}?v=20260812-1"></script>
-<script src="{% static 'js/components/product-picker.js' %}?v=20261222-1"></script>
+<script src="{% static 'js/components/product-picker.js' %}?v=20261223-2"></script>
 <script src="{% static 'js/components/stock-by-warehouse.js' %}?v=20261221-1"></script>
-<script src="{% static 'js/sales/document-lines.js' %}?v=20261221-1"></script>
+<script src="{% static 'js/sales/document-lines.js' %}?v=20261223-2"></script>
 <script src="{% static 'js/sales/document-validation.js' %}?v=20261126-1"></script>
 <script src="{% static 'js/components/barcode-entry.js' %}?v=20261122-2"></script>{% endblock %}

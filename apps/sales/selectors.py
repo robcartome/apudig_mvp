@@ -246,7 +246,10 @@ def get_order_detail(pk):
 
 
 def get_series_for_store(company_id: str, store_id: str, document_type: str | None = None):
-    qs = DocumentSeries.objects.for_company(company_id).for_store(store_id).filter(active=True)
+    from apps.partners.document_policy import enabled_document_types
+    qs = DocumentSeries.objects.for_company(company_id).for_store(store_id).filter(
+        active=True, document_type__in=enabled_document_types(store_id, "SALES", company_id),
+    )
     if document_type:
         qs = qs.filter(document_type__code=document_type)
     return qs

@@ -1,4 +1,5 @@
 from django.urls import path
+from .views.document_settings import store_document_settings
 
 from .views import company_groups
 from .views import (
@@ -68,5 +69,6 @@ urlpatterns = [
 
     # ── Settings ──────────────────────────────────────────────────────────
     path("settings/", configuracion, name="configuracion"),
+    path("settings/store-documents/", store_document_settings, name="store_document_settings"),
 ]
 

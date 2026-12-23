@@ -8,7 +8,7 @@ sales/views/catalogs.py — CRUD de catálogos documentales:
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import IntegrityError
-from django.http import JsonResponse
+from django.http import HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods
@@ -19,6 +19,7 @@ from apps.sales.forms import (
     PaymentMethodForm,
     MeansOfPaymentForm,
 )
+from apps.partners.document_policy import enabled_document_types
 from apps.partners.models import DocumentType
 from apps.sales.models import DocumentSeries, PaymentMethod, MeansOfPayment
 from apps.sales.selectors import get_active_document_types, get_series_for_store
@@ -54,6 +55,12 @@ def series_list(request):
         .order_by("document_type", "series")
     )
 
+    selected_store = request.GET.get("store")
+    if selected_store:
+        from apps.companies.models import Store
+        branch = get_object_or_404(Store, pk=selected_store, company_id=company_id)
+        qs = qs.filter(store=branch)
+
     document_type = request.GET.get("type", "")
     if document_type:
         qs = qs.filter(document_type__code=document_type)
@@ -64,16 +71,24 @@ def series_list(request):
     return render(request, "sales/series_list.html", {
         "page_obj": page_obj,
         "document_type": document_type,
+        "selected_store": selected_store,
         "type_choices": DocumentType.objects.filter(active=True).order_by("code"),
     })
 
 
 def series_create(request):
+    from apps.users.views.admin import _staff_required
+    ok, error = _staff_required(request)
+    if not ok:
+        return error
     redirect_resp = _require_auth(request)
     if redirect_resp:
         return redirect_resp
 
     company_id, store_id = _get_ids(request)
+    if request.GET.get("store"):
+        from apps.companies.models import Store
+        store_id = get_object_or_404(Store, pk=request.GET["store"], company_id=company_id).pk
 
     if request.method == "POST":
         form = DocumentSeriesForm(request.POST, company_id=company_id, store_id=store_id)
@@ -96,6 +111,10 @@ def series_create(request):
 
 
 def series_update(request, pk):
+    from apps.users.views.admin import _staff_required
+    ok, error = _staff_required(request)
+    if not ok:
+        return error
     redirect_resp = _require_auth(request)
     if redirect_resp:
         return redirect_resp
@@ -116,6 +135,10 @@ def series_update(request, pk):
 
 
 def series_toggle(request, pk):
+    from apps.users.views.admin import _staff_required
+    ok, error = _staff_required(request)
+    if not ok:
+        return error
     redirect_resp = _require_auth(request)
     if redirect_resp:
         return redirect_resp
@@ -145,6 +168,7 @@ def api_series_options(request):
             company_id=company_id,
             store_id=store_id,
             document_type_id=document_type_id,
+            document_type__in=enabled_document_types(store_id, "SALES", company_id),
             active=True,
         )
         .order_by("series")
@@ -165,6 +189,10 @@ def api_series_options(request):
 # ── Business Document Types ───────────────────────────────────────────────────
 
 def doctype_list(request):
+    from apps.users.views.admin import _staff_required
+    ok, error = _staff_required(request)
+    if not ok:
+        return error
     redirect_resp = _require_auth(request)
     if redirect_resp:
         return redirect_resp
@@ -374,6 +402,9 @@ def doctype_create(request):
     if redirect_resp:
         return redirect_resp
 
+    if not request.user.is_superuser:
+        return HttpResponseForbidden("Solo el superusuario puede modificar el catálogo global.")
+
     if request.method == "POST":
         form = DocumentTypeForm(request.POST)
         if form.is_valid():
@@ -393,6 +424,9 @@ def doctype_update(request, pk):
     redirect_resp = _require_auth(request)
     if redirect_resp:
         return redirect_resp
+
+    if not request.user.is_superuser:
+        return HttpResponseForbidden("Solo el superusuario puede modificar el catálogo global.")
 
     obj = get_object_or_404(DocumentType, pk=pk)
 

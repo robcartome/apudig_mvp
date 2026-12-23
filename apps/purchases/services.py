@@ -1,6 +1,7 @@
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
+from apps.partners.document_policy import require_enabled_document_type
 from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -413,6 +414,7 @@ def _guard_local_identity(company_id, supplier, document_type, fields, *, exclud
 
 @transaction.atomic
 def create_purchase_document_draft(*, company_id, store, supplier, document_type, lines, created_by=None, **kwargs):
+    require_enabled_document_type(store.pk, document_type, "PURCHASES", company_id)
     _guard_local_identity(company_id, supplier, document_type, kwargs)
     receipt_movements = kwargs.pop("receipt_movements", None)
     if kwargs.get("mode") == PurchaseMode.DOCUMENTARY and (
@@ -453,6 +455,7 @@ def create_purchase_document_draft(*, company_id, store, supplier, document_type
 
 @transaction.atomic
 def update_purchase_document_draft(document_id, *, company_id, store, supplier, document_type, lines, updated_by=None, **kwargs):
+    require_enabled_document_type(store.pk, document_type, "PURCHASES", company_id)
     _guard_local_identity(company_id, supplier, document_type, kwargs, exclude=document_id)
     receipt_movements = kwargs.pop("receipt_movements", None)
     document = PurchaseDocument.objects.select_for_update().get(pk=document_id, company_id=company_id)
@@ -503,6 +506,7 @@ def register_purchase_document(document_id, *, company_id, registered_by=None, r
     )
     if document.document_status != PurchaseDocumentStatus.DRAFT:
         raise ValueError("Solo se pueden registrar documentos en borrador.")
+    require_enabled_document_type(document.store_id, document.document_type, "PURCHASES", company_id)
     if not document.lines.exists():
         raise ValueError("El documento debe tener al menos una linea.")
     if document.mode == PurchaseMode.DOCUMENTARY:

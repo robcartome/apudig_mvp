@@ -1,5 +1,7 @@
+from apps.core.form_helpers import restore_product_initial
 from decimal import Decimal
 
+from apps.partners.document_policy import enabled_document_types
 from django import forms
 from django.db.models import F, Q, Sum
 from django.utils import timezone
@@ -100,9 +102,7 @@ class PurchaseDocumentForm(forms.ModelForm):
             company_id=company_id, store_id=store_id,
             status__in=("APPROVED", "CLOSED"),
         ).select_related("supplier").order_by("-order_date") if company_id and store_id else PurchaseOrder.objects.none()
-        self.fields["document_type"].queryset = DocumentType.objects.filter(
-            active=True, category__in=("SALES", "BILLING")
-        ).order_by("code")
+        self.fields["document_type"].queryset = enabled_document_types(store_id, "PURCHASES", company_id)
         self.fields["warehouse"].queryset = Warehouse.objects.filter(
             store_id=store_id, active=True
         ).order_by("name") if store_id else Warehouse.objects.none()
@@ -222,6 +222,7 @@ class PurchaseDocumentLineForm(forms.Form):
         self.fields["product"].queryset = Product.objects.filter(
             company_id=company_id, active=True
         ).select_related("unit").order_by("name") if company_id else Product.objects.none()
+        restore_product_initial(self)
 
     def clean_discount_amount(self):
         return self.cleaned_data.get("discount_amount") or Decimal("0")
@@ -231,7 +232,7 @@ class PurchaseDocumentLineForm(forms.Form):
 
 
 PurchaseDocumentLineFormSet = forms.formset_factory(
-    PurchaseDocumentLineForm, extra=1, min_num=1, validate_min=True, can_delete=True
+    PurchaseDocumentLineForm, extra=0, min_num=1, validate_min=True, can_delete=True
 )
 
 

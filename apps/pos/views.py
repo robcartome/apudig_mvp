@@ -1,4 +1,5 @@
 from django.contrib.auth.decorators import login_required
+from apps.partners.document_policy import enabled_document_types
 from django.conf import settings
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -133,6 +134,7 @@ def sale_workspace(request):
         else CompanyOperationalSettings.PosProductSearchMode.SEARCH
     )
     return render(request, "pos/sale.html", {
+        "enabled_sales_document_codes": list(enabled_document_types(store_id, "SALES", company_id).values_list("code", flat=True)),
         "pos_static_version": settings.POS_STATIC_VERSION,
         "pos_product_search_mode": search_mode,
         "customer_document_types": Customer.IdentityDocumentType.choices,

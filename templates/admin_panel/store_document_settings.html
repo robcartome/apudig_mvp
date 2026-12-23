@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Comprobantes por sucursal{% endblock %}
+{% block page_title %}<h2 class="page-title">Comprobantes por sucursal</h2>{% endblock %}
+{% block content %}
+{% include "admin_panel/_tabs.html" %}
+<a href="{% url 'users:configuracion' %}" class="btn btn-outline-secondary mb-3">Volver a Configuraciones</a>
+<form method="get" class="mb-3">
+  <label for="document-store" class="form-label">Sucursal</label>
+  <select name="store" id="document-store" class="form-select" onchange="this.form.submit()">
+    {% for branch in stores %}<option value="{{ branch.pk }}" {% if branch.pk == store.pk %}selected{% endif %}>{{ branch.name }}</option>{% endfor %}
+  </select>
+</form>
+{% if store %}
+<p>Selecciona los tipos disponibles en cada operación de <strong>{{ store.name }}</strong>. Los tipos inactivos del catálogo no estarán disponibles aunque estén marcados.</p>
+<p>Las series de venta se configuran por separado. En compras se registra la serie del proveedor.</p>
+<a class="btn btn-outline-primary mb-3" href="{% url 'sales:series_list' %}?store={{ store.pk }}">Administrar series de esta sucursal</a>
+<form method="post" action="?store={{ store.pk }}">
+  {% csrf_token %}{{ form.non_field_errors }}
+  <div class="card table-responsive"><table class="table table-vcenter card-table">
+    <thead><tr><th>Tipo de documento</th><th>Estado</th>{% for value, label in operations %}<th>{{ label }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in rows %}<tr>
+      <td>{{ row.type.code }} — {{ row.type.name }}<div class="text-muted small">{{ row.type.get_category_display }}</div></td>
+      <td>{{ row.type.active|yesno:"Activo,Inactivo" }}</td>
+      {% for cell in row.cells %}<td><label><span class="visually-hidden">{{ cell.label }}</span>{{ cell }}</label>{{ cell.errors }}</td>{% endfor %}
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  <button class="btn btn-primary mt-3" type="submit">Guardar comprobantes habilitados</button>
+</form>
+{% else %}<p>Crea una sucursal para configurar sus comprobantes.</p>{% endif %}
+{% endblock %}
