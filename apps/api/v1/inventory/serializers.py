@@ -56,10 +56,24 @@ class ProductPriceSerializer(serializers.ModelSerializer):
 
 class StockByWarehouseSerializer(serializers.ModelSerializer):
     warehouse_name = serializers.CharField(source="warehouse.name", read_only=True)
+    committed = serializers.SerializerMethodField()
+    available = serializers.SerializerMethodField()
+
+    def _balance(self, obj):
+        from apps.inventory.reservation_services import stock_availability
+        if not hasattr(obj, "_m2_balance"):
+            obj._m2_balance = {"physical": obj.quantity, "committed": obj.committed, "available": obj.available} if hasattr(obj, "committed") else stock_availability(obj.product_id, obj.warehouse_id)
+        return obj._m2_balance
+
+    def get_committed(self, obj) -> str:
+        return str(self._balance(obj)["committed"])
+
+    def get_available(self, obj) -> str:
+        return str(self._balance(obj)["available"])
 
     class Meta:
         model = StockByWarehouse
-        fields = ("warehouse_name", "location", "quantity")
+        fields = ("warehouse_name", "location", "quantity", "committed", "available")
 
 
 class ProductListSerializer(serializers.ModelSerializer):

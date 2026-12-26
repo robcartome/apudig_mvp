@@ -574,6 +574,8 @@ def register_purchase_document(document_id, *, company_id, registered_by=None, r
 def cancel_purchase_document(document_id, *, company_id, cancelled_by=None):
     Company.objects.select_for_update().get(pk=company_id)
     document = PurchaseDocument.objects.select_for_update().get(pk=document_id, company_id=company_id)
+    from apps.inventory.reservation_services import lock_stores
+    lock_stores([document.store_id])
     if document.document_status == PurchaseDocumentStatus.CANCELLED:
         return document
     if document.installments.filter(

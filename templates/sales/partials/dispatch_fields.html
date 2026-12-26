@@ -1,0 +1,36 @@
+<div class="row g-2 mb-3" data-dispatch>
+  {% if fixed_method %}
+    <input type="hidden" name="method" value="{{ sales_document.fulfillment_method }}">
+  {% else %}
+    <div class="col-md-4">
+      <label class="form-label" for="dispatch-method">Método de entrega</label>
+      <select class="form-select" id="dispatch-method" name="method">
+        {% for code,label in methods %}
+          <option value="{{ code }}" {% if code == sales_document.fulfillment_method %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  {% endif %}
+  <div class="col-md-8" data-transport>
+    <label class="form-label">Dirección y referencias
+      <input class="form-control" name="destination" maxlength="500" value="{{ sales_document.delivery_address|default:sales_document.customer_address }}">
+    </label>
+  </div>
+  <div class="col-md-4" data-transport>
+    <label class="form-label">Repartidor o transportista
+      <input class="form-control" name="carrier" maxlength="160">
+    </label>
+  </div>
+  <div class="col-md-4" data-transport>
+    <label class="form-label">Teléfono <input class="form-control" type="tel" name="phone" maxlength="40"></label>
+  </div>
+  <div class="col-md-4" data-external>
+    <label class="form-label">Empresa o aplicativo <input class="form-control" name="provider" maxlength="160"></label>
+  </div>
+  <div class="col-md-4" data-transport>
+    <label class="form-label">Código de seguimiento <input class="form-control" name="tracking_code" maxlength="100"></label>
+  </div>
+  <div class="col-md-4" data-transport>
+    <label class="form-label">Recepción prevista <input class="form-control" type="date" name="expected_receipt"></label>
+  </div>
+</div>

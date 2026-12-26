@@ -1,6 +1,7 @@
 from django.urls import path
-from .views.reports import products_sold_report, sales_report
+from .views.reports import delivery_report, products_sold_report, sales_report
 from .views.group_documents import group_document_list
+from .views.documents import delivery_event, delivery_print, document_reschedule, document_restore_reservations
 
 from .views import (
     doctype_create,
@@ -40,6 +41,7 @@ from .views import (
     document_credit,
     document_delete,
     document_detail,
+    document_delivery,
     document_edit,
     document_from_quotation,
     document_from_order,
@@ -109,6 +111,13 @@ urlpatterns = [
     path("orders/<uuid:pk>/issue/", document_from_order, name="document_from_order"),
     # Sales documents
     path("documents/", document_list, name="document_list"),
+    path("deliveries/", document_list, {"deliveries": True}, name="delivery_list"),
+    path("reportes/entregas/", delivery_report, name="delivery_report"),
+    path("deliveries/<uuid:pk>/print/", delivery_print, name="delivery_print"),
+    path("documents/<uuid:pk>/delivery/<uuid:delivery_id>/event/", delivery_event, name="delivery_event"),
+    path("documents/<uuid:pk>/reschedule/", document_reschedule, name="document_reschedule"),
+    path("documents/<uuid:pk>/restore-reservations/", document_restore_reservations, name="document_restore_reservations"),
+    path("documents/<uuid:pk>/delivery/", document_delivery, name="document_delivery"),
     path("documents/new/", document_create, name="document_create"),
     path("documents/<uuid:pk>/", document_detail, name="document_detail"),
     path("documents/<uuid:pk>/preview/", document_preview, name="document_preview"),

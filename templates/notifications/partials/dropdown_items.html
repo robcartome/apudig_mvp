@@ -11,7 +11,7 @@
     <span class="global-notifications__document">{{ notification.title }}</span>
     <span class="global-notifications__supplier">{{ notification.message }}</span>
     <span class="global-notifications__meta">
-      {{ notification.due_date|date:"d/m/Y" }}{% if notification.amount is not None %} · {{ notification.currency|currency_symbol }}&nbsp;{{ notification.amount|floatformat:2 }} pendiente{% endif %}
+      {% if notification.due_date %}{{ notification.due_date|date:"d/m/Y" }}{% endif %}{% if notification.amount is not None %}{% if notification.due_date %} ·{% endif %} {{ notification.currency|currency_symbol }}&nbsp;{{ notification.amount|floatformat:2 }} pendiente{% endif %}
     </span>
   </span>
   {% if not recipient.read_at %}<span class="global-notifications__unread-dot" title="Sin leer"></span>{% else %}<i class="ti ti-chevron-right global-notifications__chevron" aria-hidden="true"></i>{% endif %}

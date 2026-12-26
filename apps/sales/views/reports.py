@@ -20,6 +20,43 @@ from .documents import _get_ids
 
 @login_required
 @require_GET
+def delivery_report(request):
+    from .documents import _require_document_permission
+    from ..delivery_reports import DeliveryReportForm, VIEWS, export_report, report_rows, report_table
+
+    denied = _require_document_permission(request, "read")
+    if denied:
+        return denied
+    company_id, store_id = _get_ids(request)
+    store = Store.objects.select_related("company").get(pk=store_id, company_id=company_id)
+    form = DeliveryReportForm(request.GET, store=store)
+    rows, indicators = [], []
+    view = "pending"
+    if form.is_valid():
+        view = form.cleaned_data["view"] or view
+        rows, indicators = report_rows(store, form.cleaned_data)
+    elif request.GET.get("export") == "xlsx":
+        return HttpResponseForbidden("Revise los filtros antes de exportar.")
+    table = report_table(view, rows)
+    headers = next(table)
+    if request.GET.get("export") == "xlsx":
+        return export_report(["Empresa", "Sucursal", *headers],
+                             ([store.company.name, store.name, *row] for row in table))
+    page = Paginator(rows, 50).get_page(request.GET.get("page"))
+    data = report_table(view, page.object_list)
+    next(data)
+    query = request.GET.copy()
+    query.pop("page", None)
+    query.pop("export", None)
+    return render(request, "sales/delivery_report.html", {
+        "form": form, "store": store, "view": view, "views": VIEWS.items(),
+        "indicators": indicators, "headers": headers, "page": page,
+        "rows": zip(page.object_list, data), "query": query.urlencode(),
+    })
+
+
+@login_required
+@require_GET
 def sales_report(request):
     company_id, active_store_id = _get_ids(request)
     if not user_can_access_context(request.user, company_id, active_store_id):

@@ -431,6 +431,11 @@ class PosPaymentCorrectionRequestSerializer(serializers.Serializer):
 
 
 class PosCheckoutRequestSerializer(serializers.Serializer):
+    def validate(self, attrs):
+        if self.initial_data.get("delivery_mode", "IMMEDIATE") != "IMMEDIATE":
+            raise serializers.ValidationError({"delivery_mode": "El POS solo admite entrega inmediata."})
+        return attrs
+
     register_id = serializers.UUIDField()
     cash_session_id = serializers.UUIDField()
     idempotency_key = serializers.UUIDField()

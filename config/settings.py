@@ -1,4 +1,5 @@
 import os
+import hashlib
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -111,7 +112,17 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
-POS_STATIC_VERSION = os.getenv("POS_STATIC_VERSION", "20261126-10")
+_pos_static_files = (
+    "static/css/pos.css",
+    "static/css/components/cash-count.css",
+    "static/js/pos.js",
+    "static/js/pos-barcode-scanner.js",
+    "static/js/pos-service-worker.js",
+)
+_pos_static_hash = hashlib.sha256()
+for _pos_static_file in _pos_static_files:
+    _pos_static_hash.update((BASE_DIR / _pos_static_file).read_bytes())
+POS_STATIC_VERSION = f'{os.getenv("POS_STATIC_VERSION", "20261224-m2")}-{_pos_static_hash.hexdigest()[:12]}'
 
 STORAGES = {
     "default": {

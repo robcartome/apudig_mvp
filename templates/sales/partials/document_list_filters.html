@@ -7,3 +7,39 @@
 <div class="col-sm-3 col-lg-2 col-xl-1"><label class="form-label small mb-1">Total hasta</label><input type="number" min="0" step="0.01" name="total_max" value="{{ list_filters.total_max }}" class="form-control form-control-sm"></div>
 <div class="col-sm-4 col-lg-2 col-xl-1"><label class="form-label small mb-1">Tipo</label><select name="document_type" class="form-select form-select-sm"><option value="">Todos</option>{% for type in document_types %}<option value="{{ type.code }}" {% if document_type == type.code %}selected{% endif %}>{{ type.name }}</option>{% endfor %}</select></div>
 <div class="col-sm-4 col-lg-2 col-xl-2"><label class="form-label small mb-1">Estado</label><select name="status" class="form-select form-select-sm"><option value="">Todos</option>{% for code,label in status_choices %}<option value="{{ code }}" {% if list_filters.status == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+{% if deliveries %}
+{% if shipping_enabled %}
+<div class="col-md-3">
+  <label class="form-label" for="delivery-method">Método</label>
+  <select name="method" id="delivery-method" class="form-select form-select-sm">
+    <option value="">Todos</option>
+    {% for code,label in methods %}<option value="{{ code }}" {% if request.GET.method == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+</div>
+{% endif %}
+<div class="col-md-3">
+  <label class="form-label" for="tracking-state">{% if shipping_enabled %}Seguimiento{% else %}Estado de despacho{% endif %}</label>
+  <select name="tracking" id="tracking-state" class="form-select form-select-sm">
+    <option value="">Pendientes{% if shipping_enabled %} y envíos abiertos{% endif %}</option>
+    <option value="PENDING" {% if request.GET.tracking == "PENDING" %}selected{% endif %}>Pendiente de despacho</option>
+    <option value="PARTIAL" {% if request.GET.tracking == "PARTIAL" %}selected{% endif %}>Despacho parcial</option>
+    {% if shipping_enabled %}{% for code,label in tracking_states %}<option value="{{ code }}" {% if request.GET.tracking == code %}selected{% endif %}>{{ label }}</option>{% endfor %}{% endif %}
+  </select>
+</div>
+<div class="col-md-3">
+  <label class="form-label" for="delivery-warehouse">Almacén</label>
+  <select name="warehouse" id="delivery-warehouse" class="form-select form-select-sm">
+    <option value="">Todos</option>
+    {% for warehouse in warehouses %}
+    <option value="{{ warehouse.pk }}" {% if request.GET.warehouse == warehouse.pk|stringformat:"s" %}selected{% endif %}>{{ warehouse }}</option>
+    {% endfor %}
+  </select>
+</div>
+<div class="col-md-3">
+  <label class="form-label" for="delivery-due">Fecha prevista</label>
+  <input class="form-control form-control-sm" type="date" name="expected" id="delivery-due" value="{{ request.GET.expected }}">
+</div>
+<div class="col-md-3">
+  <label class="form-check"><input type="checkbox" name="overdue" value="1" class="form-check-input" {% if request.GET.overdue == "1" %}checked{% endif %}>Solo atrasadas</label>
+</div>
+{% endif %}

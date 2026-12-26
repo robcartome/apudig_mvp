@@ -20,6 +20,7 @@ from apps.users.models import Employee, UserStore
 from apps.users.permissions import user_store_role
 
 from .models import (
+    FulfillmentMethod,
     DocumentSeries,
     PaymentMethod,
     MeansOfPayment,
@@ -608,6 +609,12 @@ class SalesDocumentHeaderForm(forms.ModelForm):
     """Cabecera de un documento de venta."""
 
     number = forms.CharField(required=False, max_length=8)
+    fulfillment_method = forms.ChoiceField(choices=FulfillmentMethod.choices, required=False,
+                                           initial=FulfillmentMethod.PICKUP, widget=forms.Select(attrs=_select))
+    delivery_mode = forms.ChoiceField(
+        choices=SalesDocument._meta.get_field("delivery_mode").choices,
+        required=False, initial="IMMEDIATE", widget=forms.Select(attrs=_select),
+    )
     manual_number = forms.BooleanField(required=False, widget=forms.HiddenInput())
     global_discount_amount = forms.DecimalField(
         min_value=Decimal("0"), max_digits=14, decimal_places=2,
@@ -620,6 +627,10 @@ class SalesDocumentHeaderForm(forms.ModelForm):
 
     def __init__(self, *args, company_id=None, store_id=None, document_type=None, **kwargs):
         super().__init__(*args, **kwargs)
+        from .tracking_services import shipping_enabled
+        if not shipping_enabled(company_id):
+            self.fields["fulfillment_method"].choices = [(FulfillmentMethod.PICKUP, FulfillmentMethod.PICKUP.label)]
+            self.initial["fulfillment_method"] = FulfillmentMethod.PICKUP
         self.fields["customer"].queryset = filter_by_company(
             Customer.objects.filter(active=True), company_id
         ).order_by("legal_name")
@@ -699,6 +710,24 @@ class SalesDocumentHeaderForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
+        mode = cleaned_data.get("delivery_mode") or "IMMEDIATE"
+        cleaned_data["delivery_mode"] = mode
+        method = cleaned_data.get("fulfillment_method") or FulfillmentMethod.PICKUP
+        cleaned_data["fulfillment_method"] = method
+        if method != FulfillmentMethod.PICKUP:
+            cleaned_data["register_inventory_movement"] = True
+            if not cleaned_data.get("delivery_address"):
+                self.add_error("delivery_address", "Indique la dirección de destino.")
+        else:
+            cleaned_data["delivery_address"] = ""
+        if mode == "DEFERRED":
+            cleaned_data["register_inventory_movement"] = True
+            if cleaned_data.get("expected_delivery_date") and cleaned_data.get("issue_date"):
+                if cleaned_data["expected_delivery_date"] < timezone.localtime(cleaned_data["issue_date"]).date():
+                    self.add_error("expected_delivery_date", "La fecha prevista debe ser igual o posterior a la emisión.")
+        elif method == FulfillmentMethod.PICKUP:
+            cleaned_data["expected_delivery_date"] = None
+            cleaned_data["delivery_notes"] = ""
         store = cleaned_data.get("store")
         series = cleaned_data.get("series")
         document_type = cleaned_data.get("document_type")
@@ -754,6 +783,11 @@ class SalesDocumentHeaderForm(forms.ModelForm):
             "seller",
             "price_list",
             "register_inventory_movement",
+            "delivery_mode",
+            "fulfillment_method",
+            "delivery_address",
+            "expected_delivery_date",
+            "delivery_notes",
             "warehouse",
             "global_discount_amount",
             "global_discount_before_tax",
@@ -766,11 +800,40 @@ class SalesDocumentHeaderForm(forms.ModelForm):
                 attrs=_select,
             ),
             "register_inventory_movement": forms.CheckboxInput(attrs=_check),
+            "expected_delivery_date": forms.DateInput(format="%Y-%m-%d", attrs={**_text, "type": "date"}),
+            "delivery_address": forms.TextInput(attrs=_text),
+            "delivery_notes": forms.Textarea(attrs={**_text, "rows": 2}),
             "global_discount_amount": forms.NumberInput(
                 attrs={**_text, "min": "0", "step": "0.01"}
             ),
             "global_discount_before_tax": forms.CheckboxInput(attrs=_check),
         }
+
+
+class DispatchForm(forms.Form):
+    method = forms.ChoiceField(choices=FulfillmentMethod.choices)
+    destination = forms.CharField(max_length=500, required=False)
+    carrier = forms.CharField(max_length=160, required=False)
+    phone = forms.CharField(max_length=40, required=False)
+    provider = forms.CharField(max_length=160, required=False)
+    tracking_code = forms.CharField(max_length=100, required=False)
+    expected_receipt = forms.DateField(required=False, input_formats=["%Y-%m-%d"])
+
+    def transport(self):
+        from .tracking_services import Transport
+        if not self.is_valid():
+            raise ValueError("Revise los datos del envío.")
+        return Transport(**self.cleaned_data)
+
+
+class TrackingForm(forms.Form):
+    request_id = forms.UUIDField()
+    state = forms.CharField(max_length=16)
+    reason = forms.CharField(max_length=500)
+    receiver = forms.CharField(max_length=160, required=False)
+    channel = forms.CharField(max_length=40, required=False)
+    reference = forms.CharField(max_length=100, required=False)
+    occurred_at = forms.DateTimeField(required=False)
 
 
 class SalesDocumentLineForm(forms.Form):

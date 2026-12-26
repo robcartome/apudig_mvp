@@ -100,7 +100,7 @@ def _group_stock_export(masters, warehouses):
     append(details, ["Producto maestro", "SKU maestro", "Unidad canónica", "Empresa", "Sucursal", "Almacén",
                      "Producto local", "SKU local", "Estado del producto", "Unidad local", "Físico local",
                      "Comprometido local", "Disponible local", "Equivalencia", "Físico canónico",
-                     "Comprometido canónico", "Disponible canónico"])
+                     "Comprometido canónico", "Disponible canónico", "Demanda borradores local"])
     master_iter = masters.iterator(chunk_size=PAGE_SIZE)
     while batch := list(islice(master_iter, PAGE_SIZE)):
         for item in stock_groups(batch, warehouses):
@@ -116,7 +116,7 @@ def _group_stock_export(masters, warehouses):
                     product.name, product.sku, "Activo" if product.active else "Inactivo", product.unit.code,
                     row["physical"], row["committed"], row["available"],
                     "Verificada" if row["normalized"] is not None else "Pendiente",
-                    normalized.get("physical"), normalized.get("committed"), normalized.get("available"),
+                    normalized.get("physical"), normalized.get("committed"), normalized.get("available"), row["draft_demand"],
                 ])
     output = SpooledTemporaryFile(max_size=4 * 1024 * 1024)
     try:

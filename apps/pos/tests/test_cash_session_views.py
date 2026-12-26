@@ -141,15 +141,14 @@ class CashSessionHistoryViewTest(TestCase):
         )
         self._login(admin)
 
-        response = self.client.get(reverse("pos:cash_session_list"), {
-            "daily_date": self.own_session.opened_at.date().isoformat(),
-        })
+        business_day = timezone.localdate(self.own_session.opened_at).isoformat()
+        response = self.client.get(reverse("pos:cash_session_list"), {"daily_date": business_day})
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, reverse("pos:cash_session_detail", args=(self.own_session.pk,)))
         self.assertNotContains(response, reverse("pos:cash_session_detail", args=(self.other_session.pk,)))
-        self.assertEqual(response.context["date_from"], self.own_session.opened_at.date().isoformat())
-        self.assertEqual(response.context["date_to"], self.own_session.opened_at.date().isoformat())
+        self.assertEqual(response.context["date_from"], business_day)
+        self.assertEqual(response.context["date_to"], business_day)
 
 
     def test_cash_session_report_download_respects_date_filters(self):

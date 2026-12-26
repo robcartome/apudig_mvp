@@ -1,0 +1,153 @@
+{% load l10n %}
+<section class="card mb-3" id="delivery">
+  <div class="card-header">
+    <h3 class="card-title">Despacho · {{ delivery_label }}</h3>
+  </div>
+  <div class="card-body">
+    <p>{% if shipping_enabled %}{{ sales_document.get_fulfillment_method_display }} · {% endif %}Emisión {{ sales_document.issue_date|date:"d/m/Y H:i" }}</p>
+    {% if sales_document.expected_delivery_date %}
+      <p>Fecha prevista {{ sales_document.expected_delivery_date|date:"d/m/Y" }}</p>
+    {% endif %}
+    {% if sales_document.delivery_notes %}<p>{{ sales_document.delivery_notes|linebreaksbr }}</p>{% endif %}
+    {% if can_restore_reservations %}
+      <div class="alert alert-warning">La reserva no cubre el saldo pendiente. Se requiere conciliación antes de despachar.</div>
+      {% if can_authorize_sales_documents %}
+        <form class="row g-2 mb-3 align-items-end" method="post" action="{% url 'sales:document_restore_reservations' sales_document.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="restore_key" value="{{ restore_key }}">
+          <div class="col-md-6">
+            <label class="form-label" for="restore-reason">Motivo de la recuperación</label>
+            <input class="form-control" id="restore-reason" name="reason" required maxlength="500">
+          </div>
+          <div class="col-auto"><button class="btn btn-outline-primary">Recuperar reserva</button></div>
+        </form>
+      {% endif %}
+    {% endif %}
+    {% if can_dispatch and can_authorize_sales_documents %}
+    <form method="post" action="{% url 'sales:document_reschedule' sales_document.pk %}" class="row g-2 mb-3 align-items-end">
+      {% csrf_token %}
+      <div class="col-auto">
+        <label class="form-label" for="expected-date">Fecha prevista</label>
+        <input class="form-control" type="date" id="expected-date" name="expected_date" required
+               value="{{ sales_document.expected_delivery_date|date:'Y-m-d' }}">
+      </div>
+      <div class="col-auto"><button class="btn btn-outline-secondary">Reprogramar</button></div>
+    </form>
+    {% endif %}
+    {% if delivery_summary.rows %}
+      {% if can_dispatch and can_authorize_sales_documents %}
+      <form method="post" action="{% url 'sales:document_delivery' sales_document.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="delivery_key" value="{{ delivery_key }}">
+        {% if shipping_enabled %}
+          {% include "sales/partials/dispatch_fields.html" %}
+        {% elif sales_document.fulfillment_method != "PICKUP" %}
+          <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" name="method" value="PICKUP" id="confirm-pickup" required>
+            <label class="form-check-label" for="confirm-pickup">Confirmo el recojo en tienda de las cantidades seleccionadas. El reparto está desactivado.</label>
+          </div>
+        {% endif %}
+      {% endif %}
+      <div class="table-responsive">
+        <table class="table table-vcenter">
+          <thead><tr>
+            <th>Producto</th><th>Unidad</th><th>Vendido</th><th>Despachado</th><th>Pendiente</th>
+            {% if shipping_enabled %}<th>En tránsito</th><th>Recibido</th>{% endif %}<th>Retornado</th><th>Cancelado</th>
+            <th>Reservado (unidad base)</th>
+            {% if can_dispatch and can_authorize_sales_documents %}<th>Entregar ahora</th>{% endif %}
+          </tr></thead>
+          <tbody>
+          {% for row in delivery_summary.rows %}
+            <tr>
+              <td>{{ row.line.product }}</td><td>{{ row.line.unit_code }}</td>
+              <td>{{ row.sold }}</td><td>{{ row.delivered }}</td><td>{{ row.pending }}</td>
+              {% if shipping_enabled %}<td>{{ row.in_transit }}</td><td>{{ row.received }}</td>{% endif %}<td>{{ row.returned }}</td><td>{{ row.cancelled }}</td>
+              <td>{{ row.reserved_base }}</td>
+              {% if can_dispatch and can_authorize_sales_documents %}
+              <td>{% if row.pending > 0 %}
+                <input class="form-control form-control-sm" type="number" name="line_{{ row.line.pk }}"
+                       min="0.000001" step="0.000001" max="{{ row.pending|unlocalize }}"
+                       aria-label="Entregar {{ row.line.product }} en {{ row.line.unit_code }}">
+              {% endif %}</td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if can_dispatch and can_authorize_sales_documents %}
+        <button class="btn btn-primary" type="submit">Confirmar despacho</button>
+      </form>
+      {% endif %}
+    {% endif %}
+    {% for delivery in delivery_history %}
+      <div class="border-top pt-3 mt-3" id="shipment-{{ delivery.pk }}">
+        <h4>{{ delivery.get_method_display|default:"Método por revisar" }} · {{ delivery.tracking_label }}</h4>
+        {% if delivery.carrier %}
+        <p>{{ delivery.carrier }} {{ delivery.provider }} {{ delivery.phone }} · {{ delivery.destination }}
+          {% if delivery.tracking_code %}· {{ delivery.tracking_code }}{% endif %}
+          {% if delivery.expected_receipt %}· Recepción prevista {{ delivery.expected_receipt|date:"d/m/Y" }}{% endif %}
+        </p>
+        {% endif %}
+        <strong>{{ delivery.delivered_at|date:"d/m/Y H:i" }}</strong> · {{ delivery.created_by|default:"—" }}
+        · <a href="{% url 'inventory:movement_detail' delivery.movement_id %}">{{ delivery.movement.operation_code }}</a>
+        · <a href="{% url 'sales:delivery_print' delivery.pk %}" target="_blank" rel="noopener">Imprimir constancia</a>
+        <ul class="mb-0">
+          {% for item in delivery.lines.all %}
+          <li>{{ item.sales_document_line.product }} · {{ item.quantity }} {{ item.sales_document_line.unit_code }}</li>
+          {% endfor %}
+        </ul>
+        <ul class="mt-2">
+          {% for event in delivery.events.all %}
+            <li>{{ event.occurred_at|date:"d/m/Y H:i" }} · {{ event.get_state_display }} · {{ event.actor|default:"—" }}
+              · {{ event.reason }} {{ event.receiver }} {{ event.channel }} {{ event.reference }}
+              {% if event.return_movement %}· {{ event.return_movement.operation_code }}{% endif %}
+            </li>
+          {% endfor %}
+          {% for schedule in delivery.schedules %}
+            <li>{{ schedule.created_at|date:"d/m/Y H:i" }} · Reintento previsto {{ schedule.meta_data.expected_date }}
+              · {{ schedule.user|default:"—" }} · {{ schedule.meta_data.reason }}
+            </li>
+          {% endfor %}
+        </ul>
+        {% if can_authorize_sales_documents %}
+          {% for state,label in delivery.actions %}
+          {% if state == "IN_TRANSIT" %}
+          <details class="mb-2">
+            <summary class="text-primary">Programar nuevo intento</summary>
+            <form method="post" action="{% url 'sales:delivery_event' sales_document.pk delivery.pk %}" class="row g-2 mt-1">
+              {% csrf_token %}
+              <input type="hidden" name="state" value="SCHEDULE_RETRY">
+              <input type="hidden" name="request_id" value="{{ delivery.retry_key }}">
+              <div class="col-md-4"><label class="form-label">Fecha prevista<input class="form-control" type="date" name="expected_date" required></label></div>
+              <div class="col-md-6"><label class="form-label">Motivo<input class="form-control" name="reason" required maxlength="500"></label></div>
+              <div class="col-auto align-self-end"><button class="btn btn-primary">Programar</button></div>
+            </form>
+          </details>
+          {% endif %}
+          <details class="mb-2">
+            <summary class="text-primary">
+              {% if state == "DELIVERED" %}Confirmar recepción{% elif state == "FAILED" %}Registrar incidencia{% elif state == "IN_TRANSIT" %}Reintentar entrega{% elif state == "RETURNED" %}Confirmar retorno físico{% else %}{{ label }}{% endif %}
+            </summary>
+            <form method="post" action="{% url 'sales:delivery_event' sales_document.pk delivery.pk %}" class="row g-2 mt-1">
+              {% csrf_token %}
+              <input type="hidden" name="state" value="{{ state }}">
+              <input type="hidden" name="request_id" value="{{ delivery.event_key }}">
+              {% if state == "DELIVERED" %}
+                <div class="col-md-4"><label class="form-label">Receptor<input class="form-control" name="receiver" required maxlength="160"></label></div>
+                <div class="col-md-4"><label class="form-label">Medio de confirmación
+                  <select class="form-select" name="channel">{% for code,channel in channels %}<option value="{{ code }}">{{ channel }}</option>{% endfor %}</select>
+                </label></div>
+                <div class="col-md-4"><label class="form-label">Fecha y hora de recepción<input class="form-control" type="datetime-local" name="occurred_at"></label></div>
+                <div class="col-md-4"><label class="form-label">Referencia<input class="form-control" name="reference" maxlength="100"></label></div>
+              {% endif %}
+              <div class="col-md-6"><label class="form-label">Motivo u observaciones<input class="form-control" name="reason" required maxlength="500"></label></div>
+              <div class="col-auto align-self-end"><button class="btn btn-primary" type="submit">Registrar</button></div>
+            </form>
+          </details>
+          {% endfor %}
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</section>

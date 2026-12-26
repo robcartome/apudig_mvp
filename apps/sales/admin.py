@@ -54,9 +54,20 @@ class SalesDocumentLineInline(admin.TabularInline):
     fields = ("product", "description", "quantity", "unit_price", "subtotal", "igv_amount", "total")
     readonly_fields = ("subtotal", "igv_amount", "total")
 
+    def has_change_permission(self, request, obj=None):
+        return not (obj and obj.lines.filter(reservations__isnull=False).exists()) and super().has_change_permission(request, obj)
+
+    def has_add_permission(self, request, obj=None):
+        return not (obj and obj.lines.filter(reservations__isnull=False).exists()) and super().has_add_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return not (obj and obj.lines.filter(reservations__isnull=False).exists()) and super().has_delete_permission(request, obj)
+
 
 @admin.register(SalesDocument)
 class SalesDocumentAdmin(admin.ModelAdmin):
+    def has_change_permission(self, request, obj=None):
+        return not (obj and obj.lines.filter(reservations__isnull=False).exists()) and super().has_change_permission(request, obj)
     list_display = ("document_type", "series_code", "number", "customer", "issue_date", "status", "total")
     list_filter = ("document_type", "status", "store")
     search_fields = ("customer__legal_name", "series_code", "number")

@@ -183,6 +183,8 @@
         <div class="form-hint mt-2">Desactivado por defecto. Al habilitarlo, las salidas y transferencias podrán dejar existencias negativas en los almacenes de la empresa.</div>
       </div>
       <div class="col-12 col-xl-4"><h4>Ventas</h4>
+        <label class="form-check">{{ operational_form.sales_delivery_enabled }}<span class="form-check-label">Habilitar reparto propio y transporte externo</span></label>
+        <div class="form-hint mb-3">Se aplica a todas las sucursales. Las entregas pendientes y los recojos parciales están disponibles siempre.</div>
         <label class="form-check mb-2">{{ operational_form.sales_value_unit_editable }}<span class="form-check-label">Valor unitario editable</span></label>
         <label class="form-check mb-2">{{ operational_form.sales_price_unit_editable }}<span class="form-check-label">Precio unitario editable</span></label>
         <label class="form-check mb-3">{{ operational_form.sales_total_editable }}<span class="form-check-label">Total de línea editable</span></label>

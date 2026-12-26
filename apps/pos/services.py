@@ -327,6 +327,8 @@ def start_pos_transaction(
     ).get(pk=sales_document_id)
     if document.store_id != session.store_id:
         raise PosDomainError("STORE_MISMATCH", "El documento no pertenece a la sucursal de la caja.")
+    if document.delivery_mode != "IMMEDIATE" or document.fulfillment_method != "PICKUP":
+        raise PosDomainError("DELIVERY_MODE_UNSUPPORTED", "El POS solo admite entrega inmediata.")
     if document.currency != session.currency:
         raise PosDomainError(
             "CASH_SESSION_CURRENCY_MISMATCH",
@@ -470,6 +472,8 @@ def void_pos_transaction(*, pos_transaction_id, reason, voided_by) -> PosTransac
             "POS_TICKET_ALREADY_INVOICED",
             "No se puede anular un ticket que ya fue incluido en una factura.",
         )
+    if pos_transaction.returns.filter(status=PosReturn.Status.COMPLETED).exists():
+        raise PosDomainError("POS_ALREADY_RETURNED", "La venta tiene devoluciones registradas.")
     if not (reason or "").strip():
         raise PosDomainError("VOID_REASON_REQUIRED", "Debe indicar el motivo de anulacion.")
 
@@ -478,6 +482,7 @@ def void_pos_transaction(*, pos_transaction_id, reason, voided_by) -> PosTransac
             pos_transaction.sales_document_id,
             reason=reason.strip(),
             voided_by=voided_by,
+            physical_return_confirmed=True,
         )
     except ValueError as exc:
         raise PosDomainError("INVALID_POS_VOID", str(exc)) from exc
@@ -583,7 +588,10 @@ def refund_pos_transaction(
     )
     for line_id, quantity in requested.items():
         line = locked_lines[line_id]
-        available = line.quantity - returned.get(line_id, Decimal("0"))
+        fulfilled = line.quantity
+        if source_document.logistics_managed and line.requires_delivery:
+            fulfilled = line.delivery_lines.aggregate(total=Sum("quantity"))["total"] or Decimal("0")
+        available = fulfilled - returned.get(line_id, Decimal("0"))
         if quantity > available:
             raise PosDomainError(
                 "RETURN_QUANTITY_EXCEEDED",

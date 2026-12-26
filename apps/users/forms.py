@@ -221,6 +221,7 @@ class CompanyOperationalSettingsForm(forms.ModelForm):
             for name in (
                 "inventory_quantity_editable", "inventory_unit_cost_editable",
                 "inventory_allow_negative_stock",
+                "sales_delivery_enabled",
                 "sales_value_unit_editable", "sales_price_unit_editable", "sales_total_editable",
                 "purchases_value_unit_editable", "purchases_price_unit_editable", "purchases_total_editable",
             )

@@ -118,6 +118,7 @@ def get_active_supplier_codes_prefetch():
 
 def get_product_detail_queryset(company_id=None, *, active_only=False):
     """Shared detail data for the web UI and public/private catalogs."""
+    from .reservation_services import with_stock_availability
     prices = ProductPrice.objects.filter(active=True, price_list__active=True)
     if company_id:
         prices = prices.filter(price_list__company_id=company_id)
@@ -126,7 +127,7 @@ def get_product_detail_queryset(company_id=None, *, active_only=False):
             "prices", queryset=prices.select_related("price_list").order_by("price_list__name"),
             to_attr="active_prices",
         ),
-        "stocks__warehouse",
+        Prefetch("stocks", queryset=with_stock_availability(StockByWarehouse.objects.select_related("warehouse"))),
         get_active_supplier_codes_prefetch(),
     )
 
@@ -353,14 +354,22 @@ def get_stock_for_product(product_id, store_id: str):
 
 # ── Reporte: Stock por Almacén mejorado ───────────────────────────────────────
 
-def stock_commitments():
-    """Quantities committed by draft sales that are configured to move stock."""
+def draft_stock_demand():
     from apps.sales.models import SalesDocumentLine
+    return SalesDocumentLine.objects.filter(sales_document__status="DRAFT",
+        sales_document__register_inventory_movement=True, sales_document__warehouse__isnull=False,
+        product__tracks_inventory=True)
 
-    return SalesDocumentLine.objects.filter(
-        sales_document__status="DRAFT", sales_document__register_inventory_movement=True,
-        sales_document__warehouse__isnull=False, product__tracks_inventory=True,
-    )
+
+def stock_commitments():
+    """Firm allocations projected onto sale lines for existing scoped readers."""
+    from django.db.models import DecimalField, OuterRef, Subquery
+    from django.db.models.functions import Coalesce
+    from apps.sales.models import SalesDocumentLine
+    from .reservation_services import active_reservations
+    allocation = active_reservations().filter(sales_document_line_id=OuterRef("pk")).order_by().values("sales_document_line_id").annotate(total=Sum("balance")).values("total")
+    return SalesDocumentLine.objects.annotate(committed_quantity=Coalesce(Subquery(allocation), Decimal("0"),
+        output_field=DecimalField(max_digits=18, decimal_places=6))).filter(committed_quantity__gt=0)
 
 
 def get_stock_report_enhanced(store_id: str, warehouse_id: str = "", query: str = ""):
@@ -386,23 +395,16 @@ def get_stock_report_enhanced(store_id: str, warehouse_id: str = "", query: str 
         for cfg in StoreProductConfig.objects.filter(store_id=store_id).values("product_id", "min_stock"):
             config_map[str(cfg["product_id"])] = cfg["min_stock"]
 
-    commitments = stock_commitments().filter(sales_document__store_id=store_id)
-    if warehouse_id:
-        commitments = commitments.filter(sales_document__warehouse_id=warehouse_id)
-    committed_map = {
-        (str(item["sales_document__warehouse_id"]), str(item["product_id"])): item["total"]
-        for item in commitments.values(
-            "sales_document__warehouse_id", "product_id"
-        ).annotate(total=Sum("stock_quantity"))
-    }
-
+    from .reservation_services import with_stock_availability
+    qs = with_stock_availability(qs)
+    demand = {(str(row["sales_document__warehouse_id"]), str(row["product_id"])): row["total"]
+        for row in draft_stock_demand().filter(sales_document__store_id=store_id).values(
+            "sales_document__warehouse_id", "product_id").annotate(total=Sum("stock_quantity"))}
     rows = []
     for s in qs:
         min_stock = config_map.get(str(s.product_id), 0)
-        committed = committed_map.get(
-            (str(s.warehouse_id), str(s.product_id)), Decimal("0")
-        )
-        available = s.quantity - committed
+        committed = s.committed
+        available = s.available
         valuation = inventory_valuation(s.quantity, s.product.inventory_unit_cost)
         rows.append({
             "warehouse": s.warehouse.name,
@@ -413,6 +415,7 @@ def get_stock_report_enhanced(store_id: str, warehouse_id: str = "", query: str 
             "unit": s.product.unit.code if s.product.unit else "-",
             "quantity": s.quantity,
             "committed": committed,
+            "draft_demand": demand.get((str(s.warehouse_id), str(s.product_id)), Decimal("0")),
             "available": available,
             "min_stock": min_stock,
             "status": "BAJO" if available <= min_stock else "NORMAL",

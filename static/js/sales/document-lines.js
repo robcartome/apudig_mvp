@@ -36,8 +36,24 @@
   const registerInventoryMovement = document.getElementById('id_register_inventory_movement');
   const warehouse = document.getElementById('id_warehouse');
   const warehouseField = document.getElementById('sales-warehouse-field');
+  const deliveryMode = document.getElementById('id_delivery_mode');
+  const method = document.getElementById('id_fulfillment_method');
+  const deliveryHint = document.getElementById('delivery-hint');
 
   function updateInventoryMovementControls() {
+    const deferred = deliveryMode?.value === 'DEFERRED';
+    const shipping = method && method.value !== 'PICKUP';
+    document.querySelectorAll('[data-shipping]').forEach(field => { field.hidden = !shipping; });
+    if (registerInventoryMovement) {
+      if (deferred || shipping) registerInventoryMovement.checked = true;
+      registerInventoryMovement.disabled = deferred || shipping;
+    }
+    document.querySelectorAll('[data-deferred]').forEach(field => { field.hidden = !deferred && !shipping; });
+    if (deliveryHint) {
+      deliveryHint.textContent = deferred
+        ? 'Se reserva al emitir y se descuenta al entregar.'
+        : 'La entrega inmediata genera la salida al emitir.';
+    }
     const enabled = registerInventoryMovement?.checked === true;
     if (warehouse) {
       warehouse.disabled = !enabled;
@@ -47,6 +63,8 @@
   }
 
   registerInventoryMovement?.addEventListener('change', updateInventoryMovementControls);
+  deliveryMode?.addEventListener('change', updateInventoryMovementControls);
+  method?.addEventListener('change', updateInventoryMovementControls);
   updateInventoryMovementControls();
 
   // TAX_TYPE_CHOICES (must match sales/models.py)

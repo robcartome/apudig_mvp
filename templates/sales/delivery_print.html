@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Constancia de entrega {{ delivery.movement.operation_code }}</title>
+  <style>
+    body { font: 14px system-ui; margin: 2rem auto; max-width: 45rem; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { padding: .5rem; border-bottom: 1px solid #aaa; text-align: left; }
+    @media print { button { display: none; } }
+  </style>
+</head>
+<body>
+  <button onclick="window.print()">Imprimir</button>
+  <h1>Constancia de entrega</h1>
+  <p>{{ document.store.company }} · {{ document.store }} · {{ delivery.warehouse }}</p>
+  <p>{{ document }} · {{ document.customer_legal_name }}</p>
+  <p>{{ delivery.delivered_at|date:"d/m/Y H:i" }} · {{ delivery.movement.operation_code }}</p>
+  <p>{{ delivery.get_method_display|default:"Por revisar" }} · {{ delivery.tracking_label }}</p>
+  {% if delivery.carrier %}<p>{{ delivery.carrier }} · {{ delivery.destination }}</p>{% endif %}
+  <table>
+    <thead><tr><th>Producto</th><th>Cantidad</th><th>Unidad</th></tr></thead>
+    <tbody>{% for item in delivery.lines.all %}
+      <tr><td>{{ item.sales_document_line.product }}</td><td>{{ item.quantity }}</td><td>{{ item.sales_document_line.unit_code }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  <p>Responsable {{ delivery.created_by|default:"—" }}</p>
+  <p>Recibido por ____________________________________</p>
+</body>
+</html>

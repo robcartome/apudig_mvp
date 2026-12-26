@@ -30,7 +30,8 @@ def inventory_store_scope(user, company_id, store_id, permission_code=None):
 
 
 def scoped_stock_rows(stores):
-    return StockByWarehouse.objects.filter(warehouse__store__in=stores).select_related("warehouse").order_by("warehouse__name")
+    from apps.inventory.reservation_services import with_stock_availability
+    return with_stock_availability(StockByWarehouse.objects.filter(warehouse__store__in=stores)).select_related("warehouse").order_by("warehouse__name")
 
 
 class ProductListAPIView(BaseCompanyAPIView, generics.ListAPIView):

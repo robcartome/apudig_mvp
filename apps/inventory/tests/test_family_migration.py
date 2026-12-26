@@ -7,7 +7,10 @@ class FamilyMigrationTests(TransactionTestCase):
     def test_additive_migration_preserves_legacy_identifiers_and_sku(self):
         executor = MigrationExecutor(connection)
         leaves = executor.loader.graph.leaf_nodes()
-        old_targets = [target for target in leaves if target[0] != "inventory"] + [("inventory", "0022_product_company_barcode_index")]
+        old_targets = [target for target in leaves if target[0] not in ("inventory", "sales")] + [
+            ("inventory", "0022_product_company_barcode_index"),
+            ("sales", "0021_salesdelivery_salesdeliveryline_and_more"),
+        ]
         executor.migrate(old_targets)
         self.addCleanup(lambda: MigrationExecutor(connection).migrate(leaves))
         old_apps = executor.loader.project_state(old_targets).apps

@@ -362,7 +362,22 @@ class SaleOrderLine(SaleLineBase):
 
 # ── Documentos de venta ──────────────────────────────────────────────────────
 
+class FulfillmentMethod(models.TextChoices):
+    PICKUP = "PICKUP", "Recojo en tienda"
+    OWN_DELIVERY = "OWN_DELIVERY", "Reparto propio"
+    THIRD_PARTY = "THIRD_PARTY", "Transporte externo"
+
+
 class SalesDocument(TimeStampedModel):
+    fulfillment_method = models.CharField(max_length=16, choices=FulfillmentMethod.choices,
+                                          default=FulfillmentMethod.PICKUP)
+    delivery_address = models.CharField(max_length=500, blank=True)
+    delivery_mode = models.CharField(max_length=10, default="IMMEDIATE", choices=[
+        ("IMMEDIATE", "Entrega inmediata"), ("DEFERRED", "Entrega pendiente"),
+    ])
+    logistics_managed = models.BooleanField(default=False, editable=False)
+    expected_delivery_date = models.DateField(null=True, blank=True)
+    delivery_notes = models.TextField(blank=True)
     objects = CompanyScopedManager()
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     store = models.ForeignKey(
@@ -472,6 +487,9 @@ class SalesDocument(TimeStampedModel):
         db_table = "sales_documents"
         ordering = ["-issue_date", "-created_at"]
         constraints = [
+            models.CheckConstraint(condition=models.Q(fulfillment_method__in=FulfillmentMethod.values),
+                                   name="sales_fulfillment_method_valid"),
+            models.CheckConstraint(condition=models.Q(delivery_mode__in=["IMMEDIATE", "DEFERRED"]), name="sales_delivery_mode_valid"),
             models.UniqueConstraint(
                 fields=("series", "number"),
                 condition=~models.Q(number=""),
@@ -500,6 +518,7 @@ class SalesDocument(TimeStampedModel):
 
 
 class SalesDocumentLine(SaleLineBase):
+    requires_delivery = models.BooleanField(null=True, default=None, editable=False)
     sales_document = models.ForeignKey(SalesDocument, on_delete=models.CASCADE, related_name="lines")
     memo = models.CharField(max_length=500, blank=True)
     global_discount_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
@@ -509,3 +528,115 @@ class SalesDocumentLine(SaleLineBase):
 
     class Meta:
         db_table = "sales_document_lines"
+
+
+class SalesDelivery(TimeStampedModel):
+    """An immutable confirmed physical operation; not a fiscal document."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    sales_document = models.ForeignKey(SalesDocument, on_delete=models.PROTECT, related_name="deliveries")
+    warehouse = models.ForeignKey("inventory.Warehouse", on_delete=models.PROTECT)
+    movement = models.OneToOneField("inventory.Movement", on_delete=models.PROTECT, related_name="sales_delivery")
+    status = models.CharField(max_length=12, default="CONFIRMED", choices=[("CONFIRMED", "Confirmada")], editable=False)
+    delivered_at = models.DateTimeField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    idempotency_key = models.UUIDField()
+    method = models.CharField(max_length=16, choices=FulfillmentMethod.choices, blank=True, default="")
+    destination = models.CharField(max_length=500, blank=True)
+    carrier = models.CharField(max_length=160, blank=True)
+    provider = models.CharField(max_length=160, blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    tracking_code = models.CharField(max_length=100, blank=True)
+    expected_receipt = models.DateField(null=True, blank=True)
+
+    @property
+    def tracking_state(self):
+        events = list(self.events.all())
+        return events[-1].state if events else "REVIEW_REQUIRED"
+
+    @property
+    def tracking_label(self):
+        return dict(DeliveryEvent.State.choices).get(self.tracking_state, "Por revisar")
+
+    class Meta:
+        ordering = ["delivered_at", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["sales_document", "idempotency_key"], name="unique_sales_delivery_request"),
+            models.CheckConstraint(condition=models.Q(status="CONFIRMED"), name="sales_delivery_confirmed_only"),
+            models.CheckConstraint(condition=models.Q(method__in=["", *FulfillmentMethod.values]),
+                                   name="sales_delivery_method_valid"),
+            models.CheckConstraint(condition=models.Q(method__in=["", "PICKUP"]) |
+                                   (~models.Q(destination="") & ~models.Q(carrier="")),
+                                   name="sales_delivery_transport_details"),
+        ]
+
+
+class SalesDeliveryLine(models.Model):
+    delivery = models.ForeignKey(SalesDelivery, on_delete=models.PROTECT, related_name="lines")
+    sales_document_line = models.ForeignKey(SalesDocumentLine, on_delete=models.PROTECT, related_name="delivery_lines")
+    movement_detail = models.ForeignKey("inventory.MovementDetail", on_delete=models.PROTECT)
+    quantity = models.DecimalField(max_digits=18, decimal_places=6)
+    stock_quantity = models.DecimalField(max_digits=18, decimal_places=6)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["delivery", "sales_document_line"], name="unique_delivery_sale_line"),
+            models.CheckConstraint(condition=models.Q(quantity__gt=0, stock_quantity__gt=0), name="delivery_quantities_positive"),
+        ]
+
+
+class DeliveryEventQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        if set(kwargs) == {"actor"} and kwargs["actor"] is None:
+            return super().update(**kwargs)
+        raise ValidationError("Los eventos de seguimiento son históricos.")
+
+    def delete(self):
+        raise ValidationError("Los eventos de seguimiento son históricos.")
+
+    def bulk_create(self, *args, **kwargs):
+        raise ValidationError("Registre cada evento mediante el servicio de seguimiento.")
+
+
+class DeliveryEvent(models.Model):
+    objects = DeliveryEventQuerySet.as_manager()
+    class State(models.TextChoices):
+        IN_TRANSIT = "IN_TRANSIT", "En tránsito"
+        FAILED = "FAILED", "Entrega fallida"
+        DELIVERED = "DELIVERED", "Recibida"
+        RETURN_PENDING = "RETURN_PENDING", "Retorno pendiente"
+        RETURNED = "RETURNED", "Retornada"
+
+    delivery = models.ForeignKey(SalesDelivery, on_delete=models.PROTECT, related_name="events")
+    state = models.CharField(max_length=16, choices=State.choices)
+    occurred_at = models.DateTimeField()
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    request_id = models.UUIDField()
+    reason = models.CharField(max_length=500)
+    receiver = models.CharField(max_length=160, blank=True)
+    channel = models.CharField(max_length=40, blank=True)
+    reference = models.CharField(max_length=100, blank=True)
+    return_movement = models.OneToOneField("inventory.Movement", on_delete=models.PROTECT, null=True, blank=True)
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["delivery", "request_id"], name="delivery_event_request_unique"),
+            models.UniqueConstraint(fields=["delivery", "state"], condition=models.Q(state__in=["DELIVERED", "RETURNED"]),
+                                    name="delivery_event_once_per_terminal_state"),
+            models.CheckConstraint(condition=models.Q(state__in=["IN_TRANSIT", "FAILED", "DELIVERED", "RETURN_PENDING", "RETURNED"]),
+                                   name="delivery_event_state_valid"),
+            models.CheckConstraint(condition=models.Q(state="RETURNED", return_movement__isnull=False) |
+                                   (~models.Q(state="RETURNED") & models.Q(return_movement__isnull=True)),
+                                   name="delivery_event_return_evidence"),
+        ]
+
+    def save(self, *args, **kwargs):
+        from .tracking_access import require_tracking_write
+        require_tracking_write()
+        if not self._state.adding:
+            raise ValidationError("Los eventos de seguimiento son históricos.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Los eventos de seguimiento son históricos.")

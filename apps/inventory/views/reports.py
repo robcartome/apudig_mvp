@@ -117,9 +117,9 @@ def _stock_report_excel(rows, selected_warehouse, warehouses):
 
     headers = [
         "Almacén", "SKU", "Producto", "Categoría", "Marca", "UM", "Stock real",
-        "Comprometido", "Disponible", "Mínimo", "Estado", "P. compra referencia (S/.)",
+        "Comprometido firme", "Disponible", "Mínimo", "Estado", "P. compra referencia (S/.)",
         "Último costo compra (S/.)",
-        "Costo promedio (S/.)", "Valorización a costo (S/.)",
+        "Costo promedio (S/.)", "Valorización a costo (S/.)", "Demanda borradores",
     ]
     ws.append(headers)
     for col_idx, _ in enumerate(headers, 1):
@@ -137,6 +137,7 @@ def _stock_report_excel(rows, selected_warehouse, warehouses):
             float(row["last_purchase_unit_value"]) if row["last_purchase_unit_value"] > 0 else "Costo no disponible",
             float(row["inventory_unit_cost"]) if row["has_valid_cost"] else "Costo no disponible",
             float(row["valuation"]) if row["valuation"] is not None else "Pendiente de valorización",
+            float(row["draft_demand"]),
         ])
 
     # Auto column widths

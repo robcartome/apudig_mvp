@@ -12,7 +12,7 @@ from apps.inventory.models import Product, Unit
 from apps.notifications.models import (
     Notification, NotificationPriority, NotificationRecipient,
 )
-from apps.partners.models import DocumentType, Supplier
+from apps.partners.models import DocumentType, StoreDocumentType, Supplier
 from apps.purchases.notification_providers import sync_purchase_payable_notifications
 from apps.purchases.payment_services import (
     register_supplier_payment, replace_installment_schedule,
@@ -62,6 +62,9 @@ class NotificationTestBase(TestCase):
 
     def document(self, due_date, *, payment_method=None, store=None):
         self.sequence += 1
+        StoreDocumentType.objects.get_or_create(
+            store=store or self.store, document_type=self.document_type, operation="PURCHASES",
+        )
         document = create_purchase_document_draft(
             company_id=self.company.pk,
             store=store or self.store,

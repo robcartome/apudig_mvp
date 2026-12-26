@@ -46,7 +46,7 @@
           <dt class="col-6 text-muted">Almacén</dt>
           <dd class="col-6">{{ sales_document.warehouse|default:"—" }}</dd>
           <dt class="col-6 text-muted">Inventario</dt>
-          <dd class="col-6">{% if sales_document.register_inventory_movement %}Salida al emitir{% else %}Sin afectación automática{% endif %}</dd>
+          <dd class="col-6">{% if not sales_document.register_inventory_movement %}Sin afectación automática{% elif sales_document.delivery_mode == 'DEFERRED' %}Salida al despachar{% else %}Salida al emitir{% endif %}</dd>
           {% if sales_document.internal_reference %}
           <dt class="col-6 text-muted">Referencia interna</dt>
           <dd class="col-6">{{ sales_document.internal_reference }}</dd>
@@ -69,7 +69,8 @@
         <tr>
           <td class="text-muted">{{ forloop.counter }}</td>
           <td>
-            <div class="fw-semibold">{{ line.product.name }}</div>
+            <div class="fw-semibold">{% if line.is_free_line %}{{ line.description }}{% else %}{{ line.product.name }}{% endif %}</div>
+            {% if line.is_free_line %}{% if line.printable_code %}<div class="text-muted small">Código: {{ line.printable_code }}</div>{% endif %}{% else %}<div class="text-muted small">SKU: {{ line.product.sku }}</div>{% endif %}
             <div class="text-muted small">{{ line.description }}</div>
             {% if line.memo %}<div class="text-muted small"><i class="ti ti-notes me-1"></i>{{ line.memo }}</div>{% endif %}
           </td>
@@ -91,6 +92,32 @@
 </div>
 
 {% include "sales/partials/payment_summary.html" %}
+
+{% if delivery_summary.rows %}
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between">
+    <h3 class="card-title">Resumen de entregas</h3>
+    <span class="badge bg-blue-lt">{{ delivery_label }}</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-vcenter card-table mb-0">
+      <thead><tr><th>Producto</th><th>Unidad</th><th class="text-end">Vendido</th><th class="text-end">Despachado</th><th class="text-end">Pendiente</th></tr></thead>
+      <tbody>{% for row in delivery_summary.rows %}
+        <tr>
+          <td>{{ row.line.product.name }}<div class="text-muted small">SKU: {{ row.line.product.sku }}</div></td><td>{{ row.line.unit_code }}</td>
+          <td class="text-end">{{ row.sold|smart_number }}</td>
+          <td class="text-end">{{ row.delivered|smart_number }}</td>
+          <td class="text-end {% if row.pending > 0 %}fw-semibold text-warning{% endif %}">{{ row.pending|smart_number }}</td>
+        </tr>
+      {% endfor %}</tbody>
+    </table>
+  </div>
+</div>
+{% elif delivery_summary.status == 'REVIEW_REQUIRED' %}
+<div class="alert alert-secondary mb-3">El estado de entrega requiere revisión.</div>
+{% endif %}
+
+
 
 {% if sales_document.inventory_movements.exists %}
 <div class="card mt-3">

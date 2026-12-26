@@ -1,7 +1,7 @@
 <div data-group-stock-result>
   <h3 class="h4 mb-1">{{ product.name }} · {{ product.sku }}</h3>
-  <p class="text-muted small">Consulta {{ checked_at|date:"d/m/Y H:i:s" }} · Disponible estimado = físico menos ventas en borrador que descuentan stock. La venta se valida en su almacén local.</p>
-  {% if draft_excluded %}<p class="small text-muted">El borrador en edición se excluye de los compromisos para comparar la cantidad actual.</p>{% endif %}
+  <p class="text-muted small">Consulta {{ checked_at|date:"d/m/Y H:i:s" }} · Disponible = físico menos reservas activas. Los borradores son demanda tentativa. La venta se valida en su almacén local.</p>
+  {% if draft_excluded %}<p class="small text-muted">El borrador en edición se excluye de la demanda tentativa; nunca de las reservas firmes.</p>{% endif %}
   {% if cart %}<p class="small text-muted">La cantidad del carrito se muestra por separado de los compromisos guardados.</p>{% endif %}
   {% if not product.tracks_inventory %}
     <p class="alert alert-info">Este producto no gestiona existencias.</p>
@@ -20,6 +20,7 @@
     <section class="card card-body mb-3">
       <h4 class="h5 mb-2">Almacén activo · {{ active.name }}</h4>
       <p class="mb-1">Físico {{ active_row.physical|floatformat:"-6" }} · Comprometido {{ active_row.committed|floatformat:"-6" }} · Disponible {{ active_row.available|floatformat:"-6" }} {{ product.unit.code }}</p>
+      <p class="small text-muted">Demanda en borradores: {{ active_row.draft_demand|floatformat:"-6" }}</p>
       {% if unit.pk != product.unit_id or factor != 1 %}<p class="mb-0 small text-muted">Disponible equivalente {{ equivalent|floatformat:"-6" }} {{ unit.code }}</p>{% endif %}
     </section>
   {% elif product.tracks_inventory %}

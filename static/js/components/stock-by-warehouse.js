@@ -61,12 +61,12 @@
       const baseCode = data.product.unit_code;
       const showEquivalent = factor !== 1 && selectedCode && selectedCode !== baseCode;
       productLabel.textContent = `${data.product.sku ? `${data.product.sku} · ` : ''}${data.product.name}`;
-      baseHeading.textContent = `Stock (${baseCode})`;
+      baseHeading.textContent = `Stock físico (${baseCode})`;
       equivalentHeading.textContent = showEquivalent ? `Equivalente (${selectedCode})` : 'Equivalente';
       equivalentHeading.classList.toggle('d-none', !showEquivalent);
 
       if (!data.warehouses.length) {
-        rows.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-3">No hay almacenes activos.</td></tr>';
+        rows.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">No hay almacenes activos.</td></tr>';
       } else {
         rows.innerHTML = data.warehouses.map(item => {
           const stock = Number(item.stock || 0);
@@ -74,6 +74,9 @@
             <td>${escapeHtml(item.store)}</td>
             <td>${escapeHtml(item.warehouse)}</td>
             <td class="text-end fw-semibold">${formatQuantity(stock)} ${escapeHtml(baseCode)}</td>
+            <td class="text-end">${formatQuantity(Number(item.committed || 0))}</td>
+            <td class="text-end">${formatQuantity(Number(item.available ?? stock))}</td>
+            <td class="text-end">${formatQuantity(Number(item.draft_demand || 0))}</td>
             ${showEquivalent ? `<td class="text-end">${formatQuantity(stock / factor)} ${escapeHtml(selectedCode)}</td>` : ''}
           </tr>`;
         }).join('');
