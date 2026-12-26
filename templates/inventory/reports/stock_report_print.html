@@ -59,7 +59,7 @@
         <td>{{ row.brand }}</td>
         <td>{{ row.unit }}</td>
         <td class="text-right">{{ row.quantity|smart_number }}</td>
-        <td class="text-right">{{ row.committed|smart_number }}</td>
+        <td class="text-right">{{ row.committed|smart_number }}<div>Demanda borradores: {{ row.draft_demand|smart_number }}</div></td>
         <td class="text-right">{{ row.available|smart_number }}</td>
         <td class="text-right">{{ row.min_stock|smart_number }}</td>
         <td class="text-center">

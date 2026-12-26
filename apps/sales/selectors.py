@@ -329,6 +329,7 @@ def get_document_detail(pk, store_id=None):
         .prefetch_related(
             "lines__product__unit", "lines__unit",
             "inventory_movements__warehouse", "inventory_movements__document_type",
+            "inventory_movements__sales_delivery", "lines__delivery_lines__delivery__events", "lines__reservations",
         )
     )
     if store_id is not None:

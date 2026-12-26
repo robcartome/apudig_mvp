@@ -7,6 +7,7 @@ from apps.core.models import TimeStampedModel
 
 
 class NotificationType(models.TextChoices):
+    SALES_DELIVERY = "SALES_DELIVERY", "Entregas de ventas"
     PURCHASE_DUE = "PURCHASE_DUE", "Vencimiento de compra"
 
 

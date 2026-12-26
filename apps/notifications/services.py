@@ -99,7 +99,9 @@ def mark_notification_read(recipient, *, read_at=None):
 
 
 def mark_all_notifications_read(*, user, company_id, store_id):
+    from .selectors import allowed_types
     return NotificationRecipient.objects.filter(
+        notification__notification_type__in=allowed_types(user, company_id, store_id),
         user=user,
         read_at__isnull=True,
         notification__company_id=company_id,

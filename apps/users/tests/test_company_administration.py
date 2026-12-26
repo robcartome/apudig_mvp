@@ -331,6 +331,18 @@ class CompanyAdministrationAuthorizationTest(TestCase):
         self.assertContains(response, "Admin tienda")
         self.assertContains(response, self.store_a.name)
 
+    def test_company_admin_can_enable_shipping_for_active_company(self):
+        self.activate(self.company_admin)
+        response = self.client.post(reverse("users:configuracion"), {
+            "settings_form": "operational", "price_decimal_places": "2", "default_igv_rate": "18.00",
+            "pos_product_search_mode": "SEARCH", "sales_delivery_enabled": "on",
+        })
+        self.assertRedirects(response, reverse("users:configuracion"))
+        self.assertTrue(CompanyOperationalSettings.objects.get(company=self.company).sales_delivery_enabled)
+        self.assertFalse(CompanyOperationalSettings.objects.filter(
+            company=self.other_company, sales_delivery_enabled=True,
+        ).exists())
+
     def test_company_admin_can_enable_visual_pos_catalog(self):
         self.activate(self.company_admin)
 

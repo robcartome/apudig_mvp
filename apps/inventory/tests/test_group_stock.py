@@ -55,7 +55,7 @@ class GroupStockTests(CatalogOperations, TestCase):
             description=product.name, quantity=1, unit_price=1, stock_quantity=quantity,
         )
 
-    def test_consolidates_verified_units_and_reuses_draft_commitments(self):
+    def test_consolidates_verified_units_and_separates_draft_demand(self):
         master = self.master(sku="AGRUPADO")
         units = self.link(self.product(self.mega), master, factor=1, justification="Ficha NIU")
         boxes = self.link(self.product(self.ferretol, "LOCAL-BX", unit=self.box), master,
@@ -83,11 +83,11 @@ class GroupStockTests(CatalogOperations, TestCase):
         self.assertEqual(report["master"], master)
         self.assertEqual(len(report["rows"]), 4)
         self.assertEqual(report["totals"], {
-            "physical": Decimal("515"), "committed": Decimal("21.234567"), "available": Decimal("493.765433"),
+            "physical": Decimal("515"), "committed": Decimal("0"), "available": Decimal("515"),
         })
         self.assertEqual(self.client.get(self.url, {"q": "FAB-M4"}).context["groups"][0]["totals"]["physical"], Decimal("515"))
         filtered = self.client.get(self.url, {"company": self.ferretol.pk, "master": master.pk})
-        self.assertEqual(filtered.context["groups"][0]["totals"]["available"], Decimal("80"))
+        self.assertEqual(filtered.context["groups"][0]["totals"]["available"], Decimal("100"))
         type(self.ferretol).objects.filter(pk=self.ferretol.pk).update(is_active=False)
         self.assertEqual(self.client.get(self.url).context["groups"][0]["totals"]["physical"], Decimal("415"))
 
@@ -138,7 +138,7 @@ class GroupStockTests(CatalogOperations, TestCase):
         self.assertIsNone(pending_report["totals"])
         self.assertCountEqual([row["physical"] for row in pending_report["rows"]], [Decimal("3"), Decimal("25")])
         self.assertEqual(reports["VERIFICADO"]["totals"], {
-            "physical": Decimal("0"), "committed": Decimal("2"), "available": Decimal("-2"),
+            "physical": Decimal("0"), "committed": Decimal("0"), "available": Decimal("0"),
         })
 
     def test_denies_missing_permission_revoked_membership_and_other_group(self):

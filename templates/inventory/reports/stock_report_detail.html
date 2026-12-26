@@ -115,7 +115,7 @@
           <th>Marca</th>
           <th>UM</th>
           <th class="text-end">Stock real</th>
-          <th class="text-end" title="Cantidad incluida en documentos de venta en borrador">Comprometido <i class="ti ti-info-circle"></i></th>
+            <th class="text-end" title="Reservas firmes activas; los borradores son demanda separada">Comprometido <i class="ti ti-info-circle"></i></th>
           <th class="text-end">Disponible</th>
           <th class="text-end">Mínimo</th>
           <th class="text-center">Estado</th>
@@ -137,7 +137,7 @@
           <td class="text-end fw-semibold {% if row.status == 'BAJO' %}text-danger{% endif %}">
             {{ row.quantity|smart_number }}
           </td>
-          <td class="text-end text-warning fw-semibold">{{ row.committed|smart_number }}</td>
+          <td class="text-end text-warning fw-semibold">{{ row.committed|smart_number }}<div class="small text-muted">Demanda borradores: {{ row.draft_demand|smart_number }}</div></td>
           <td class="text-end fw-semibold {% if row.available < 0 %}text-danger{% endif %}">{{ row.available|smart_number }}</td>
           <td class="text-end text-muted small">{{ row.min_stock|smart_number }}</td>
           <td class="text-center">

@@ -185,6 +185,13 @@ def register_transfer(
     **kwargs,
 ) -> Movement:
     """Guarda una transferencia en borrador sin modificar existencias."""
+    from .reservation_services import lock_stores
+    warehouses = list(Warehouse.objects.filter(pk__in=[warehouse_origin_id, warehouse_dest_id]))
+    if str(warehouse_origin_id) == str(warehouse_dest_id):
+        raise ValueError("Los almacenes de una transferencia deben ser distintos.")
+    if len(warehouses) != 2 or any(str(warehouse.store_id) != str(store_id) for warehouse in warehouses):
+        raise ValueError("Los almacenes deben pertenecer a la sucursal del movimiento.")
+    lock_stores([store_id])
     movement = Movement.objects.create(
         type=MovementType.TRANSFER,
         status=MovementStatus.DRAFT,
@@ -226,12 +233,19 @@ def register_adjustment(
 
 @transaction.atomic
 def confirm_movement(movement: Movement, confirmed_by=None) -> Movement:
+    _lock_movement_stores(movement)
     movement = Movement.objects.select_for_update().get(pk=movement.pk)
 
     if movement.status == MovementStatus.CONFIRMED:
         return movement
     if movement.status == MovementStatus.REVERSED:
         raise ValueError("El movimiento ya fue revertido.")
+    if movement.reversal_of_id and hasattr(movement.reversal_of, "sales_delivery"):
+        from apps.sales.tracking_access import require_tracking_write
+        require_tracking_write()
+    if movement.sales_document_id and movement.type == "EXIT" and movement.sales_document.delivery_mode == "DEFERRED":
+        from .reservation_access import require_reservation_write
+        require_reservation_write()
     if _lock_mode_enabled(movement) and _has_posterior_related_movements(movement):
         raise ValueError(
             "No se puede aplicar el movimiento con esta fecha porque existen operaciones "
@@ -264,6 +278,7 @@ def confirm_movement(movement: Movement, confirmed_by=None) -> Movement:
 @transaction.atomic
 def update_movement(movement: Movement, *, lines: list[dict], updated_by=None, **kwargs) -> Movement:
     """Actualiza un borrador, que todavía no tiene impacto en stock."""
+    _lock_movement_stores(movement, kwargs)
     movement = Movement.objects.select_for_update().get(pk=movement.pk)
     _ensure_movement_mutable(movement)
     before = _movement_snapshot(movement)
@@ -292,6 +307,7 @@ def update_movement(movement: Movement, *, lines: list[dict], updated_by=None, *
 @transaction.atomic
 def delete_movement(movement: Movement, *, deleted_by=None) -> None:
     """Elimina un borrador; nunca revierte stock porque aún no fue aplicado."""
+    _lock_movement_stores(movement)
     movement = Movement.objects.select_for_update().get(pk=movement.pk)
     _ensure_movement_mutable(movement)
     before = _movement_snapshot(movement)
@@ -370,6 +386,31 @@ def _movement_lines(movement: Movement) -> list[dict]:
     ]
 
 
+def _lock_movement_stores(movement, proposed=None):
+    from .reservation_services import lock_stores
+    # Reload scope before locking. A stale caller must retry after an edit,
+    # rather than take an additional store lock in an incompatible order.
+    current = Movement.objects.get(pk=movement.pk)
+    warehouses = [w for w in (current.warehouse, current.warehouse_origin, current.warehouse_dest) if w]
+    if any(warehouse.store_id != current.store_id for warehouse in warehouses):
+        raise ValueError("Los almacenes deben pertenecer a la sucursal del movimiento.")
+    store_ids = [w.store_id for w in warehouses] + ([current.store_id] if current.store_id else [])
+    proposed = proposed or {}
+    candidate_ids = [getattr(value, "pk", value) for key, value in proposed.items() if key in (
+        "warehouse", "warehouse_id", "warehouse_origin", "warehouse_origin_id", "warehouse_dest", "warehouse_dest_id") and value]
+    store_ids.extend(Warehouse.objects.filter(pk__in=candidate_ids).values_list("store_id", flat=True))
+    for key in ("store", "store_id"):
+        if proposed.get(key):
+            if str(getattr(proposed[key], "pk", proposed[key])) != str(current.store_id):
+                raise ValueError("No se puede cambiar la sucursal de un movimiento.")
+            store_ids.append(getattr(proposed[key], "pk", proposed[key]))
+    lock_stores(store_ids)
+    locked = Movement.objects.select_for_update().get(pk=current.pk)
+    scope = ("store_id", "warehouse_id", "warehouse_origin_id", "warehouse_dest_id")
+    if any(getattr(locked, key) != getattr(current, key) for key in scope):
+        raise ValueError("El contexto del movimiento cambió; vuelva a intentarlo.")
+
+
 def _apply_existing_movement_stock(movement: Movement) -> None:
     lines = _movement_lines(movement)
     if not lines:
@@ -383,13 +424,11 @@ def _apply_existing_movement_stock(movement: Movement) -> None:
 
     if movement.type == MovementType.EXIT:
         if movement.warehouse_id:
-            _validate_available_stock(lines, movement.warehouse_id)
             _update_stock_bulk(lines, warehouse_id=movement.warehouse_id, delta=-1)
         return
 
     if movement.type == MovementType.TRANSFER:
         if movement.warehouse_origin_id:
-            _validate_available_stock(lines, movement.warehouse_origin_id)
             _update_stock_bulk(lines, warehouse_id=movement.warehouse_origin_id, delta=-1)
         if movement.warehouse_dest_id:
             _update_stock_bulk(lines, warehouse_id=movement.warehouse_dest_id, delta=+1)
@@ -398,13 +437,18 @@ def _apply_existing_movement_stock(movement: Movement) -> None:
     if movement.type == MovementType.ADJUSTMENT:
         if not movement.warehouse_id:
             return
-        for detail in movement.details.all():
+        details = list(movement.details.order_by("product_id", "pk"))
+        if len({d.product_id for d in details}) != len(details):
+            raise ValueError("Un ajuste no puede repetir un producto.")
+        for detail in details:
             stock, _ = StockByWarehouse.objects.select_for_update().get_or_create(
                 product_id=detail.product_id,
                 warehouse_id=movement.warehouse_id,
                 defaults={"quantity": Decimal("0")},
             )
             physical_qty = Decimal(str(detail.physical_quantity or 0))
+            from .reservation_services import validate_stock_projection
+            validate_stock_projection(stock, physical_qty, movement.warehouse)
             difference = physical_qty - Decimal(str(stock.quantity))
             detail.quantity = difference
             detail.stock_quantity = difference
@@ -416,22 +460,16 @@ def _apply_existing_movement_stock(movement: Movement) -> None:
 
 def _validate_available_stock(lines: list[dict], warehouse_id) -> None:
     warehouse = Warehouse.objects.select_related("store").get(pk=warehouse_id)
-    if warehouse_allows_negative_stock(warehouse):
-        return
-
-    for line in lines:
+    from .reservation_services import validate_stock_projection
+    grouped = _group_stock_lines(lines)
+    for line in grouped:
         stock, _ = StockByWarehouse.objects.select_for_update().get_or_create(
             product_id=line["product_id"],
             warehouse_id=warehouse_id,
             defaults={"quantity": Decimal("0")},
         )
         required = Decimal(str(line["stock_quantity"]))
-        if stock.quantity < required:
-            raise ValueError(
-                f"Stock insuficiente para {line['product_name']}. "
-                f"Disponible: {_display_quantity(stock.quantity)}; "
-                f"requerido: {_display_quantity(required)}."
-            )
+        validate_stock_projection(stock, stock.quantity - required, warehouse)
 
 
 def warehouse_allows_negative_stock(warehouse: Warehouse) -> bool:
@@ -568,14 +606,28 @@ def _log_movement_audit(movement, action, changed_by, before_data=None, after_da
     )
 
 
-def _update_stock_bulk(lines: list[dict], warehouse_id: str, delta: int) -> None:
+def _group_stock_lines(lines):
+    grouped = {}
     for line in lines:
+        row = grouped.setdefault(line["product_id"], {**line, "stock_quantity": Decimal("0")})
+        row["stock_quantity"] += Decimal(str(line.get("stock_quantity", line["quantity"])))
+    return sorted(grouped.values(), key=lambda row: str(row["product_id"]))
+
+
+@transaction.atomic
+def _update_stock_bulk(lines: list[dict], warehouse_id: str, delta: int) -> None:
+    from .reservation_services import lock_stores, validate_stock_projection
+    warehouse = Warehouse.objects.select_related("store").get(pk=warehouse_id)
+    lock_stores([warehouse.store_id])
+    for line in _group_stock_lines(lines):
         stock, _ = StockByWarehouse.objects.select_for_update().get_or_create(
             product_id=line["product_id"],
             warehouse_id=warehouse_id,
             defaults={"quantity": Decimal("0")},
         )
-        stock.quantity += Decimal(str(line.get("stock_quantity", line["quantity"]))) * delta
+        projected = stock.quantity + line["stock_quantity"] * delta
+        validate_stock_projection(stock, projected, warehouse)
+        stock.quantity = projected
         stock.save(update_fields=["quantity"])
 
 

@@ -136,8 +136,19 @@ class WarehouseLocationAdmin(admin.ModelAdmin):
     search_fields = ("code", "name")
 
 
+class ReadOnlyInventoryAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(StockByWarehouse)
-class StockByWarehouseAdmin(admin.ModelAdmin):
+class StockByWarehouseAdmin(ReadOnlyInventoryAdmin):
     list_display = ("product", "warehouse", "quantity")
     list_filter = ("warehouse",)
     search_fields = ("product__sku", "product__name")
@@ -150,7 +161,7 @@ class MovementDetailInline(admin.TabularInline):
 
 
 @admin.register(Movement)
-class MovementAdmin(admin.ModelAdmin):
+class MovementAdmin(ReadOnlyInventoryAdmin):
     list_display = ("operation_code", "type", "status", "date", "store", "warehouse", "number", "created_by")
     list_filter = ("type", "status", "store", "warehouse")
     search_fields = ("number", "reason")

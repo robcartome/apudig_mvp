@@ -163,17 +163,39 @@
 
       <div class="row g-3 mb-3 align-items-end">
         <div class="col-12 col-md-4">
+          <label class="form-label" for="id_delivery_mode">Modalidad de entrega</label>
+          {{ header_form.delivery_mode }}
+        </div>
+        {% if operational_settings.sales_delivery_enabled %}
+        <div class="col-12 col-md-4">
+          <label class="form-label" for="id_fulfillment_method">Método de entrega</label>
+          {{ header_form.fulfillment_method }}
+        </div>
+        <div class="col-12 col-md-8" data-shipping>
+          <label class="form-label" for="id_delivery_address">Dirección y referencias</label>
+          {{ header_form.delivery_address }}
+        </div>
+        {% endif %}
+        <div class="col-12 col-md-4">
           <label class="form-check">
             {{ header_form.register_inventory_movement }}
-            <span class="form-check-label">Registrar movimiento de inventario al emitir</span>
+            <span class="form-check-label">Controlar inventario</span>
           </label>
           {% if header_form.register_inventory_movement.errors %}<div class="text-danger small mt-1">{{ header_form.register_inventory_movement.errors.0 }}</div>{% endif %}
         </div>
         <div class="col-12 col-md-4" id="sales-warehouse-field">
           <label class="form-label">Almacén</label>
           {{ header_form.warehouse }}
-          <div class="form-hint">Se habilita cuando la venta debe generar una salida de inventario.</div>
+          <div class="form-hint" id="delivery-hint">La entrega inmediata genera la salida al emitir.</div>
           {% if header_form.warehouse.errors %}<div class="text-danger small mt-1">{{ header_form.warehouse.errors.0 }}</div>{% endif %}
+        </div>
+        <div class="col-12 col-md-4" data-deferred>
+          <label class="form-label" for="id_expected_delivery_date">Fecha prevista</label>
+          {{ header_form.expected_delivery_date }}
+        </div>
+        <div class="col-12 col-md-8" data-deferred>
+          <label class="form-label" for="id_delivery_notes">Observaciones de entrega</label>
+          {{ header_form.delivery_notes }}
         </div>
       </div>
 
@@ -443,7 +465,7 @@
 <script src="{% static 'js/plugins/select2.js' %}"></script>
 <script src="{% static 'js/components/partner-picker.js' %}?v=20260812-1"></script>
 <script src="{% static 'js/components/product-picker.js' %}?v=20261223-2"></script>
-<script src="{% static 'js/components/stock-by-warehouse.js' %}?v=20261221-1"></script>
-<script src="{% static 'js/sales/document-lines.js' %}?v=20261223-2"></script>
+<script src="{% static 'js/components/stock-by-warehouse.js' %}?v=20261224-m2"></script>
+<script src="{% static 'js/sales/document-lines.js' %}?v=20261225-m5b"></script>
 <script src="{% static 'js/sales/document-validation.js' %}?v=20261126-1"></script>
 <script src="{% static 'js/components/barcode-entry.js' %}?v=20261122-2"></script>{% endblock %}

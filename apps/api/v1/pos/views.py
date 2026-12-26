@@ -474,12 +474,14 @@ class PosProductCommercialAPIView(PosAPIView):
         warehouses = Warehouse.objects.filter(
             store__company_id=company_id, active=True
         ).select_related("store").order_by("store__name", "name")
-        stock_map = {
-            str(row.warehouse_id): row.quantity
-            for row in StockByWarehouse.objects.filter(
-                product=product, warehouse_id__in=warehouses.values("pk")
-            )
-        }
+        from apps.inventory.reservation_services import with_stock_availability
+        from apps.inventory.selectors import draft_stock_demand
+        balances = list(with_stock_availability(StockByWarehouse.objects.filter(product=product, warehouse_id__in=warehouses.values("pk"))))
+        stock_map = {str(row.warehouse_id): row.quantity for row in balances}
+        committed_map = {str(row.warehouse_id): row.committed for row in balances}
+        available_map = {str(row.warehouse_id): row.available for row in balances}
+        demand_map = {str(row["sales_document__warehouse_id"]): row["total"] for row in draft_stock_demand().filter(product=product)
+            .values("sales_document__warehouse_id").annotate(total=Sum("stock_quantity"))}
         return Response({
             "product": {
                 "id": str(product.pk), "sku": product.sku, "name": product.name,
@@ -509,6 +511,9 @@ class PosProductCommercialAPIView(PosAPIView):
                     "id": str(item.pk), "store": item.store.name,
                     "warehouse": item.name,
                     "quantity": str(stock_map.get(str(item.pk), Decimal("0.000"))),
+                    "committed": str(committed_map.get(str(item.pk), 0)),
+                    "available": str(available_map.get(str(item.pk), 0)),
+                    "draft_demand": str(demand_map.get(str(item.pk), 0)),
                     "is_current": str(item.store_id) == str(store_id),
                 }
                 for item in warehouses

@@ -26,11 +26,15 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
 from apps.sales.forms import (
+    DispatchForm,
+    TrackingForm,
     CreditNoteReasonForm,
     SalesDocumentHeaderForm,
     SalesDocumentLineFormSet,
 )
 from apps.sales.models import (
+    DeliveryEvent,
+    FulfillmentMethod,
     DocumentSeries,
     SaleOrder,
     SalesDocument,
@@ -98,6 +102,8 @@ def _require_document_permission(request, action):
     if redirect_response:
         return redirect_response
     company_id, store_id = _get_ids(request)
+    if not store_id or not user_can_access_context(request.user, company_id, store_id):
+        return HttpResponseForbidden("Seleccione una sucursal autorizada.")
     if not user_has_company_permission(
         request.user, company_id, f"{action}.sales.documents", store_id
     ):
@@ -233,6 +239,11 @@ def _document_service_fields(cleaned_data):
         "seller": cleaned_data.get("seller"),
         "price_list": cleaned_data.get("price_list"),
         "register_inventory_movement": cleaned_data.get("register_inventory_movement", False),
+        "delivery_mode": cleaned_data["delivery_mode"],
+        "fulfillment_method": cleaned_data["fulfillment_method"],
+        "delivery_address": cleaned_data.get("delivery_address", ""),
+        "expected_delivery_date": cleaned_data.get("expected_delivery_date"),
+        "delivery_notes": cleaned_data.get("delivery_notes", ""),
         "warehouse": cleaned_data.get("warehouse"),
         "global_discount_amount": cleaned_data.get("global_discount_amount") or Decimal("0"),
         "global_discount_before_tax": cleaned_data.get("global_discount_before_tax", False),
@@ -257,13 +268,16 @@ def _document_reference(document, *, link=True):
 
 # ── Vistas ────────────────────────────────────────────────────────────────────
 
-def document_list(request):
+def document_list(request, deliveries=False):
+    from ..delivery_selectors import LABELS, can_dispatch, delivery_summary, pending_deliveries
+    from ..tracking_services import shipping_enabled
     redirect_resp = _require_document_permission(request, "read")
     if redirect_resp:
         return redirect_resp
 
     company_id, store_id = _get_ids(request)
-    filters = read_list_filters(request)
+    shipping = shipping_enabled(company_id)
+    filters = read_list_filters(request, default_current_month=not deliveries)
     q = filters["q"]
     status = filters["status"]
     document_type = request.GET.get("document_type", "")
@@ -294,6 +308,29 @@ def document_list(request):
     )
     if document_type:
         qs = qs.filter(document_type__code=document_type)
+    qs = qs.filter(store__company_id=company_id, store_id=store_id)
+    if deliveries:
+        expected = None
+        if request.GET.get("expected"):
+            from django.utils.dateparse import parse_date
+            try:
+                expected = parse_date(request.GET["expected"])
+            except ValueError:
+                expected = None
+            if not expected:
+                qs = qs.none()
+        qs = pending_deliveries(
+            qs, method=request.GET.get("method", ""), state=request.GET.get("tracking", ""),
+            overdue=request.GET.get("overdue") == "1", expected=expected,
+        )
+        warehouse = request.GET.get("warehouse")
+        if warehouse:
+            from django import forms
+            from django.core.exceptions import ValidationError
+            try:
+                qs = qs.filter(warehouse_id=forms.UUIDField().clean(warehouse))
+            except ValidationError:
+                qs = qs.none()
     qs, table_sort = sort_queryset(
         request, qs, SALES_DOCUMENT_SORTS, default=("issue_date", "desc")
     )
@@ -307,9 +344,18 @@ def document_list(request):
     )
     paginator = Paginator(qs, 80)
     page = paginator.get_page(request.GET.get("page"))
-    page.object_list = list(with_document_payments(page.object_list))
+    page.object_list = list(with_document_payments(page.object_list).select_related("warehouse").prefetch_related(
+        "source_document_links", "lines__delivery_lines__delivery__events", "lines__reservations",
+        "inventory_movements__sales_delivery", "deliveries__events",
+    ))
     for document in page.object_list:
         document.payment_summary = document_payment_summary(document)
+        summary = delivery_summary(document)
+        document.delivery_label = LABELS[summary["status"]]
+        document.can_dispatch = can_dispatch(document, summary)
+        document.shipments = list(document.deliveries.all())
+        if any(item.method in ("OWN_DELIVERY", "THIRD_PARTY") for item in document.shipments):
+            shipping = True
     selected_filter_customer = Customer.objects.filter(
         pk=filters["customer_id_value"], company_id=company_id
     ).first() if filters["customer_id_value"] else None
@@ -334,7 +380,7 @@ def document_list(request):
         "total_max": total_max_text,
         "filtered_totals": filtered_totals,
         "pagination_query": query_params.urlencode(),
-        "advanced_filters_active": any((
+        "advanced_filters_active": deliveries or any((
             created_from_text, created_to_text, number, series, customer,
             filters["customer_id"],
             total_min_text, total_max_text, status, document_type,
@@ -342,7 +388,7 @@ def document_list(request):
         "list_filters": {
             **filters,
             "party": customer,
-            "advanced_filters_active": any((
+            "advanced_filters_active": deliveries or any((
                 created_from_text, created_to_text, number, series, customer,
                 filters["customer_id"],
                 total_min_text, total_max_text, status, document_type,
@@ -352,7 +398,12 @@ def document_list(request):
         "filter_date_label": "Fechas de emisión",
         "filter_collapse_id": "salesAdvancedFilters",
         "filter_advanced_template": "sales/partials/document_list_filters.html",
-        "filter_reset_url": reverse("sales:document_list"),
+        "deliveries": deliveries,
+        "shipping_enabled": shipping,
+        "methods": FulfillmentMethod.choices,
+        "tracking_states": DeliveryEvent.State.choices,
+        "warehouses": Warehouse.objects.filter(store_id=store_id, store__company_id=company_id) if deliveries else [],
+        "filter_reset_url": reverse("sales:delivery_list" if deliveries else "sales:document_list"),
         "status_choices": SALES_DOCUMENT_STATUS_CHOICES,
         "document_types": DocumentType.objects.filter(
             active=True, category__in=("SALES", "BILLING")
@@ -623,6 +674,11 @@ def document_from_quotation(request, pk):
 
 
 def document_detail(request, pk):
+    from uuid import uuid4
+    from ..delivery_selectors import (
+        LABELS, can_dispatch, can_restore_reservations, delivery_history, delivery_summary, tracking_actions,
+    )
+    from ..tracking_services import CHANNELS, shipping_enabled
     redirect_resp = _require_document_permission(request, "read")
     if redirect_resp:
         return redirect_resp
@@ -630,12 +686,38 @@ def document_detail(request, pk):
     company_id, store_id = _get_ids(request)
     try:
         sales_document = get_document_detail(pk, store_id=store_id)
+        if not store_id or str(sales_document.store.company_id) != str(company_id):
+            raise Http404
     except SalesDocument.DoesNotExist:
         raise Http404
     # Pass available series for credit note quick-form
     cn_series = get_series_for_store(company_id, store_id, document_type="07") if company_id and store_id else []
 
+    summary = delivery_summary(sales_document)
+    shipping = shipping_enabled(company_id)
+    history = list(delivery_history(sales_document))
+    schedules = AuditLog.objects.filter(
+        entity="SalesDelivery", action="SCHEDULE_RETRY", entity_id__in=[str(item.pk) for item in history],
+    ).select_related("user").order_by("created_at")
+    by_dispatch = {}
+    for schedule in schedules:
+        by_dispatch.setdefault(schedule.entity_id, []).append(schedule)
+    for dispatch in history:
+        dispatch.schedules = by_dispatch.get(str(dispatch.pk), [])
+        dispatch.actions = tracking_actions(sales_document, dispatch, shipping_enabled=shipping)
+        dispatch.event_key = uuid4()
+        dispatch.retry_key = uuid4()
     return render(request, "sales/document_detail.html", {
+        "delivery_summary": summary,
+        "shipping_enabled": shipping,
+        "delivery_label": LABELS[summary["status"]],
+        "delivery_history": history,
+        "methods": FulfillmentMethod.choices,
+        "channels": CHANNELS.items(),
+        "can_dispatch": can_dispatch(sales_document, summary),
+        "can_restore_reservations": can_restore_reservations(sales_document, summary),
+        "restore_key": uuid4(),
+        "delivery_key": uuid4(),
         "sales_document": sales_document,
         "payment_summary": document_payment_summary(sales_document),
         "cn_series": cn_series,
@@ -648,6 +730,7 @@ def document_detail(request, pk):
 
 @require_GET
 def document_preview(request, pk):
+    from ..delivery_selectors import LABELS, delivery_summary
     redirect_resp = _require_document_permission(request, "read")
     if redirect_resp:
         return redirect_resp
@@ -656,10 +739,12 @@ def document_preview(request, pk):
         sales_document = get_document_detail(pk, store_id=store_id)
     except SalesDocument.DoesNotExist:
         raise Http404
+    summary = delivery_summary(sales_document)
     return render(
         request,
         "sales/partials/document_preview_content.html",
-        {"sales_document": sales_document, "payment_summary": document_payment_summary(sales_document)},
+        {"sales_document": sales_document, "payment_summary": document_payment_summary(sales_document),
+         "delivery_summary": summary, "delivery_label": LABELS[summary["status"]]},
     )
 
 
@@ -705,6 +790,129 @@ def document_payment_create(request, pk):
     return render(request, "sales/partials/collection_form.html" if ajax else "sales/collection_form.html", {
         "form": form, "sales_document": document, "payment_summary": summary,
     }, status=400 if request.method == "POST" else 200)
+
+
+@require_POST
+def document_restore_reservations(request, pk):
+    from django import forms
+    from apps.inventory.reservation_services import restore_released_reservations
+
+    for action in ("read", "authorize"):
+        denied = _require_document_permission(request, action)
+        if denied:
+            return denied
+    company_id, store_id = _get_ids(request)
+    try:
+        reason = forms.CharField(max_length=500).clean(request.POST.get("reason"))
+        restore_released_reservations(
+            document_id=pk, company_id=company_id, store_id=store_id, user=request.user,
+            idempotency_key=request.POST.get("restore_key"), reason=reason,
+        )
+    except SalesDocument.DoesNotExist:
+        raise Http404
+    except (ValidationError, ValueError) as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Reserva recuperada. Revise el saldo antes de despachar.")
+    return redirect("sales:document_detail", pk=pk)
+
+
+@require_POST
+def document_reschedule(request, pk):
+    from django import forms
+    from django.core.exceptions import ValidationError
+    from ..services import reschedule_delivery
+
+    for action in ("read", "authorize"):
+        denied = _require_document_permission(request, action)
+        if denied:
+            return denied
+    company_id, store_id = _get_ids(request)
+    try:
+        expected = forms.DateField(input_formats=["%Y-%m-%d"]).clean(request.POST.get("expected_date"))
+        reschedule_delivery(document_id=pk, company_id=company_id, store_id=store_id,
+                            user=request.user, expected_date=expected)
+    except SalesDocument.DoesNotExist:
+        raise Http404
+    except (ValidationError, ValueError) as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Fecha prevista actualizada.")
+    return redirect("sales:document_detail", pk=pk)
+
+
+@require_GET
+def delivery_print(request, pk):
+    from ..delivery_selectors import delivery_history
+
+    denied = _require_document_permission(request, "read")
+    if denied:
+        return denied
+    company_id, store_id = _get_ids(request)
+    document = get_object_or_404(SalesDocument, store_id=store_id, store__company_id=company_id,
+                                  deliveries__pk=pk)
+    delivery = get_object_or_404(delivery_history(document), pk=pk)
+    return render(request, "sales/delivery_print.html", {"document": document, "delivery": delivery})
+
+
+@require_POST
+def delivery_event(request, pk, delivery_id):
+    from ..tracking_services import schedule_retry, track_delivery
+
+    for action in ("read", "authorize"):
+        denied = _require_document_permission(request, action)
+        if denied:
+            return denied
+    company_id, store_id = _get_ids(request)
+    form = TrackingForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Revise la fecha, el motivo y los datos de la operación.")
+    else:
+        try:
+            scope = dict(document_id=pk, delivery_id=delivery_id, company_id=company_id,
+                         store_id=store_id, user=request.user)
+            if form.cleaned_data["state"] == "SCHEDULE_RETRY":
+                from django import forms
+                expected = forms.DateField(input_formats=["%Y-%m-%d"]).clean(request.POST.get("expected_date"))
+                schedule_retry(**scope, expected_date=expected, request_id=form.cleaned_data["request_id"],
+                               reason=form.cleaned_data["reason"])
+            else:
+                track_delivery(**scope, **form.cleaned_data)
+        except ObjectDoesNotExist:
+            raise Http404
+        except (ValueError, ValidationError) as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, "Seguimiento actualizado.")
+    return redirect("sales:document_detail", pk=pk)
+
+
+@require_POST
+def document_delivery(request, pk):
+    from ..delivery_services import deliver_deferred_sale
+
+    for action in ("read", "authorize"):
+        denied = _require_document_permission(request, action)
+        if denied:
+            return denied
+    company_id, store_id = _get_ids(request)
+    quantities = {
+        name[5:]: value.strip() for name, value in request.POST.items()
+        if name.startswith("line_") and value.strip()
+    }
+    try:
+        deliver_deferred_sale(
+            document_id=pk, company_id=company_id, store_id=store_id, delivered_by=request.user,
+            idempotency_key=request.POST.get("delivery_key"), quantities=quantities,
+            transport=DispatchForm(request.POST).transport() if "method" in request.POST else None,
+        )
+    except SalesDocument.DoesNotExist:
+        raise Http404
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Entrega registrada.")
+    return redirect("sales:document_detail", pk=pk)
 
 
 @require_POST
@@ -763,10 +971,15 @@ def document_issue(request, pk):
             messages.error(request, "El vencimiento no puede ser anterior a la emisión.")
             return redirect("sales:document_edit", pk=pk)
     try:
-        v = issue_sales_document(pk, issued_by=request.user)
+        transport = None
+        if document.delivery_mode == "IMMEDIATE" and document.fulfillment_method != "PICKUP":
+            transport = DispatchForm(request.POST).transport()
+        v = issue_sales_document(pk, issued_by=request.user, transport=transport)
         messages.success(request, format_html("Documento emitido: {}.", _document_reference(v)))
     except (SalesDocument.DoesNotExist, ValueError) as exc:
         messages.error(request, str(exc))
+        if document.fulfillment_method != "PICKUP":
+            return redirect("sales:document_detail", pk=pk)
     return redirect("sales:document_list")
 
 
@@ -783,7 +996,8 @@ def document_void(request, pk):
         return redirect(f"{reverse('pos:sale')}?draft={document.pos_transaction.pk}")
     reason = request.POST.get("reason", "")
     try:
-        void_sales_document(pk, reason=reason, voided_by=request.user)
+        void_sales_document(pk, reason=reason, voided_by=request.user,
+                            physical_return_confirmed=request.POST.get("physical_return_confirmed") == "1")
         messages.success(request, format_html("Documento de venta anulado: {}.", _document_reference(document)))
     except (SalesDocument.DoesNotExist, ValueError) as exc:
         messages.error(request, str(exc))

@@ -289,7 +289,15 @@ class SalesDocumentServiceTest(TestCase):
         self.assertEqual(entry["origin"], MovementOrigin.SALE)
         self.assertEqual(entry["sales_document_id"], str(document.pk))
 
-    def test_draft_commits_stock_without_changing_physical_stock(self):
+    def test_draft_demand_is_separate_from_firm_commitments(self):
+        from apps.partners.models import StoreDocumentType
+        for operation in ("SALES", "INVENTORY"):
+            StoreDocumentType.objects.get_or_create(store=self.store, document_type=self.fac_series.document_type, operation=operation)
+        category = self.product.category
+        category.company = self.company
+        category.save()
+        self.product.company = self.company
+        self.product.save(update_fields=["company"])
         StockByWarehouse.objects.create(
             product=self.product, warehouse=self.warehouse, quantity=Decimal("10")
         )
@@ -303,8 +311,9 @@ class SalesDocumentServiceTest(TestCase):
             str(self.store.pk), str(self.warehouse.pk)
         )[0]
         self.assertEqual(row["quantity"], Decimal("10"))
-        self.assertEqual(row["committed"], Decimal("2"))
-        self.assertEqual(row["available"], Decimal("8"))
+        self.assertEqual(row["committed"], Decimal("0"))
+        self.assertEqual(row["draft_demand"], Decimal("2"))
+        self.assertEqual(row["available"], Decimal("10"))
 
         issue_sales_document(document.pk)
         row = get_stock_report_enhanced(
@@ -434,7 +443,7 @@ class SalesDocumentServiceTest(TestCase):
         issued = issue_sales_document(document.pk)
         self.product.active = False
         self.product.save(update_fields=["active"])
-        void_sales_document(issued.pk, reason="Prueba")
+        void_sales_document(issued.pk, reason="Prueba", physical_return_confirmed=True)
         stock = StockByWarehouse.objects.get(
             product=self.product, warehouse=self.warehouse
         )
@@ -1052,7 +1061,7 @@ class SalesDocumentViewsTest(TestCase):
 
         void_response = self.client.post(
             reverse("sales:document_void", kwargs={"pk": document.pk}),
-            {"reason": "Error integral"},
+            {"reason": "Error integral", "physical_return_confirmed": "1"},
         )
         self.assertEqual(void_response.status_code, 302)
         document.refresh_from_db()

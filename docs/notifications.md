@@ -30,6 +30,8 @@ node --test apps/notifications/tests/test_notifications_js.cjs
 
 ## Generación de avisos
 
+El mismo comando sincroniza entregas por sucursal. Para avisos de ventas se valida el permiso `read.sales.documents` y el acceso al contexto. La lectura web consulta avisos ya generados. Ver [Control de entregas](sales-delivery-reports-m6.md).
+
 `python manage.py sync_notifications` ejecuta una sincronizacion puntual de los
 avisos empresariales. Actualmente revisa las cuotas pendientes de documentos de
 compra a crédito o con pago diferido. También incluye documentos antiguos sin condición

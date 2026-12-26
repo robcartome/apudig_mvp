@@ -206,6 +206,7 @@
             <div class="small text-muted">{{ line.product_code|default:"Sin código" }} · Línea libre</div>
             {% else %}
             <div class="fw-semibold">{{ line.product.name }}</div>
+            <div class="small text-muted">SKU: {{ line.product.sku }}</div>
             <div class="small">{% include "components/unit_equivalence.html" with item=line %}</div>
             {% endif %}
           </td>

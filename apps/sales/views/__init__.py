@@ -52,6 +52,7 @@ from .documents import (
     document_credit,
     document_delete,
     document_detail,
+    document_delivery,
     document_edit,
     document_from_quotation,
     document_from_order,
@@ -83,7 +84,7 @@ __all__ = [
     "order_list", "order_create", "order_from_quot", "order_detail", "order_update",
     "order_confirm", "order_cancel", "order_copy", "order_pdf", "order_print",
     # Sales documents
-    "document_list", "document_create", "document_copy", "document_delete", "document_edit", "document_from_order", "document_from_quotation", "document_detail", "document_preview",
+    "document_list", "document_create", "document_copy", "document_delete", "document_edit", "document_from_order", "document_from_quotation", "document_detail", "document_preview", "document_delivery",
     "document_issue", "document_void", "document_cancel", "document_credit", "document_pdf", "document_print", "document_payment_create",
 ]
 

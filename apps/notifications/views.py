@@ -5,10 +5,8 @@ from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.views.decorators.http import require_GET, require_POST
 
-from apps.users.permissions import user_has_company_permission
-
-from .models import NotificationPriority, NotificationRecipient, NotificationType
-from .selectors import notification_recipients_for_user, unread_notification_count
+from .models import NotificationPriority, NotificationRecipient
+from .selectors import allowed_types, notification_recipients_for_user, unread_notification_count
 from .services import mark_all_notifications_read, mark_notification_read
 
 
@@ -27,9 +25,7 @@ def _scope(request):
         expected = request.headers.get(header)
         if expected and expected != str(current):
             raise Http404("El contexto activo cambió. Recarga la página.")
-    if not user_has_company_permission(
-        request.user, company_id, "read.purchases.documents", store_id
-    ):
+    if not allowed_types(request.user, company_id, store_id):
         return company_id, store_id, False
     return company_id, store_id, True
 
@@ -64,7 +60,7 @@ def notification_list(request):
         "notification_type": notification_type,
         "priority": priority,
         "sort": sort,
-        "notification_types": NotificationType.choices,
+        "notification_types": [(kind.value, kind.label) for kind in allowed_types(request.user, company_id, store_id)],
         "priorities": NotificationPriority.choices,
     })
 
@@ -120,13 +116,9 @@ def notification_mark_read(request, pk):
     if not allowed:
         return JsonResponse({"error": "No autorizado."}, status=403)
     try:
-        recipient = NotificationRecipient.objects.select_related("notification").get(
-            notification_id=pk,
-            user=request.user,
-            notification__company_id=company_id,
-            notification__store_id=store_id,
-            notification__is_active=True,
-        )
+        recipient = notification_recipients_for_user(
+            user=request.user, company_id=company_id, store_id=store_id,
+        ).get(notification_id=pk)
     except NotificationRecipient.DoesNotExist:
         raise Http404
     mark_notification_read(recipient)

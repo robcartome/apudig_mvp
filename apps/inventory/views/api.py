@@ -216,12 +216,16 @@ def product_stock_by_warehouse(request):
         .select_related("store")
         .order_by("store__name", "name")
     )
-    stock_map = {
-        str(stock.warehouse_id): stock.quantity
-        for stock in StockByWarehouse.objects.filter(
-            product=product, warehouse_id__in=[warehouse.pk for warehouse in warehouses]
-        )
-    }
+    from ..reservation_services import with_stock_availability
+    from ..selectors import draft_stock_demand
+    from django.db.models import Sum
+    balances = list(with_stock_availability(StockByWarehouse.objects.filter(
+        product=product, warehouse_id__in=[warehouse.pk for warehouse in warehouses])))
+    stock_map = {str(row.warehouse_id): row.quantity for row in balances}
+    committed_map = {str(row.warehouse_id): row.committed for row in balances}
+    available_map = {str(row.warehouse_id): row.available for row in balances}
+    demand_map = {str(row["sales_document__warehouse_id"]): row["total"]
+        for row in draft_stock_demand().filter(product=product).values("sales_document__warehouse_id").annotate(total=Sum("stock_quantity"))}
     return JsonResponse({
         "product": {
             "id": str(product.pk),
@@ -236,6 +240,9 @@ def product_stock_by_warehouse(request):
                 "store": warehouse.store.name,
                 "warehouse": warehouse.name,
                 "stock": str(stock_map.get(str(warehouse.pk), 0)),
+                "committed": str(committed_map.get(str(warehouse.pk), 0)),
+                "available": str(available_map.get(str(warehouse.pk), 0)),
+                "draft_demand": str(demand_map.get(str(warehouse.pk), 0)),
             }
             for warehouse in warehouses
         ],

@@ -18,7 +18,7 @@ from apps.inventory.models import (
     Unit,
     Warehouse,
 )
-from apps.partners.models import Customer, DocumentType
+from apps.partners.models import Customer, DocumentType, StoreDocumentType
 from apps.pos.models import PosRegister, PosTransaction
 from apps.pos.services import PosDomainError, checkout_pos_sale, open_cash_session
 from apps.sales.models import DocumentSeries, MeansOfPayment, SalesDocument
@@ -70,6 +70,10 @@ class PosInventoryConcurrencyTest(TransactionTestCase):
             code="NV",
             defaults={"name": "Nota de venta", "category": "INTERNAL"},
         )
+        # Enable the document explicitly so this test reaches the stock race,
+        # rather than rejecting both checkouts at the branch allowlist.
+        for operation in ("SALES", "INVENTORY"):
+            StoreDocumentType.objects.get_or_create(store=self.store, document_type=self.document_type, operation=operation)
         self.series = DocumentSeries.objects.create(
             company=self.company,
             store=self.store,

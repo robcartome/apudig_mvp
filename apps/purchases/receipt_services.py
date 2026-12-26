@@ -34,7 +34,7 @@ def _audit(receipt, action, user=None):
 
 @transaction.atomic
 def register_purchase_receipt(*, order_id, company_id, warehouse, receipt_number, receipt_date, lines, created_by=None, notes=""):
-    order = PurchaseOrder.objects.select_for_update().select_related("store", "supplier").get(
+    order = PurchaseOrder.objects.select_for_update(of=("self",)).select_related("store", "supplier").get(
         pk=order_id, company_id=company_id
     )
     if order.status not in (PurchaseOrderStatus.APPROVED, PurchaseOrderStatus.CLOSED):
@@ -107,11 +107,14 @@ def register_purchase_receipt(*, order_id, company_id, warehouse, receipt_number
 
 @transaction.atomic
 def cancel_purchase_receipt(receipt_id, *, company_id, cancelled_by=None):
-    receipt = PurchaseReceipt.objects.select_for_update().select_related(
+    receipt = PurchaseReceipt.objects.select_for_update(of=("self",)).select_related(
         "purchase_order", "warehouse", "purchase_order__supplier"
     ).get(pk=receipt_id, purchase_order__company_id=company_id)
     if receipt.status == PurchaseReceiptStatus.CANCELLED:
         return receipt
+    receipt.purchase_order = PurchaseOrder.objects.select_for_update().get(pk=receipt.purchase_order_id)
+    from apps.inventory.reservation_services import lock_stores
+    lock_stores([receipt.warehouse.store_id])
     for original in receipt.inventory_movements.select_for_update().filter(
         origin=MovementOrigin.PURCHASE, reversal_of__isnull=True
     ).prefetch_related("details"):

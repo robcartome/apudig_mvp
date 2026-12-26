@@ -1,0 +1,55 @@
+M6 y M7 · Evidencia de pruebas locales con datos sintéticos
+
+Base PostgreSQL 18 descartable. Resultados por ejecución, con conjuntos solapados.
+El comando de pruebas y las aplicaciones se indican en sales-delivery-release-m7.md.
+El registro de casos fallidos está en sales-delivery-regression-m7.csv.
+
+Referencia M5b     876 ejecuciones, 98 fallos y 226 errores.
+m6focus            105 ejecuciones, 105 OK.
+m6base             966 ejecuciones, 98 fallos y 246 errores.
+m6check            131 ejecuciones, 131 OK.
+m6accept            62 ejecuciones, 62 OK.
+m7focus            136 ejecuciones, 136 OK.
+m7final            977 ejecuciones, 98 fallos y 226 errores, 403.608 s.
+m7perf              31 ejecuciones, 31 OK, 10.224 s.
+m7verified         137 ejecuciones, 137 OK, 103.764 s.
+m7retry              1 ejecución, 1 OK, 0.576 s.
+m7close            137 ejecuciones, 137 OK, 101.152 s. Reprogramación y tres empresas incluidas.
+
+Comparación de identificadores de m7final con M5b
+Nuevos 0. Resueltos 0. Coincidentes 324.
+Comparación de identificadores de m7final con m6base
+Nuevos 0. Resueltos 20. Coincidentes 324.
+Los cambios de texto corresponden a UUID variables en la aserción de orden de stock.
+
+Medición con CaptureQueriesContext sobre report_rows, después de emitir y despachar.
+La segunda muestra añade un documento de veinte líneas al primero de una línea.
+Líneas acumuladas | Vista | Filas | Consultas | Tiempo en ms
+1                 | transit | 1   | 14        | 52.17
+1                 | pending | 0   | 14        | 41.75
+21                | transit | 21  | 14        | 39.75
+21                | pending | 0   | 14        | 36.04
+
+JavaScript 17 OK de 18. Fallo preexistente del simulador POS.
+POS action reads the cart and an error leaves the sale and search context intact
+byId(...).querySelectorAll is not a function
+
+Comprobaciones de Django, diferencias de migraciones, sintaxis JS y git diff --check correctas.
+La creación de bases escribe en stderr. PowerShell puede señalar NativeCommandError.
+Se contrastaron los contadores y estados de Django con los resultados JSON del ejecutor.
+
+Revisión posterior a M7 · 2026-12-26
+reviewbase     PostgreSQL 18, 978 pruebas, 654 OK, 98 fallos y 226 errores, 329.030 s.
+reviewfocus    PostgreSQL 18, 142 pruebas, 142 OK, 101.424 s.
+reviewhttp     SQLite en memoria, 15 pruebas, 15 OK, 4.886 s.
+reviewrestore  PostgreSQL 18, 1 ensayo de restauración, 1 OK, 3.957 s.
+JavaScript     17 OK de 18, mismo fallo POS.
+La regresión precedió a los cinco casos adicionales de la batería focalizada.
+Comparación con m7final por identificador, 324 coincidentes, 0 nuevos y 0 resueltos.
+El verificador de restauración se ajustó para comparar con psycopg y UTC en ambos extremos.
+Datos sintéticos por tabla en origen y copia
+sales_documents 1, sales_document_lines 1, pos_sales_payments 1, sales_salesdelivery 2,
+sales_salesdeliveryline 2, sales_deliveryevent 3, inventory_stockreservation 1,
+stock_by_warehouse 1, movements 2, movement_details 2, notifications 1.
+Igualdad de filas completas por tabla y del número de migraciones aplicadas.
+Comandos de pruebas en sales-delivery-release-m7.md. Casos reproducibles en sales-delivery-review.md.

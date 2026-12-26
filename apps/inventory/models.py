@@ -599,6 +599,10 @@ class Warehouse(TimeStampedModel):
     def __str__(self) -> str:
         return f"{self.store} / {self.name}"
 
+    def clean(self):
+        if self.pk and Warehouse.objects.filter(pk=self.pk).exclude(store_id=self.store_id).exists() and StockReservation.objects.filter(warehouse_id=self.pk).exists():
+            raise ValidationError("Un almacén con historial de reservas no puede cambiar de sucursal.")
+
 
 class WarehouseLocation(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -630,6 +634,74 @@ class StockByWarehouse(models.Model):
 
     def __str__(self) -> str:
         return f"{self.product.sku} @ {self.warehouse}: {self.quantity}"
+
+
+class ReservationQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        from .reservation_access import require_reservation_write
+        require_reservation_write()
+        return super().update(**kwargs)
+
+    def bulk_create(self, objs, **kwargs):
+        from .reservation_access import require_reservation_write
+        require_reservation_write()
+        return super().bulk_create(objs, **kwargs)
+
+    def bulk_update(self, objs, fields, **kwargs):
+        from .reservation_access import require_reservation_write
+        require_reservation_write()
+        return super().bulk_update(objs, fields, **kwargs)
+
+    def delete(self):
+        from .reservation_access import require_reservation_write
+        require_reservation_write()
+        return super().delete()
+
+
+class StockReservation(TimeStampedModel):
+    objects = ReservationQuerySet.as_manager()
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    sales_document_line = models.ForeignKey("sales.SalesDocumentLine", on_delete=models.PROTECT, related_name="reservations")
+    warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT, related_name="reservations")
+    allocated_quantity = models.DecimalField(max_digits=18, decimal_places=6)
+    consumed_quantity = models.DecimalField(max_digits=18, decimal_places=6, default=0)
+    released_quantity = models.DecimalField(max_digits=18, decimal_places=6, default=0)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+
+    @property
+    def active_quantity(self):
+        return self.allocated_quantity - self.consumed_quantity - self.released_quantity
+
+    @property
+    def status(self):
+        if self.active_quantity:
+            return "ACTIVE"
+        return "CONSUMED" if self.consumed_quantity == self.allocated_quantity else "RELEASED" if self.released_quantity == self.allocated_quantity else "CLOSED"
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        line, warehouse = self.sales_document_line, self.warehouse
+        if (self._state.adding and not line.product.tracks_inventory) or line.sales_document.store_id != warehouse.store_id or line.product.company_id != warehouse.store.company_id or line.sales_document.warehouse_id != warehouse.pk:
+            raise ValidationError("Producto, línea y almacén no pertenecen al mismo contexto inventariable.")
+        if self.allocated_quantity > line.stock_quantity:
+            raise ValidationError("La asignación supera la cantidad comercial base.")
+
+    def save(self, *args, **kwargs):
+        from .reservation_access import require_reservation_write
+        require_reservation_write()
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        from .reservation_access import require_reservation_write
+        require_reservation_write()
+        return super().delete(*args, **kwargs)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["sales_document_line", "warehouse"], name="unique_stock_reservation_line_warehouse"),
+            models.CheckConstraint(condition=models.Q(allocated_quantity__gt=0, consumed_quantity__gte=0, released_quantity__gte=0) & models.Q(allocated_quantity__gte=models.F("consumed_quantity") + models.F("released_quantity")), name="stock_reservation_valid_quantities"),
+        ]
 
 
 class StoreProductConfig(models.Model):

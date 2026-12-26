@@ -55,7 +55,7 @@
             <td>{{ row.product.name }}<div class="text-muted small">{{ row.product.sku }}{% if not row.product.active %} · Inactivo{% endif %}</div></td>
             <td>{{ row.product.unit.code }}</td>
             <td class="text-end">{{ row.physical|floatformat:'-12' }}</td>
-            <td class="text-end">{{ row.committed|floatformat:'-12' }}</td>
+            <td class="text-end">{{ row.committed|floatformat:'-12' }}<div class="small text-muted">Demanda: {{ row.draft_demand|floatformat:'-12' }}</div></td>
             <td class="text-end">{{ row.available|floatformat:'-12' }}</td>
             <td class="text-end">{% if row.normalized is not None %}{{ row.normalized.physical|floatformat:'-12' }}{% else %}<span class="badge bg-yellow-lt">Pendiente</span>{% endif %}</td>
           </tr>
@@ -68,7 +68,7 @@
   {% empty %}
   {% if page_obj is not None %}<div class="card card-body text-muted">No hay productos maestros vinculados para estos filtros.</div>{% endif %}
   {% endfor %}
-  {% if groups %}<p class="text-muted small">Disponible estimado = físico menos cantidades de ventas en borrador configuradas para mover stock.</p>{% endif %}
+  {% if groups %}<p class="text-muted small">Disponible = físico menos reservas firmes activas. Los borradores son demanda tentativa separada.</p>{% endif %}
   {% include 'partials/pagination.html' %}
 </main>
 {% endblock %}

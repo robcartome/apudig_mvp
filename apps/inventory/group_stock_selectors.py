@@ -8,7 +8,7 @@ from apps.companies.selectors import group_company_contexts, group_stores
 
 from .group_catalog_selectors import search_masters
 from .models import Product, ProductSupplier, StockByWarehouse, Warehouse
-from .selectors import stock_commitments
+from .selectors import stock_commitments, draft_stock_demand
 
 
 READ_GROUP_STOCK = "read.company_groups.stock"
@@ -35,7 +35,9 @@ def group_stock_warehouses(user, group_id):
 
 
 def _stock_products(warehouses):
-    return Product.objects.filter(company_id__in=warehouses.order_by().values("store__company_id"), tracks_inventory=True)
+    from .reservation_services import active_reservations
+    return Product.objects.filter(company_id__in=warehouses.order_by().values("store__company_id")).filter(
+        Q(tracks_inventory=True) | Q(pk__in=active_reservations().values("sales_document_line__product_id")))
 
 
 def group_stock_masters(group_id, warehouses, query):
@@ -59,29 +61,33 @@ def stock_rows(products, warehouses, *, exclude_document=None):
         warehouse__in=warehouses, product__in=products, product__company_id=F("warehouse__store__company_id"),
     ).order_by().annotate(
         observed=ExpressionWrapper(F("quantity"), output_field=DecimalField(max_digits=26, decimal_places=6)),
-        is_commitment=Value(False),
+        is_commitment=Value(0),
     ).values_list("product_id", "warehouse_id", "observed", "is_commitment")
     committed = stock_commitments().filter(
         sales_document__warehouse__in=warehouses, product__in=products,
         sales_document__warehouse__store_id=F("sales_document__store_id"),
         product__company_id=F("sales_document__store__company_id"),
     )
-    if exclude_document:
-        committed = committed.exclude(sales_document_id=exclude_document)
     committed = committed.values("product_id", "sales_document__warehouse_id").order_by().annotate(
-        observed=Sum("stock_quantity"), is_commitment=Value(True),
+        observed=Sum("committed_quantity"), is_commitment=Value(1),
     ).values_list("product_id", "sales_document__warehouse_id", "observed", "is_commitment")
 
     # Read physical stock and draft commitments in the same statement. Issuing a sale can change both.
-    quantities = defaultdict(lambda: [ZERO, ZERO])
-    for product_id, warehouse_id, quantity, is_commitment in physical.union(committed, all=True).iterator():
+    demand = draft_stock_demand().filter(sales_document__warehouse__in=warehouses, product__in=products,
+        sales_document__warehouse__store_id=F("sales_document__store_id"), product__company_id=F("sales_document__store__company_id"))
+    if exclude_document:
+        demand = demand.exclude(sales_document_id=exclude_document)
+    demand = demand.values("product_id", "sales_document__warehouse_id").order_by().annotate(
+        observed=Sum("stock_quantity"), is_commitment=Value(2)).values_list("product_id", "sales_document__warehouse_id", "observed", "is_commitment")
+    quantities = defaultdict(lambda: [ZERO, ZERO, ZERO])
+    for product_id, warehouse_id, quantity, is_commitment in physical.union(committed, demand, all=True).iterator():
         quantities[product_id, warehouse_id][int(is_commitment)] = quantity
     keys = quantities.keys()
     product_by_id = {product.pk: product for product in products.filter(pk__in={key[0] for key in keys}).select_related("unit")}
     warehouse_by_id = {warehouse.pk: warehouse for warehouse in warehouses.filter(pk__in={key[1] for key in keys})
                        .select_related("store__company")}
     rows = []
-    for key, (quantity, commitment) in quantities.items():
+    for key, (quantity, commitment, draft_quantity) in quantities.items():
         product = product_by_id.get(key[0])
         warehouse = warehouse_by_id.get(key[1])
         if product is None or warehouse is None or product.company_id != warehouse.store.company_id:
@@ -89,6 +95,7 @@ def stock_rows(products, warehouses, *, exclude_document=None):
         rows.append({
             "product": product, "warehouse": warehouse,
             "physical": quantity, "committed": commitment, "available": quantity - commitment,
+            "draft_demand": draft_quantity,
         })
 
     return rows

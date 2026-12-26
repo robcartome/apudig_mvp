@@ -19,13 +19,11 @@ from django.utils import timezone
 
 from apps.core.models import AuditLog
 from apps.companies.models import Store
-from apps.inventory.models import MovementOrigin, Product, ProductUnit, StockByWarehouse, Unit
+from apps.inventory.models import MovementOrigin, Product, ProductUnit, Unit
 from apps.inventory.pricing import money
 from apps.inventory.services import (
     confirm_movement,
     register_entry,
-    register_exit,
-    warehouse_allows_negative_stock,
 )
 from apps.partners.models import DocumentType
 
@@ -882,20 +880,8 @@ def _replace_sales_document_lines(document: SalesDocument, lines, calculated_lin
 
 
 def _inventory_lines_for_document(document: SalesDocument) -> list[dict]:
-    """Agrupa únicamente productos configurados para controlar existencias."""
-    grouped = {}
-    lines = document.lines.select_related("product").filter(product__tracks_inventory=True)
-    for line in lines:
-        product_id = line.product_id
-        if product_id not in grouped:
-            grouped[product_id] = {
-                "product_id": product_id,
-                "quantity": Decimal("0"),
-                "unit_price": line.product.inventory_unit_cost,
-                "cost_source": "AVERAGE",
-            }
-        grouped[product_id]["quantity"] += line.stock_quantity
-    return list(grouped.values())
+    from .delivery_services import inventory_lines_for_document
+    return inventory_lines_for_document(document)
 
 
 def _audit_sales_document(document, action: str, user=None, **metadata) -> None:
@@ -915,59 +901,35 @@ def _audit_sales_document(document, action: str, user=None, **metadata) -> None:
     )
 
 
-def _validate_stock_for_sale(document: SalesDocument, lines: list[dict]) -> None:
-    if not document.warehouse_id:
-        raise ValueError("Debe seleccionar un almacén antes de emitir el documento.")
-    if document.warehouse.store_id != document.store_id:
-        raise ValueError("El almacén no pertenece a la sucursal del documento.")
-    if warehouse_allows_negative_stock(document.warehouse):
+@transaction.atomic
+def reschedule_delivery(*, document_id, company_id, store_id, user, expected_date):
+    from apps.inventory.reservation_services import _document
+    from .delivery_selectors import can_dispatch, delivery_summary
+
+    document = _document(document_id, company_id, store_id, user)
+    if not can_dispatch(document, delivery_summary(document)):
+        raise ValueError("Solo se pueden reprogramar entregas pendientes.")
+    if expected_date < max(timezone.localdate(), timezone.localtime(document.issue_date).date()):
+        raise ValueError("La fecha prevista debe ser igual o posterior a hoy y a la emisión.")
+    previous = document.expected_delivery_date
+    if previous == expected_date:
         return
-
-    for line in lines:
-        stock, _ = StockByWarehouse.objects.select_for_update().get_or_create(
-            product_id=line["product_id"],
-            warehouse_id=document.warehouse_id,
-            defaults={"quantity": Decimal("0")},
-        )
-        required = Decimal(str(line["quantity"]))
-        if stock.quantity < required:
-            raise ValueError(
-                f"Stock insuficiente para {stock.product}. "
-                f"Disponible: {stock.quantity.normalize():f}; "
-                f"requerido: {required.normalize():f}."
-            )
+    document.expected_delivery_date = expected_date
+    document.save(update_fields=["expected_delivery_date"])
+    _audit_sales_document(document, "RESCHEDULE_DELIVERY", user,
+                          previous_date=previous.isoformat() if previous else None,
+                          expected_date=expected_date.isoformat())
 
 
-def _register_sale_inventory_exit(document: SalesDocument, created_by=None):
-    if not document.register_inventory_movement:
-        return None
-    existing = document.inventory_movements.filter(
-        origin=MovementOrigin.SALE, reversal_of__isnull=True
-    ).first()
-    if existing:
-        return existing
+def _validate_stock_for_sale(document: SalesDocument, lines: list[dict]) -> None:
+    from .delivery_services import validate_stock_for_sale
+    validate_stock_for_sale(document, lines)
 
-    lines = _inventory_lines_for_document(document)
-    if not lines:
-        return None
-    _validate_stock_for_sale(document, lines)
-    movement = register_exit(
-        store_id=str(document.store_id),
-        warehouse_id=str(document.warehouse_id),
-        date=document.issue_date,
-        lines=lines,
-        created_by=created_by or document.created_by,
-        origin=MovementOrigin.SALE,
-        sales_document=document,
-        customer=document.customer,
-        document_type=document.document_type,
-        series=document.series_code,
-        number=document.number,
-        reference_doc=str(document.pk),
-        reason="Venta",
-        description=f"Salida por documento {document.series_code}-{document.number}",
-    )
-    return confirm_movement(movement, confirmed_by=created_by or document.created_by)
+
+def _register_sale_inventory_exit(document: SalesDocument, created_by=None, transport=None):
+    from .delivery_services import deliver_immediate_sale
+    delivery = deliver_immediate_sale(document.pk, delivered_by=created_by, transport=transport)
+    return delivery.movement if delivery else None
 
 
 def _register_sale_inventory_reversal(document: SalesDocument, created_by=None):
@@ -976,13 +938,17 @@ def _register_sale_inventory_reversal(document: SalesDocument, created_by=None):
     ).first()
     if original is None:
         return None
+    return _reverse_sale_exit(document, original, created_by)
+
+
+def _reverse_sale_exit(document, original, created_by, *, reason="Anulación de venta"):
     if hasattr(original, "reversal"):
         return original.reversal
 
     lines = [
         {
             "product_id": detail.product_id,
-            "quantity": detail.quantity,
+            "quantity": detail.stock_quantity,
             "unit_price": detail.unit_price,
         }
         for detail in original.details.all()
@@ -1001,9 +967,13 @@ def _register_sale_inventory_reversal(document: SalesDocument, created_by=None):
         series=document.series_code,
         number=document.number,
         reference_doc=str(document.pk),
-        reason="Anulación de venta",
+        reason=reason,
         description=f"Reversión de {document.series_code}-{document.number}",
     )
+    original_amounts = {row.product_id: row.stock_quantity for row in original.details.all()}
+    returned_amounts = {row.product_id: row.stock_quantity for row in movement.details.all()}
+    if original_amounts != returned_amounts or len(original_amounts) != original.details.count():
+        raise ValueError("La entrada no coincide con las cantidades físicas originales.")
     return confirm_movement(movement, confirmed_by=created_by or document.created_by)
 
 
@@ -1022,7 +992,13 @@ def create_sales_document_draft(
     Crea un comprobante en estado DRAFT y reserva inmediatamente su correlativo.
     lines: misma estructura que create_quotation.
     """
+    if kwargs.get("delivery_mode", "IMMEDIATE") not in ("IMMEDIATE", "DEFERRED"):
+        raise ValueError("Modalidad de entrega inválida.")
+    kwargs["logistics_managed"] = True
     document_type = _validate_sales_document_input(store_id, customer, document_type, series, lines)
+    if kwargs.get("fulfillment_method", "PICKUP") != "PICKUP":
+        from .tracking_services import require_shipping
+        require_shipping(Store.objects.get(pk=store_id).company_id, kwargs["fulfillment_method"])
     kwargs["issue_date"] = _normalize_document_issue_date(kwargs.get("issue_date"))
     if not kwargs.get("register_inventory_movement", False):
         kwargs["warehouse"] = None
@@ -1126,6 +1102,8 @@ def copy_sales_document(sales_document_id, copied_by=None) -> SalesDocument:
 def delete_sales_document_draft(sales_document_id, deleted_by=None) -> None:
     """Elimina únicamente documentos que todavía se encuentran en borrador."""
     document = SalesDocument.objects.select_for_update().get(pk=sales_document_id)
+    if document.lines.filter(reservations__isnull=False).exists():
+        raise ValueError("El historial de reservas impide eliminar el documento.")
     if document.status != "DRAFT":
         raise ValueError("Solo se pueden eliminar documentos en Borrador.")
     _audit_sales_document(document, "DELETE", deleted_by)
@@ -1215,10 +1193,24 @@ def update_sales_document_draft(
 ) -> SalesDocument:
     """Actualiza cabecera y líneas, exclusivamente mientras el documento sea borrador."""
     document = SalesDocument.objects.select_for_update().get(pk=sales_document_id)
+    if document.lines.filter(reservations__isnull=False).exists():
+        raise ValueError("El documento tiene historial de reservas; no se reemplazan sus lineas.")
     if document.status != "DRAFT":
         raise ValueError("Solo se pueden editar documentos en Borrador.")
 
+    if kwargs.get("delivery_mode", document.delivery_mode) not in ("IMMEDIATE", "DEFERRED"):
+        raise ValueError("Modalidad de entrega inválida.")
+    if hasattr(document, "pos_transaction") and (
+        kwargs.get("delivery_mode", document.delivery_mode) == "DEFERRED"
+        or kwargs.get("fulfillment_method", document.fulfillment_method) != "PICKUP"
+    ):
+        raise ValueError("El POS solo admite entrega inmediata.")
+    kwargs.pop("logistics_managed", None)
     store_id = kwargs.get("store_id", document.store_id)
+    method = kwargs.get("fulfillment_method", document.fulfillment_method)
+    if method != "PICKUP":
+        from .tracking_services import require_shipping
+        require_shipping(Store.objects.get(pk=store_id).company_id, method)
     if "issue_date" in kwargs:
         kwargs["issue_date"] = _normalize_document_issue_date(kwargs["issue_date"])
     if not kwargs.get("register_inventory_movement", document.register_inventory_movement):
@@ -1265,13 +1257,18 @@ def update_sales_document_draft(
 
 
 @transaction.atomic
-def issue_sales_document(sales_document_id, issued_by=None) -> SalesDocument:
+def issue_sales_document(sales_document_id, issued_by=None, *, transport=None) -> SalesDocument:
     """
     Emite el comprobante usando el correlativo reservado en el borrador.
     Valida unicidad (series + number). Cambia status a ISSUED.
     Si tiene sale_order → la marca INVOICED.
     """
     sales_document = SalesDocument.objects.select_for_update().get(pk=sales_document_id)
+    from apps.inventory.reservation_services import active_reservations, allocate_document
+    if active_reservations().filter(sales_document_line__sales_document=sales_document).exists():
+        raise ValueError("El documento ya tiene reservas activas; no se vuelve a emitir ni reservar.")
+    if sales_document.delivery_mode not in ("IMMEDIATE", "DEFERRED"):
+        raise ValueError("Modalidad de entrega inválida.")
     if sales_document.status != "DRAFT":
         raise ValueError(
             f"Solo se pueden emitir comprobantes en Borrador. Estado actual: '{sales_document.status}'."
@@ -1307,10 +1304,40 @@ def issue_sales_document(sales_document_id, issued_by=None) -> SalesDocument:
             f"Ya existe un comprobante con el número {sales_document.series_code}-{number_str}."
         )
 
+    if sales_document.inventory_movements.exists() or sales_document.deliveries.exists():
+        raise ValueError("El borrador contiene evidencia de inventario; requiere revisión antes de emitir.")
+    for line in sales_document.lines.select_related("product"):
+        line.requires_delivery = line.product.tracks_inventory
+        line.save(update_fields=["requires_delivery"])
+    if sales_document.fulfillment_method != "PICKUP":
+        from .tracking_services import require_shipping
+        require_shipping(sales_document.store.company_id, sales_document.fulfillment_method)
+        if hasattr(sales_document, "pos_transaction") or not sales_document.register_inventory_movement:
+            raise ValueError("El envío requiere una venta con inventario fuera del POS.")
+        if not sales_document.delivery_address.strip() or not sales_document.warehouse_id:
+            raise ValueError("Indique el destino y almacén del envío.")
+        if sales_document.fulfillment_method not in ("OWN_DELIVERY", "THIRD_PARTY"):
+            raise ValueError("Método de entrega inválido.")
+    if sales_document.delivery_mode == "DEFERRED":
+        from uuid import uuid5
+        if hasattr(sales_document, "pos_transaction"):
+            raise ValueError("El POS solo admite entrega inmediata.")
+        needs_delivery = sales_document.lines.filter(requires_delivery=True).exists()
+        if sales_document.document_type.code not in ("NV", "01", "03") or (needs_delivery and not sales_document.register_inventory_movement):
+            raise ValueError("La entrega pendiente de productos físicos requiere una venta con control de inventario.")
+        actor = issued_by or sales_document.created_by
+        if actor is None:
+            raise ValueError("La entrega pendiente requiere un usuario autorizado.")
+        if needs_delivery:
+            allocate_document(document_id=sales_document.pk, company_id=sales_document.store.company_id,
+                store_id=sales_document.store_id, user=actor, idempotency_key=uuid5(sales_document.pk, "deferred-allocation"),
+                reason="Reserva al emitir venta pendiente de entrega")
     sales_document.number = number_str
-    inventory_movement = _register_sale_inventory_exit(sales_document, issued_by)
     sales_document.status = "ISSUED"
-    sales_document.save(update_fields=["number", "status"])
+    sales_document.logistics_managed = True
+    sales_document.save(update_fields=["number", "status", "logistics_managed"])
+    inventory_movement = (_register_sale_inventory_exit(sales_document, issued_by, transport)
+        if sales_document.delivery_mode == "IMMEDIATE" else None)
     _audit_sales_document(
         sales_document,
         "ISSUE",
@@ -1327,12 +1354,38 @@ def issue_sales_document(sales_document_id, issued_by=None) -> SalesDocument:
 
 
 @transaction.atomic
-def void_sales_document(sales_document_id, reason: str = "", voided_by=None) -> SalesDocument:
+def void_sales_document(sales_document_id, reason: str = "", voided_by=None, *,
+                        physical_return_confirmed=False) -> SalesDocument:
     """Anula un comprobante ISSUED."""
     sales_document = SalesDocument.objects.select_for_update().get(pk=sales_document_id)
     if sales_document.status != "ISSUED":
         raise ValueError("Solo se pueden anular comprobantes emitidos.")
-    reversal = _register_sale_inventory_reversal(sales_document, voided_by)
+    if sales_document.delivery_mode == "DEFERRED":
+        from uuid import uuid5
+        from apps.inventory.reservation_services import active_reservations, release_reservations
+        if sales_document.inventory_movements.filter(sales_delivery__isnull=True, reversal_of__isnull=True).exists():
+            raise ValueError("La venta tiene movimientos sin entrega conciliada; requiere revisión antes de anular.")
+        reservations = list(active_reservations().filter(sales_document_line__sales_document=sales_document))
+        if reservations:
+            actor = voided_by or sales_document.created_by
+            if actor is None:
+                raise ValueError("La anulación requiere un usuario autorizado.")
+            release_reservations(document_id=sales_document.pk, company_id=sales_document.store.company_id,
+                store_id=sales_document.store_id, user=actor, idempotency_key=uuid5(sales_document.pk, "deferred-void"),
+                reason=reason or "Anulación de venta pendiente de entrega",
+                quantities={str(row.pk): row.balance for row in reservations})
+    reversals = []
+    if physical_return_confirmed:
+        if (sales_document.delivery_mode != "IMMEDIATE" or sales_document.fulfillment_method != "PICKUP"
+                or sales_document.deliveries.exclude(method="PICKUP").exists()):
+            raise ValueError("Registre el retorno físico por despacho.")
+        from .tracking_access import writing_tracking
+        with writing_tracking():
+            reversal = _register_sale_inventory_reversal(sales_document, voided_by)
+        if reversal:
+            reversals.append(reversal)
+            from .tracking_services import record_counter_return
+            record_counter_return(sales_document, reversal, voided_by, reason)
     sales_document.status = "VOIDED"
     if reason:
         sales_document.notes = (sales_document.notes + "\n" + reason).strip()
@@ -1342,7 +1395,8 @@ def void_sales_document(sales_document_id, reason: str = "", voided_by=None) -> 
         "VOID",
         voided_by or sales_document.created_by,
         reason=reason,
-        inventory_reversal_id=str(reversal.pk) if reversal is not None else None,
+        inventory_reversal_id=str(reversals[0].pk) if reversals else None,
+        inventory_reversal_ids=[str(row.pk) for row in reversals],
     )
     return sales_document
 
@@ -1351,6 +1405,11 @@ def void_sales_document(sales_document_id, reason: str = "", voided_by=None) -> 
 def cancel_sales_document(sales_document_id, cancelled_by=None) -> SalesDocument:
     """Cancela un comprobante DRAFT."""
     sales_document = SalesDocument.objects.select_for_update().get(pk=sales_document_id)
+    from apps.inventory.reservation_services import active_reservations
+    if active_reservations().filter(sales_document_line__sales_document=sales_document).exists():
+        raise ValueError("Debe liberar explicitamente las reservas antes de cancelar el borrador.")
+    if sales_document.inventory_movements.exists():
+        raise ValueError("Un borrador con movimientos físicos requiere conciliación; no se cancela implícitamente.")
     if sales_document.status != "DRAFT":
         raise ValueError("Solo se pueden cancelar comprobantes en Borrador.")
     sales_document.status = "CANCELLED"
