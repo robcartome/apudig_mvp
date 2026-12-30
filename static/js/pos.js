@@ -54,7 +54,6 @@
   };
 
   const cashDenominations = [200, 100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1];
-  let alertHideTimer = null;
 
   const endpoints = {
     bootstrap: app.dataset.bootstrapUrl,
@@ -161,34 +160,44 @@
     return payload;
   }
 
+  const posAlert = byId('pos-alert');
+  const alertHome = posAlert.nextElementSibling;
+
+  function activeAlertPanel() {
+    const dialog = document.activeElement?.closest('dialog[open]')
+      || app.querySelector('dialog[open]');
+    if (dialog) return dialog;
+    if (document.body.classList.contains('pos-checkout-open')) return byId('checkout-panel');
+    return null;
+  }
+
   function showAlert(message, kind = 'error') {
-    const alert = byId('pos-alert');
-    if (alertHideTimer) window.clearTimeout(alertHideTimer);
-    alertHideTimer = null;
-    byId('pos-alert-message').textContent = message;
-    alert.classList.toggle('is-success', kind === 'success');
-    alert.hidden = false;
-    byId('pos-live-region').textContent = message;
-    const timeout = kind === 'success' ? 5000 : 8000;
-    alertHideTimer = window.setTimeout(hideAlert, timeout);
+    const alert = posAlert;
+    const panel = activeAlertPanel();
+    if (panel && alert.parentElement !== panel) panel.prepend(alert);
+    if (!panel && alert.nextElementSibling !== alertHome) alertHome.before(alert);
+
+    const success = kind === 'success';
+    alert.classList.toggle('alert-success', success);
+    alert.classList.toggle('alert-danger', !success);
+    alert.querySelector('i').className = success ? 'ti ti-circle-check' : 'ti ti-alert-circle';
+    const timeout = success ? 5000 : 8000;
+    if (panel && !success) {
+      window.AppAlerts.show(alert, message, 0);
+      return;
+    }
+    window.AppAlerts.show(alert, message, timeout, hideAlert);
   }
 
   function hideAlert() {
-    if (alertHideTimer) window.clearTimeout(alertHideTimer);
-    alertHideTimer = null;
-    byId('pos-alert').hidden = true;
-    byId('pos-live-region').textContent = '';
+    window.AppAlerts.hide(posAlert);
+    if (posAlert.nextElementSibling !== alertHome) alertHome.before(posAlert);
   }
 
-  let cartToastTimer = null;
   function notifyCartAddition(name, quantity) {
-    const toast = byId('pos-cart-toast');
-    const message = `${name} agregado · Cantidad: ${fixed(quantity, quantity % 1 ? 3 : 0)}`;
-    toast.querySelector('span').textContent = message;
-    toast.hidden = false;
+    const message = `${name} agregado ? Cantidad: ${fixed(quantity, quantity % 1 ? 3 : 0)}`;
+    window.AppAlerts.show(byId('pos-cart-toast'), message, 2400);
     byId('pos-live-region').textContent = message;
-    window.clearTimeout(cartToastTimer);
-    cartToastTimer = window.setTimeout(() => { toast.hidden = true; }, 2400);
   }
 
   function setBusy(value, label = 'Procesando…') {
@@ -568,7 +577,7 @@
         state.autoDraftLoaded = true;
         if (requestedDraft) await loadDraft(requestedDraft);
       }
-      setTimeout(() => byId('product-search').focus(), 80);
+      setTimeout(() => focusProductSearch(), 80);
     } catch (error) {
       showAlert(error.message);
     } finally {
@@ -627,7 +636,56 @@
     return line.taxType === '10' ? line.netPrice * (1 + line.igvRate / 100) : line.netPrice;
   }
 
+  const panelSwitch = app.querySelector('.pos-panel-switch');
+  const desktop = window.matchMedia('(min-width: 821px)');
+
+  function showPanel(id) {
+    if (!panelSwitch || panelSwitch.hidden) return;
+    for (const button of panelSwitch.querySelectorAll('button')) {
+      const active = button.getAttribute('aria-controls') === id;
+      button.setAttribute('aria-pressed', String(active));
+      byId(button.getAttribute('aria-controls')).hidden = !active;
+    }
+  }
+
+  function arrangeCatalog() {
+    const products = byId('product-panel');
+    const checkout = byId('checkout-panel');
+    panelSwitch.hidden = !desktop.matches;
+    if (desktop.matches) {
+      checkout.before(products);
+      showPanel('product-panel');
+    } else {
+      app.querySelector('.pos-cart-heading').before(products);
+      products.hidden = false;
+      checkout.hidden = false;
+    }
+  }
+
+  function refreshCatalog() {
+    clearTimeout(productSearchTimer);
+    byId('product-search').value = '';
+    hideProductResults();
+    loadCatalog();
+  }
+
+  if (panelSwitch) {
+    arrangeCatalog();
+    desktop.addEventListener('change', arrangeCatalog);
+    panelSwitch.addEventListener('click', (event) => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      const panel = button.getAttribute('aria-controls');
+      showPanel(panel);
+      if (panel === 'product-panel') {
+        refreshCatalog();
+        focusProductSearch();
+      }
+    });
+  }
+
   function focusProductSearch() {
+    showPanel('product-panel');
     const search = byId('product-search');
     search.focus();
     search.select();
@@ -701,7 +759,7 @@
     notifyCartAddition(product.name, state.cart.get(product.id).quantity);
     if (fromBarcode) {
       requestAnimationFrame(focusProductSearch);
-    } else if (!fromCatalog) {
+    } else {
       focusCartField(product.id, 'quantity');
     }
   }
@@ -1245,7 +1303,7 @@
       : 'Activar lector USB o Bluetooth';
     const searchIcon = search.closest('.pos-search')?.querySelector('.pos-search__icon i');
     if (searchIcon) searchIcon.className = barcodeMode ? 'ti ti-barcode' : 'ti ti-search';
-    search.focus();
+    focusProductSearch();
   }
 
   function requestBarcodeScan() {
@@ -1262,7 +1320,7 @@
       showAlert(
         'La cámara no está disponible en este navegador o contexto. Puede ingresar el código de barras en el buscador.',
       );
-      byId('product-search').focus();
+      focusProductSearch();
     }
   }
 
@@ -1324,7 +1382,6 @@
     byId('quick-product-name').value = byId('product-search').value.trim();
     byId('quick-product-stock').checked = true;
     byId('quick-product-includes-tax').checked = true;
-    byId('quick-product-error').hidden = true;
     byId('quick-product-unit').innerHTML = state.units
       .map(
         (item) =>
@@ -1349,8 +1406,7 @@
 
   async function createQuickProduct(event) {
     event.preventDefault();
-    const errorBox = byId('quick-product-error');
-    errorBox.hidden = true;
+    hideAlert();
     setBusy(true, 'Creando producto…');
     try {
       const created = await api(endpoints.productCreate, {
@@ -1377,8 +1433,7 @@
       closeDialog(byId('quick-product-dialog'));
       showAlert(`Producto ${products[0].sku} creado y agregado a la venta.`, 'success');
     } catch (error) {
-      errorBox.querySelector('span').textContent = error.message;
-      errorBox.hidden = false;
+      showAlert(error.message);
     } finally {
       setBusy(false);
     }
@@ -1497,7 +1552,7 @@
     } catch (error) {
       if (commercialLookup !== lookup || !commercialDialog.open) return;
       byId('product-commercial-content').innerHTML =
-        `<div class="pos-form-error"><i class="ti ti-alert-circle"></i><span>${escapeHtml(error.message)}</span></div>`;
+        `<div class="alert alert-danger pos-form-error" role="alert"><i class="ti ti-alert-circle"></i><span>${escapeHtml(error.message)}</span></div>`;
     }
   }
 
@@ -2282,7 +2337,7 @@
     }
     resetSale();
     showAlert('Nueva venta lista. La venta anterior no fue modificada.', 'success');
-    byId('product-search').focus();
+    focusProductSearch();
   }
 
   function openCashSessionDialog() {
@@ -2325,7 +2380,7 @@
       setSessionState();
       updateCheckoutAvailability();
       showAlert('Caja abierta correctamente.', 'success');
-      byId('product-search').focus();
+      focusProductSearch();
     } catch (error) {
       showAlert(error.message);
     } finally {
@@ -2355,7 +2410,9 @@
       const current = select.value;
       select.replaceChildren(new Option('Sin proveedor', ''), ...data.parties.map(p => new Option(p.name, p.id)));
       select.value = current;
-    }).catch(error => { byId('movement-feedback').textContent = error.message; byId('movement-feedback').hidden = false; });
+    }).catch(error => {
+      if (byId('cash-movement-dialog').open) showAlert(error.message);
+    });
     const outgoing = type === 'PAY_OUT';
     const income = type === 'PAY_IN';
     byId('cash-movement-dialog').dataset.kind = income ? 'income' : 'outgoing';
@@ -2377,7 +2434,6 @@
     byId('movement-comment-details').dataset.linked = String(linked);
     byId('movement-description').placeholder = linked ? 'Agrega una nota si lo necesitas' : income ? 'Ej.: fondo para cambio' : 'Ej.: compra de útiles';
     byId('movement-extra-details').hidden = linked;
-    byId('movement-feedback').hidden = true;
     byId('movement-document-fields').hidden = !linked;
     byId('movement-party-label').textContent = type === 'PAY_OUT' ? 'Proveedor' : 'Cliente';
     byId('movement-purpose').querySelector('[value="DOCUMENT"]').textContent = type === 'PAY_OUT' ? 'Pagar factura de compra' : 'Cobrar venta a crédito';
@@ -2512,8 +2568,6 @@
         : linked ? `${outgoing ? 'Pago' : 'Cobro'} de ${invoice.document} registrado. Saldo del comprobante: ${currencySymbol()} ${fixed(Math.max(0, number(invoice.balance) - number(payload.amount)))}.` : `Vale de ${outgoing ? 'salida' : 'ingreso'} registrado.`,
         negative ? 'error' : 'success');
     } catch (error) {
-      byId('movement-feedback').textContent = error.message;
-      byId('movement-feedback').hidden = false;
       if (byId('movement-purpose').value === 'DOCUMENT') {
         byId('movement-document-status').textContent = error.message;
       }
@@ -2942,6 +2996,12 @@
   }
 
   byId('dismiss-alert').addEventListener('click', hideAlert);
+  app.addEventListener('close', (event) => {
+    if (event.target === posAlert.parentElement) hideAlert();
+  }, true);
+  app.addEventListener('submit', (event) => {
+    if (posAlert.parentElement === event.target.closest('dialog')) hideAlert();
+  }, true);
   byId('pos-register').addEventListener('change', async (event) => {
     if (
       state.cart.size &&
@@ -2988,7 +3048,12 @@
     setProductEntryMode(state.productEntryMode === 'SEARCH' ? 'BARCODE' : 'SEARCH');
   });
   byId('scan-barcode').addEventListener('click', requestBarcodeScan);
+  function selectableCatalogCards() {
+    return byId('product-catalog').querySelectorAll('[data-catalog-product-id]:not(:disabled)');
+  }
+
   byId('product-search').addEventListener('keydown', (event) => {
+    if (event.isComposing) return;
     if (state.productEntryMode === 'BARCODE' && event.key === 'Enter') {
       event.preventDefault();
       queueBarcodeSearch(event.currentTarget.value);
@@ -3011,12 +3076,18 @@
       event.preventDefault();
       moveProductSelection(-1);
     } else if (
-      event.key === 'Enter' &&
       state.productSearchMode === 'CATALOG' &&
-      state.catalogProducts.length === 1
+      state.productEntryMode === 'SEARCH' &&
+      ['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)
     ) {
       event.preventDefault();
-      addProduct(state.catalogProducts[0], { fromCatalog: true });
+      if (state.catalogSearch !== event.currentTarget.value.trim()) return;
+      const cards = selectableCatalogCards();
+      if (event.key === 'Enter') {
+        if (state.catalogProducts.length === 1) cards[0]?.click();
+      } else {
+        cards[event.key === 'ArrowDown' ? 0 : cards.length - 1]?.focus();
+      }
     } else if (event.key === 'Enter' && state.productResults.length) {
       event.preventDefault();
       addProduct(state.productResults[Math.max(state.activeProductIndex, 0)]);
@@ -3047,10 +3118,13 @@
     if (product) addProduct(product, { fromCatalog: true });
   });
   byId('product-catalog').addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      focusProductSearch();
+      return;
+    }
     if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(event.key)) return;
-    const cards = [
-      ...byId('product-catalog').querySelectorAll('[data-catalog-product-id]:not(:disabled)'),
-    ];
+    const cards = [...selectableCatalogCards()];
     const current = cards.indexOf(document.activeElement);
     if (!cards.length || current < 0) return;
     event.preventDefault();
@@ -3059,7 +3133,7 @@
   });
   byId('product-catalog').addEventListener('scroll', (event) => {
     const container = event.currentTarget;
-    if (container.scrollTop + container.clientHeight >= container.scrollHeight - 100) {
+    if (container.scrollTop > 0 && container.scrollTop + container.clientHeight >= container.scrollHeight - 100) {
       loadCatalog(state.catalogSearch, { append: true });
     }
   });
@@ -3073,7 +3147,7 @@
       image.replaceWith(Object.assign(document.createElement('i'), { className: 'ti ti-package' }));
     }
   }, true);
-  byId('refresh-catalog').addEventListener('click', () => loadCatalog());
+  byId('refresh-catalog').addEventListener('click', refreshCatalog);
   document.addEventListener('click', (event) => {
     if (!event.target.closest('.pos-search-wrap')) hideProductResults();
     if (!event.target.closest('.pos-customer-section')) byId('customer-results').hidden = true;
@@ -3094,21 +3168,23 @@
     if (event.altKey && event.key.toLowerCase() === 'n' && !openDialogs.length) {
       event.preventDefault();
       startNewSale();
-    } else if (event.key === 'F2') {
+    } else if (event.key === 'F2' && !openDialogs.length) {
       event.preventDefault();
-      byId('product-search').focus();
-      byId('product-search').select();
+      focusProductSearch();
     } else if (event.key === 'F4' && !openDialogs.length) {
       event.preventDefault();
+      showPanel('checkout-panel');
       if (state.selectedCustomer) selectCustomer(null);
       byId('customer-search').focus();
       byId('customer-search').select();
     } else if (event.key === 'F8' && !openDialogs.length) {
       event.preventDefault();
+      showPanel('checkout-panel');
       if (!byId('checkout-button').disabled) prepareCheckoutReview();
       else showAlert(checkoutProblem() || 'No puede cobrar esta venta.');
     } else if (event.key === 'F7' && !openDialogs.length) {
       event.preventDefault();
+      showPanel('checkout-panel');
       if (!byId('save-draft-button').disabled) saveDraft();
       else showAlert(draftProblem() || 'No puede guardar este borrador.');
     } else if (event.key === 'F9' && !openDialogs.length && !byId(event.shiftKey ? 'quick-outgoing-voucher' : 'quick-income-voucher').disabled) {
@@ -3123,6 +3199,7 @@
       loadRecentSales();
     } else if (event.altKey && ['1', '2', '3'].includes(event.key) && !openDialogs.length) {
       event.preventDefault();
+      showPanel('checkout-panel');
       setDocumentType({ 1: 'NV', 2: '03', 3: '01' }[event.key]);
     } else if (event.altKey && event.key.toLowerCase() === 'l' && !openDialogs.length) {
       event.preventDefault();
@@ -3459,6 +3536,7 @@
   }
 
   function closeMobileCheckout() {
+    if (posAlert.parentElement === byId('checkout-panel')) hideAlert();
     document.body.classList.remove('pos-checkout-open');
     byId('mobile-checkout-button').setAttribute('aria-expanded', 'false');
   }
@@ -3467,7 +3545,7 @@
   byId('close-mobile-checkout').addEventListener('click', closeMobileCheckout);
   document.addEventListener('pointerdown', (event) => {
     if (!document.body.classList.contains('pos-checkout-open')) return;
-    if (event.target.closest('#checkout-panel, #mobile-checkout-button')) return;
+    if (event.target.closest('dialog, #checkout-panel, #mobile-checkout-button')) return;
     closeMobileCheckout();
   });
   window.addEventListener('resize', () => {
@@ -3575,11 +3653,11 @@
   byId('new-sale-button').addEventListener('click', () => {
     closeDialog(byId('success-dialog'));
     resetSale();
-    byId('product-search').focus();
+    focusProductSearch();
   });
   byId('continue-draft-button').addEventListener('click', () => {
     closeDialog(byId('success-dialog'));
-    byId('product-search').focus();
+    focusProductSearch();
   });
   byId('return-sale-button').addEventListener('click', openReturnDialog);
   byId('return-form').addEventListener('submit', submitReturn);

@@ -323,9 +323,10 @@ class PosProductSearchAPIView(PosAPIView):
                     raise ValueError
             except (TypeError, ValueError):
                 raise ValidationError({"catalog_offset": "Ingrese un desplazamiento válido."})
-            page = list(products_query.order_by("name", "pk")[offset:offset + 51])
-            has_more = len(page) > 50
-            products = page[:50]
+            page_size = 30
+            page = list(products_query.order_by("name", "pk")[offset:offset + page_size + 1])
+            has_more = len(page) > page_size
+            products = page[:page_size]
         else:
             products = list(products_query[:30])
         product_ids = [product.pk for product in products]

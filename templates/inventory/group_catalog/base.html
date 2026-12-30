@@ -7,7 +7,6 @@
     <a href="{% url 'inventory:group_catalog' %}">Catálogo maestro</a>
     <a href="{% url 'inventory:group_unlinked_products' %}">Productos locales pendientes</a>
   </nav>
-  {% include 'components/alerts.html' %}
   {% block catalog_content %}{% endblock %}
 </main>
 {% endblock %}

@@ -49,8 +49,8 @@
 >
   {% csrf_token %}
   <div id="pos-live-region" class="visually-hidden" aria-live="polite"></div>
-  <div id="pos-cart-toast" class="pos-cart-toast" aria-hidden="true" hidden><i class="ti ti-circle-check"></i><span></span></div>
-  <div id="pos-network-status" class="pos-network-status" role="status" aria-live="polite" hidden>
+  <div id="pos-cart-toast" class="alert alert-success app-alert-toast" aria-hidden="true" hidden><i class="ti ti-circle-check"></i><span data-alert-message></span></div>
+  <div id="pos-network-status" class="alert alert-warning pos-network-status" role="status" aria-live="polite" hidden>
     <i class="ti ti-wifi-off" aria-hidden="true"></i>
     Sin conexión. No se pueden consultar productos ni registrar ventas.
   </div>
@@ -103,13 +103,13 @@
     </div>
   </header>
 
-  <div id="pos-alert" class="pos-alert" role="alert" hidden>
-    <i class="ti ti-alert-circle"></i>
-    <span id="pos-alert-message"></span>
+  <section id="pos-alert" class="alert alert-danger pos-alert d-print-none" role="alert" hidden>
+    <i class="ti ti-alert-circle" aria-hidden="true"></i>
+    <span id="pos-alert-message" data-alert-message></span>
     <button type="button" id="dismiss-alert" aria-label="Cerrar aviso"><i class="ti ti-x"></i></button>
-  </div>
+  </section>
 
-  <div id="pos-readiness" class="pos-readiness" hidden>
+  <div id="pos-readiness" class="alert alert-warning pos-readiness" hidden>
     <div>
       <i class="ti ti-settings-alert"></i>
       <span id="pos-readiness-message">El punto de venta necesita configuración.</span>
@@ -121,67 +121,81 @@
     <div class="pos-command-actions">
       <button id="quick-new-sale" type="button"><i class="ti ti-plus"></i><span>Nueva venta</span><kbd>Alt+N</kbd></button>
       <button id="quick-sales-history" type="button"><i class="ti ti-receipt"></i><span>Ventas POS</span><kbd>F10</kbd></button>
-      <button id="quick-income-voucher" class="pos-command-income" type="button"><i class="ti ti-arrow-down-left"></i><span>Vale de ingreso</span><kbd>F9</kbd></button>
-      <button id="quick-outgoing-voucher" class="pos-command-outgoing" type="button"><i class="ti ti-arrow-up-right"></i><span>Vale de salida</span><kbd>Shift+F9</kbd></button>
+      <button id="quick-income-voucher" class="pos-command-income" type="button" title="Vale de ingreso (F9)"><i class="ti ti-arrow-down-left"></i><span>Vale de ingreso</span></button>
+      <button id="quick-outgoing-voucher" class="pos-command-outgoing" type="button" title="Vale de salida (Shift+F9)"><i class="ti ti-arrow-up-right"></i><span>Vale de salida</span></button>
       <button id="quick-collections" type="button"><i class="ti ti-cash-register"></i><span>Cobranzas</span></button>
       <button id="quick-close-session" type="button" class="is-danger"><i class="ti ti-lock"></i><span>Cerrar caja</span></button>
     </div>
-    <div class="pos-keyboard-help" aria-label="Atajos de teclado">
-      <span><kbd>F4</kbd> Cliente</span>
-      <span><kbd>Alt+1/2/3</kbd> Documento</span>
-      <span><kbd>F8</kbd> Cobrar</span>
-      <span><kbd>F7</kbd> Guardar borrador</span>
-    </div>
+    {% if pos_product_search_mode == 'CATALOG' %}
+      <div class="pos-panel-switch" role="group" aria-label="Panel de venta" hidden>
+        <button type="button" aria-controls="product-panel" aria-pressed="true" title="Limpiar búsqueda y actualizar catálogo">
+          <i class="ti ti-package" aria-hidden="true"></i> Productos
+        </button>
+        <button type="button" aria-controls="checkout-panel" aria-pressed="false">
+          <i class="ti ti-cash-register" aria-hidden="true"></i> Cobrar
+        </button>
+      </div>
+    {% else %}
+      <div class="pos-keyboard-help" aria-label="Atajos de teclado">
+        <span><kbd>F4</kbd> Cliente</span>
+        <span><kbd>Alt+1/2/3</kbd> Documento</span>
+        <span><kbd>F8</kbd> Cobrar</span>
+        <span><kbd>F7</kbd> Guardar borrador</span>
+      </div>
+    {% endif %}
   </nav>
 
   <div class="pos-workspace">
     <section class="pos-sale-panel" aria-label="Productos de la venta">
-      <div class="pos-search-wrap">
-        <div class="pos-search">
-          <span class="pos-search__icon"><i class="ti ti-search" aria-hidden="true"></i></span>
-          <label class="visually-hidden" for="product-search">Buscar producto</label>
-          <input
-            id="product-search"
-            type="search"
-            autocomplete="off"
-            placeholder="Buscar por nombre, SKU o código"
-            aria-controls="product-results"
-            aria-expanded="false"
+      <div id="product-panel">
+        <div class="pos-search-wrap">
+          <div class="pos-search">
+            <span class="pos-search__icon"><i class="ti ti-search" aria-hidden="true"></i></span>
+            <label class="visually-hidden" for="product-search">Buscar producto</label>
+            <input
+              id="product-search"
+              aria-keyshortcuts="F2"
+              type="search"
+              autocomplete="off"
+              placeholder="Buscar por nombre, SKU o código"
+              aria-controls="product-results"
+              aria-expanded="false"
+            >
+            <kbd title="F2 para enfocar el buscador">F2</kbd>
+          </div>
+          <button
+            id="product-entry-mode"
+            class="btn btn-outline-primary pos-reader-button"
+            type="button"
+            aria-label="Activar lector de código de barras"
+            aria-pressed="false"
+            title="Activar lector USB o Bluetooth"
           >
-          <kbd>F2</kbd>
+            <i class="ti ti-barcode" aria-hidden="true"></i>
+            <strong class="pos-reader-keyboard-glyph" aria-hidden="true">ABC</strong>
+          </button>
+          <button
+            id="scan-barcode"
+            class="btn btn-primary pos-scan-button"
+            type="button"
+            aria-label="Escanear código de barras con la cámara"
+            title="Escanear con la cámara"
+          >
+            <i class="ti ti-camera" aria-hidden="true"></i>
+          </button>
+          <button id="add-manual-line" class="btn btn-outline-primary pos-manual-line-button" type="button" title="Agregar producto no registrado o servicio (Alt+L)">
+            <i class="ti ti-file-plus"></i><span class="visually-hidden">Línea libre</span>
+          </button>
+          <div id="product-results" class="pos-search-results" role="listbox" hidden></div>
         </div>
-        <button
-          id="product-entry-mode"
-          class="btn btn-outline-primary pos-reader-button"
-          type="button"
-          aria-label="Activar lector de código de barras"
-          aria-pressed="false"
-          title="Activar lector USB o Bluetooth"
-        >
-          <i class="ti ti-barcode" aria-hidden="true"></i>
-          <strong class="pos-reader-keyboard-glyph" aria-hidden="true">ABC</strong>
-        </button>
-        <button
-          id="scan-barcode"
-          class="btn btn-primary pos-scan-button"
-          type="button"
-          aria-label="Escanear código de barras con la cámara"
-          title="Escanear con la cámara"
-        >
-          <i class="ti ti-camera" aria-hidden="true"></i>
-        </button>
-        <button id="add-manual-line" class="btn btn-outline-primary pos-manual-line-button" type="button" title="Agregar producto no registrado o servicio (Alt+L)">
-          <i class="ti ti-file-plus"></i><span class="visually-hidden">Línea libre</span>
-        </button>
-        <div id="product-results" class="pos-search-results" role="listbox" hidden></div>
-      </div>
 
-      <div id="pos-catalog-browser" class="pos-catalog-browser"{% if pos_product_search_mode != 'CATALOG' %} hidden{% endif %}>
-        <div id="product-catalog" class="pos-product-catalog" aria-label="Catálogo de productos">
-          <div class="pos-catalog-empty">Seleccione una caja para cargar los productos.</div>
+        <div id="pos-catalog-browser" class="pos-catalog-browser"{% if pos_product_search_mode != 'CATALOG' %} hidden{% endif %}>
+          <div id="product-catalog" class="pos-product-catalog" aria-label="Catálogo de productos">
+            <div class="pos-catalog-empty">Seleccione una caja para cargar los productos.</div>
+          </div>
         </div>
-      </div>
 
+      </div>
       <div class="pos-cart-heading">
         <div class="pos-cart-heading__summary">
           <button id="refresh-catalog" class="pos-icon-button pos-catalog-refresh" type="button" aria-label="Actualizar catálogo" title="Actualizar catálogo"{% if pos_product_search_mode != 'CATALOG' %} hidden{% endif %}>
@@ -244,6 +258,7 @@
       </div>
     </section>
 
+    <div class="pos-right-panel">
     <aside id="checkout-panel" class="pos-checkout-panel" aria-label="Cobro">
       <div class="pos-mobile-sheet-handle" aria-hidden="true"></div>
       <div class="pos-checkout-heading">
@@ -348,6 +363,7 @@
         <p><i class="ti ti-lock"></i> La venta y el stock se registran en una sola operación.</p>
       </div>
     </aside>
+    </div>
   </div>
 
   <button id="mobile-checkout-button" class="pos-mobile-checkout-button" type="button"
@@ -420,7 +436,7 @@
       <div id="cash-close-details" class="pos-cash-close-details"></div>
       <section class="pos-close-count" aria-labelledby="close-count-title">
       <h3 id="close-count-title"><i class="ti ti-scale"></i> Medios de pago y conteo</h3>
-      <div id="cash-negative-warning" class="pos-cash-warning" role="alert" hidden></div>
+      <div id="cash-negative-warning" class="alert alert-warning pos-cash-warning" role="alert" hidden></div>
       <div class="pos-close-count__grid">
         <div class="pos-close-expected"><span>Efectivo esperado</span><strong id="cash-expected-preview" class="pos-cash-summary__metric">—</strong></div>
         <div class="pos-close-counted"><label for="counted-cash">Efectivo contado</label><div class="pos-money-input"><span>S/.</span><input id="counted-cash" type="number" min="0" step="0.01" value="0.00" aria-describedby="cash-difference-preview" required></div><div id="cash-difference-preview" class="pos-close-count__result" role="status" aria-live="polite"></div></div>
@@ -532,7 +548,6 @@
       <button class="pos-dialog__close" type="button" data-close-dialog aria-label="Cerrar"><i class="ti ti-x"></i></button>
       <h2>Nuevo producto / servicio</h2>
       <p>Registra los datos indispensables para incorporarlo inmediatamente a la venta.</p>
-      <div id="quick-product-error" class="pos-form-error" hidden><i class="ti ti-alert-circle"></i><span></span></div>
       <label class="pos-product-kind"><input id="quick-product-stock" type="checkbox" checked><span><i class="ti ti-circle-check"></i> Controla stock</span></label>
       <div class="pos-quick-product-grid">
         <label for="quick-product-name">Nombre <b>*</b></label><input id="quick-product-name" class="form-control" maxlength="500" required>

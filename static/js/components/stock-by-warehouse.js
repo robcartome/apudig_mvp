@@ -36,7 +36,7 @@
     const row = button.closest('.line-row');
     const productId = row?.querySelector('input[type="hidden"][name*="-product"]')?.value;
     if (!productId) {
-      window.alert('Seleccione primero un producto.');
+      window.AppAlerts.error('Seleccione primero un producto.');
       return;
     }
 

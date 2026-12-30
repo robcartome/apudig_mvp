@@ -1,40 +1,183 @@
-/* Compact informational notices throughout the application. */
-.alert.alert-info {
-  --tblr-alert-padding-x: .75rem;
-  --tblr-alert-padding-y: .5rem;
-  padding: .5rem .75rem;
+/* Shared palette for inline notices, flash messages and temporary alerts. */
+.alert {
+  --alert-surface: #f0f7ff;
+  --alert-border: #c7def7;
+  --alert-text: #1e466e;
+  --alert-accent: #2266a4;
+  --tblr-alert-padding-x: .875rem;
+  --tblr-alert-padding-y: .625rem;
+  padding: .625rem .875rem;
   margin-bottom: .75rem;
   font-size: .875rem;
   line-height: 1.45;
-  background-color: rgba(66, 153, 225, .06);
-  border-color: rgba(66, 153, 225, .2);
+  color: var(--alert-text);
+  background: var(--alert-surface);
+  border: 1px solid var(--alert-border);
+  border-radius: 10px;
+  box-shadow: none;
+  overflow-wrap: anywhere;
 }
 
-.alert.alert-info .alert-title {
+.alert-success {
+  --alert-surface: #eefbf7;
+  --alert-border: #b7e7d9;
+  --alert-text: #16483f;
+  --alert-accent: #087d65;
+}
+
+.alert-warning {
+  --alert-surface: #fffaed;
+  --alert-border: #f3dda7;
+  --alert-text: #694310;
+  --alert-accent: #95600b;
+}
+
+.alert-danger {
+  --alert-surface: #fff3f4;
+  --alert-border: #f4c9ce;
+  --alert-text: #812f3d;
+  --alert-accent: #b43b50;
+}
+
+.alert-secondary {
+  --alert-surface: #f6f8fb;
+  --alert-border: #dce3eb;
+  --alert-text: #344054;
+  --alert-accent: #52647a;
+}
+
+.alert[hidden] {
+  display: none;
+}
+
+.alert .alert-title,
+.alert .alert-link {
+  color: inherit;
+}
+
+.alert > .ti {
+  color: var(--alert-accent);
+}
+
+.app-alert-toast {
+  position: fixed;
+  z-index: 1100;
+  right: 24px;
+  bottom: 24px;
+  max-width: min(400px, calc(100vw - 32px));
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 4px 14px rgb(16 24 40 / 10%);
+  font-size: .8rem;
+  pointer-events: none;
+}
+
+.app-alert-toast > .ti {
+  flex: 0 0 auto;
+  font-size: 1.2rem;
+}
+
+@media (max-width: 820px) {
+  .app-alert-toast {
+    right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+}
+
+.alert .alert-title {
   margin-bottom: .25rem;
   font-size: inherit;
   line-height: inherit;
 }
 
-.alert.alert-info p:last-child {
+.alert p:last-child {
   margin-bottom: 0;
 }
 
-.alert.alert-info.alert-dismissible {
+.alert.alert-dismissible {
   padding-right: 2.75rem;
 }
 
-.alert.alert-info.alert-dismissible .btn-close {
+.alert.alert-dismissible .btn-close {
   top: 0;
   right: .125rem;
   padding: .75rem;
 }
 
-details.alert.alert-info {
+details.alert {
   display: block;
 }
 
-details.alert.alert-info > summary {
+details.alert > summary {
   cursor: pointer;
   font-weight: 500;
+}
+
+.app-alert {
+  animation: app-alert-enter 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: top center;
+  will-change: opacity, transform;
+}
+
+.app-alert.fade {
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.app-alert.fade:not(.show) {
+  opacity: 0;
+  transform: translateY(-0.5rem) scale(0.99);
+}
+
+.app-alert-icon {
+  flex: 0 0 auto;
+  font-size: 1.05rem;
+  line-height: 1;
+  color: var(--alert-accent);
+}
+
+.app-alert-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.app-alert-content a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.12em;
+}
+
+.app-alert-close {
+  position: static;
+  width: 0.75rem;
+  height: 0.75rem;
+  background-size: 0.65rem;
+  opacity: 0.55;
+  padding: 0.25rem;
+  margin: 0;
+}
+
+.app-alert-close:hover,
+.app-alert-close:focus {
+  opacity: 0.85;
+}
+
+@keyframes app-alert-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-0.65rem) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-alert {
+    animation: none;
+    transition: none;
+  }
 }
