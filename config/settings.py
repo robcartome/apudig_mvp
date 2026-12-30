@@ -114,6 +114,8 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 _pos_static_files = (
     "static/css/pos.css",
+    "static/css/components/alerts.css",
+    "static/js/components/alerts.js",
     "static/css/components/cash-count.css",
     "static/js/pos.js",
     "static/js/pos-barcode-scanner.js",

@@ -1,6 +1,8 @@
 const CACHE_NAME = 'apudig-pos-static-__POS_STATIC_VERSION__';
 const STATIC_ASSETS = [
   '/static/css/pos.css?v=__POS_STATIC_VERSION__',
+  '/static/css/components/alerts.css?v=__POS_STATIC_VERSION__',
+  '/static/js/components/alerts.js?v=__POS_STATIC_VERSION__',
   '/static/css/components/cash-count.css?v=__POS_STATIC_VERSION__',
   '/static/vendor/zxing/zxing-browser-0.2.1.min.js?v=0.2.1',
   '/static/js/pos-barcode-scanner.js?v=__POS_STATIC_VERSION__',

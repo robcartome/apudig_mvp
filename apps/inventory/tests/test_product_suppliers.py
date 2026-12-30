@@ -11,7 +11,7 @@ from apps.inventory.forms import ProductForm
 from apps.inventory.models import Product, ProductSupplier, StockByWarehouse, Unit, Warehouse
 from apps.inventory.selectors import search_products
 from apps.partners.models import Supplier
-from apps.users.models import User
+from apps.users.models import User, UserStore
 
 
 class ProductSupplierTest(TestCase):
@@ -179,6 +179,7 @@ class ProductSupplierViewTest(TestCase):
         UserCompanyAccess.objects.create(
             user=self.user, company=self.company, store=self.store, is_default=True
         )
+        UserStore.objects.create(user=self.user, store=self.store, role="ADMIN", is_active=True)
         self.unit = Unit.objects.create(code="NIU", name="Unidad")
         self.product = Product.objects.create(
             company=self.company, name="Válvula", sku="VAL-UI", unit=self.unit,
@@ -212,6 +213,7 @@ class ProductSupplierViewTest(TestCase):
             "model": "",
             "price_purchase": "8.00",
             "price_sale": "12.00",
+            "tax_affectation": self.product.tax_affectation,
             "category": "",
             "brand": "",
             "unit": str(self.unit.pk),

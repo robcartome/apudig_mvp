@@ -59,11 +59,11 @@
   }
   function errorState(error) {
     if (error?.status === 404) {
-      body.innerHTML = '<div class="global-notifications__error"><i class="ti ti-alert-circle"></i><strong>El contexto activo cambió. Recarga la página.</strong><button type="button" data-notification-reload>Recargar página</button></div>';
+      body.innerHTML = '<div class="alert alert-danger global-notifications__error" role="alert"><i class="ti ti-alert-circle"></i><strong>El contexto activo cambió. Recarga la página.</strong><button type="button" data-notification-reload>Recargar página</button></div>';
       body.querySelector("[data-notification-reload]")?.addEventListener("click", () => window.location.reload());
       return;
     }
-    body.innerHTML = '<div class="global-notifications__error"><i class="ti ti-alert-circle"></i><strong>No se pudieron cargar</strong><button type="button" data-notification-retry>Reintentar</button></div>';
+    body.innerHTML = '<div class="alert alert-danger global-notifications__error" role="alert"><i class="ti ti-alert-circle"></i><strong>No se pudieron cargar</strong><button type="button" data-notification-retry>Reintentar</button></div>';
     body.querySelector("[data-notification-retry]")?.addEventListener("click", loadDropdown);
   }
   async function request(url, options) {

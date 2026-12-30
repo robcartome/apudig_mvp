@@ -214,8 +214,9 @@ class PosWorkspaceViewTest(TestCase):
 
         with open(script_path, encoding="utf-8") as script_file:
             script = script_file.read()
-        self.assertIn("const timeout = kind === 'success' ? 5000 : 8000", script)
-        self.assertIn("window.setTimeout(hideAlert, timeout)", script)
+        self.assertIn("const timeout = success ? 5000 : 8000", script)
+        self.assertIn("window.AppAlerts.show(alert, message, 0)", script)
+        self.assertIn("window.AppAlerts.show(alert, message, timeout, hideAlert)", script)
 
     def test_barcode_scanner_releases_camera_and_uses_local_zxing(self):
         scanner_path = finders.find("js/pos-barcode-scanner.js")

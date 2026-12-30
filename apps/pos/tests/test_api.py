@@ -464,16 +464,16 @@ class PosApiTest(TestCase):
             )
         params = {"register_id": str(self.register.pk), "catalog_offset": 0}
         first = self.client.get("/api/v1/pos/products/", params)
-        second = self.client.get("/api/v1/pos/products/", {**params, "catalog_offset": 50})
-        self.assertEqual(first.status_code, 200)
-        self.assertEqual(second.status_code, 200)
-        self.assertEqual(len(first.json()["results"]), 50)
-        self.assertTrue(first.json()["has_more"])
-        self.assertEqual(len(second.json()["results"]), 1)
-        self.assertFalse(second.json()["has_more"])
-        self.assertTrue(set(item["id"] for item in first.json()["results"]).isdisjoint(
-            item["id"] for item in second.json()["results"]
-        ))
+        second = self.client.get("/api/v1/pos/products/", {**params, "catalog_offset": 25})
+        last = self.client.get("/api/v1/pos/products/", {**params, "catalog_offset": 50})
+        seen = set()
+        for response, size, has_more in [(first, 25, True), (second, 25, True), (last, 1, False)]:
+            self.assertEqual(response.status_code, 200)
+            page = response.json()
+            self.assertEqual(len(page["results"]), size)
+            self.assertEqual(page["has_more"], has_more)
+            seen.update(item["id"] for item in page["results"])
+        self.assertEqual(len(seen), 51)
         invalid = self.client.get("/api/v1/pos/products/", {**params, "catalog_offset": -1})
         self.assertEqual(invalid.status_code, 400)
 

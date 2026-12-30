@@ -526,7 +526,7 @@
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
       body: JSON.stringify({ name: name.trim() }),
     });
-    if (!resp.ok) { alert('Error al crear.'); return null; }
+    if (!resp.ok) { window.AppAlerts.error('No se pudo crear el registro.'); return null; }
     return await resp.json();
   }
 

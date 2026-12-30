@@ -1,0 +1,12 @@
+<div class="alert app-alert alert-{{ variant }} fade show mb-2"
+     role="{% if variant == 'danger' %}alert{% else %}status{% endif %}"
+     {% if timeout %}data-auto-dismiss="{{ timeout }}"{% endif %}>
+  <div class="d-flex align-items-center gap-2 w-100">
+    <i class="ti ti-{{ icon }} app-alert-icon" aria-hidden="true"></i>
+    <div class="app-alert-content flex-grow-1">
+      {% if variant == 'danger' %}<strong>Error:</strong>{% endif %}
+      {{ message }}
+    </div>
+    <button type="button" class="btn-close app-alert-close flex-shrink-0" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+  </div>
+</div>
