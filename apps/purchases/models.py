@@ -421,9 +421,9 @@ class PurchaseDocument(TimeStampedModel):
 
     @property
     def delivery_status(self):
+        """Estado calculado desde conciliaciones de ingresos, no desde el pago."""
         if self.is_documentary:
             return PurchaseDeliveryStatus.NOT_APPLICABLE
-        """Estado calculado desde conciliaciones de ingresos, no desde el pago."""
         inventory_lines = [
             line for line in self.lines.all()
             if line.product_id and line.product.tracks_inventory
@@ -432,15 +432,16 @@ class PurchaseDocument(TimeStampedModel):
             return PurchaseDeliveryStatus.NOT_APPLICABLE
         received_by_line = {}
         for line in inventory_lines:
-            received_by_line[line.pk] = sum(
-                (match.stock_quantity for match in line.receipt_matches.all()),
-                Decimal("0"),
-            )
+            received_by_line[line.pk] = line.received_stock
         if all(received_by_line[line.pk] >= line.stock_quantity for line in inventory_lines):
             return PurchaseDeliveryStatus.RECEIVED
         if any(received_by_line.values()):
             return PurchaseDeliveryStatus.PARTIALLY_RECEIVED
         return PurchaseDeliveryStatus.PENDING
+
+    @property
+    def pending_receipt(self):
+        return self.document_status == "REGISTERED" and self.delivery_status in ("PENDING", "PARTIALLY_RECEIVED")
 
     @property
     def delivery_status_label(self):
@@ -524,6 +525,18 @@ class PurchaseDocumentLine(models.Model):
     total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     update_purchase_price = models.BooleanField(default=True)
     memo = models.CharField(max_length=1000, blank=True)
+
+    @property
+    def received_stock(self):
+        return sum((match.stock_quantity for match in self.receipt_matches.all()), Decimal("0"))
+
+    @property
+    def received_quantity(self):
+        return self.received_stock / self.conversion_factor
+
+    @property
+    def pending_quantity(self):
+        return max(self.quantity - self.received_quantity, Decimal("0"))
 
     class Meta:
         db_table = "purchase_document_lines"
@@ -661,6 +674,7 @@ class SupplierPayment(TimeStampedModel):
     supplier = models.ForeignKey(
         "partners.Supplier", on_delete=models.PROTECT, related_name="payments"
     )
+    is_advance = models.BooleanField(default=False)
     payment_number = models.CharField(max_length=30)
     payment_date = models.DateTimeField()
     currency = models.CharField(max_length=3, default="PEN")
@@ -713,6 +727,30 @@ class SupplierPayment(TimeStampedModel):
 
     def __str__(self):
         return f"{self.payment_number} - {self.supplier}"
+
+    @property
+    def has_confirmed_source(self):
+        if self.bank_movement_id:
+            return self.bank_movement.status == "POSTED"
+        if self.cash_movement_id:
+            return self.cash_movement.status == "POSTED"
+        if self.drawer_movement_id:
+            voucher = self.drawer_movement
+            if voucher.bank_movement_id:
+                return voucher.bank_movement.status == "POSTED"
+            return self.means_of_payment.kind == "CASH"
+        return False
+
+    @property
+    def source_label(self):
+        if self.bank_movement_id:
+            return self.bank_movement.account
+        if self.cash_movement_id:
+            return self.cash_movement.fund
+        if self.drawer_movement_id:
+            voucher = self.drawer_movement
+            return voucher.bank_movement.account if voucher.bank_movement_id else voucher.cash_session.register
+        return ""
 
 
 class SupplierPaymentAllocation(models.Model):

@@ -20,7 +20,7 @@ from apps.inventory.models import (
 )
 from apps.inventory.selectors import get_movement_traceability_report
 from apps.inventory.services import confirm_movement, register_entry
-from apps.partners.models import DocumentType, Supplier
+from apps.partners.models import DocumentType, StoreDocumentType, Supplier
 from apps.purchases.models import PurchaseCategory, PurchaseDeliveryStatus, PurchaseDocumentStatus
 from apps.purchases.forms import PurchaseDocumentReceiptLinkForm
 from apps.purchases.selectors import get_purchase_price_comparison, get_purchase_price_history
@@ -39,6 +39,7 @@ class PurchaseDocumentServiceTest(TestCase):
         self.store = Store.objects.create(company=self.company, name="Principal")
         self.supplier = Supplier.objects.create(company=self.company, name="Proveedor Uno", document_number="20522222222")
         self.document_type = DocumentType.objects.create(code="FC-S", name="Factura compra", category="BILLING")
+        StoreDocumentType.objects.create(store=self.store, document_type=self.document_type, operation="PURCHASES")
         self.unit = Unit.objects.create(code="UCS", name="Unidad compras service")
         self.product = Product.objects.create(company=self.company, name="Articulo", sku="PCS-1", unit=self.unit)
         self.warehouse = Warehouse.objects.create(store=self.store, name="Almacen compras")
@@ -151,6 +152,35 @@ class PurchaseDocumentServiceTest(TestCase):
         self.assertEqual(document.document_status, PurchaseDocumentStatus.DRAFT)
         self.assertFalse(Movement.objects.exists())
 
+    def test_invoice_entries_accumulate_only_confirmed_quantities(self):
+        document = self.create(lines=[self.line(quantity=Decimal("10"))])
+        register_purchase_document(document.pk, company_id=self.company.pk)
+
+        def entry(quantity):
+            return register_entry(
+                store_id=self.store.pk, warehouse_id=self.warehouse.pk, date=timezone.now(),
+                supplier=self.supplier, purchase_document=document,
+                lines=[{"product_id": self.product.pk, "quantity": quantity, "unit_id": self.unit.pk}],
+            )
+
+        from apps.purchases.selectors import pending_receipts
+        self.assertIn(document, pending_receipts(self.company.pk, self.store.pk))
+        first = entry(5)
+        self.assertEqual(document.delivery_status, PurchaseDeliveryStatus.PENDING)
+        confirm_movement(first)
+        self.assertEqual(document.delivery_status, PurchaseDeliveryStatus.PARTIALLY_RECEIVED)
+        self.assertEqual(document.lines.get().pending_quantity, 5)
+        excess = entry(6)
+        with self.assertRaises(ValueError):
+            confirm_movement(excess)
+        excess.refresh_from_db()
+        self.assertEqual(excess.status, MovementStatus.DRAFT)
+        confirm_movement(entry(5))
+        self.assertEqual(document.delivery_status, PurchaseDeliveryStatus.RECEIVED)
+        self.assertNotIn(document, pending_receipts(self.company.pk, self.store.pk))
+        self.assertEqual(StockByWarehouse.objects.get(product=self.product).quantity, 10)
+        self.assertEqual(document.lines.get().receipt_matches.count(), 2)
+
     def test_invoice_is_pending_when_goods_have_not_been_received(self):
         document = self.create(register_inventory_movement=False)
 
@@ -188,6 +218,7 @@ class PurchaseDocumentServiceTest(TestCase):
         guide_type = DocumentType.objects.create(
             code="09", name="Guia de remision", category="LOGISTICS"
         )
+        StoreDocumentType.objects.create(store=self.store, document_type=guide_type, operation="INVENTORY")
         for number in ("000123", "000124"):
             entry = register_entry(
                 store_id=str(self.store.pk), warehouse_id=str(self.warehouse.pk),

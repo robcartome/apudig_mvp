@@ -798,7 +798,11 @@ def treasury_dashboard(request, direction=None):
         account.current_balance = bank_account_balance(account)
     movements = BankMovement.objects.filter(company_id=company_id).select_related(
         "account__bank", "destination_account__bank", "transfer_source__account__bank",
-        "created_by", "safe_movement", "reversed_movement"
+        "created_by", "safe_movement", "reversed_movement", "pos_voucher__supplier",
+        "pos_voucher__supplier_payment", "supplier_payment__supplier",
+    ).prefetch_related(
+        "supplier_payment__allocations__installment__purchase_document",
+        "pos_voucher__supplier_payment__allocations__installment__purchase_document",
     )
     if direction:
         movements = movements.filter(direction=direction)
@@ -823,6 +827,10 @@ def treasury_dashboard(request, direction=None):
             | Q(description__icontains=search)
         )
     page_obj = Paginator(movements, 50).get_page(request.GET.get("page"))
+    for item in page_obj:
+        item.related_payment = getattr(item, "supplier_payment", None)
+        if hasattr(item, "pos_voucher"):
+            item.related_payment = getattr(item.pos_voucher, "supplier_payment", None)
     query = request.GET.copy()
     query.pop("page", None)
     return render(request, "treasury/dashboard.html", {
@@ -831,6 +839,9 @@ def treasury_dashboard(request, direction=None):
         "movement_form": movement_form,
         "form_kind": form_kind,
         "can_manage_movements": can_manage_movements,
+        "can_register_advance": can_manage_movements and user_has_company_permission(
+            request.user, company_id, "manage.purchases.documents", store_id,
+        ),
         "fixed_direction": direction,
         "selected_account": selected_account,
         "date_from": date_from.isoformat() if date_from else "",

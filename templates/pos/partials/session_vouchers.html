@@ -1,0 +1,60 @@
+<div class="report-table-wrap">
+  <table class="report-table">
+    <thead><tr>
+      <th>Fecha</th><th>Vale</th><th>Medio de pago</th><th>Concepto</th>
+      <th>Registrado por</th><th class="amount">Importe</th><th>Estado</th>
+    </tr></thead>
+    <tbody>
+    {% for movement in vouchers %}
+      <tr>
+        <td>{{ movement.created_at|date:"d/m/Y H:i" }}</td>
+        <td><strong>{{ movement.voucher_code }}</strong><small>{{ movement.get_movement_type_display }}</small></td>
+        <td>{{ movement.means_of_payment.name|default:"Efectivo" }}
+          {% if movement.bank_movement %}<small>{{ movement.bank_movement.account }}</small>{% endif %}
+          {% if movement.operation_reference %}<small>Ref. {{ movement.operation_reference }}</small>{% endif %}
+        </td>
+        <td>{{ movement.description }}
+          {% if movement.supplier %}<small>{{ movement.supplier }}</small>{% endif %}
+          {% if movement.supplier_payment %}<small>{{ movement.supplier_payment.payment_number }}</small>{% endif %}
+        </td>
+        <td>{{ movement.created_by.display_name|default:"—" }}
+          {% if movement.authorized_by %}<small>Autorizado por {{ movement.authorized_by.display_name }}</small>{% endif %}
+        </td>
+        <td class="amount {% if movement.movement_type == 'PAY_IN' %}is-positive{% else %}is-negative{% endif %}">
+          {% if movement.movement_type == 'PAY_IN' %}+{% else %}−{% endif %}
+          {{ cash_session.currency|currency_symbol }} {{ movement.amount|floatformat:2 }}
+        </td>
+        <td>
+          {% if movement.reversal_of %}
+            Reversión de {{ movement.reversal_of.voucher_code }}
+          {% elif movement.is_reversed or movement.supplier_payment.status == 'CANCELLED' %}
+            <span class="badge bg-red-lt">Anulado</span>
+            {% if movement.reversal %}<small>{{ movement.reversal.description }}</small>
+            {% elif movement.bank_movement %}<small>{{ movement.bank_movement.reversal_reason }}</small>{% endif %}
+          {% elif movement.supplier_payment.allocations.exists %}
+            <a href="{% url 'purchases:document_detail' movement.supplier_payment.allocations.first.installment.purchase_document_id %}">Ver aplicación en Compras</a>
+          {% elif movement.can_reverse and can_reverse_vouchers %}
+            <details class="d-print-none">
+              <summary class="btn btn-sm btn-outline-danger">Anular vale</summary>
+              <form method="post" class="mt-2" action="{% url 'pos:cash_voucher_reverse' cash_session.pk movement.pk %}">
+                {% csrf_token %}
+                <label for="reason-{{ movement.pk }}" class="form-label">Motivo de anulación</label>
+                <textarea id="reason-{{ movement.pk }}" name="reason" class="form-control" required rows="2" maxlength="250"></textarea>
+                <button class="btn btn-danger btn-sm mt-2" type="submit">Confirmar anulación</button>
+              </form>
+            </details>
+          {% elif movement.movement_type == 'PAY_OUT' and movement.means_of_payment_id and movement.means_of_payment.kind != 'CASH' and not movement.bank_movement %}
+            <small>Revisar en Tesorería</small>
+          {% elif cash_session.status == 'CLOSED' and not movement.bank_movement %}
+            Turno cerrado
+          {% else %}
+            Registrado
+          {% endif %}
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="7" class="report-empty">Sin movimientos registrados.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>

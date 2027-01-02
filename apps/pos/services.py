@@ -238,6 +238,7 @@ def open_cash_session(
 def register_cash_movement(
     *, cash_session_id, movement_type, amount, description, created_by,
     reason_code="", authorized_by=None, means_of_payment_id=None, operation_reference="", supplier_id=None,
+    bank_account_id=None, request_key=None, reversal_of=None,
 ) -> CashMovement:
     session = CashSession.objects.select_for_update().get(pk=cash_session_id)
     if session.status != CashSession.Status.OPEN:
@@ -255,9 +256,10 @@ def register_cash_movement(
         raise PosDomainError("CASH_MOVEMENT_REASON_REQUIRED", "Debe indicar el motivo del movimiento.")
     means_of_payment = None
     if means_of_payment_id:
-        means_of_payment = MeansOfPayment.objects.filter(
-            pk=means_of_payment_id, company_id=session.company_id, active=True,
-        ).first()
+        means = MeansOfPayment.objects.filter(pk=means_of_payment_id, company_id=session.company_id)
+        if not reversal_of:
+            means = means.filter(active=True)
+        means_of_payment = means.first()
         if means_of_payment is None:
             raise PosDomainError("INVALID_MEANS_OF_PAYMENT", "El medio de pago no es valido.")
     if (
@@ -269,7 +271,26 @@ def register_cash_movement(
             "Los retiros y depositos requieren autorizacion de un responsable.",
         )
 
+    if request_key:
+        existing = session.cash_movements.filter(request_key=request_key).first()
+        if existing:
+            if (existing.amount != amount or existing.movement_type != movement_type
+                    or existing.supplier_id != supplier_id or existing.means_of_payment_id != means_of_payment_id
+                    or existing.operation_reference != operation_reference.strip()
+                    or existing.description != description.strip()
+                    or (bank_account_id and (not existing.bank_movement_id or existing.bank_movement.account_id != bank_account_id))):
+                raise PosDomainError("VOUCHER_CONFLICT", "La solicitud ya fue utilizada.")
+            existing.drawer_cash_after = calculate_cash_session_totals(session)["expected_cash_total"]
+            return existing
+    outgoing = movement_type == CashMovement.MovementType.PAY_OUT
+    electronic = means_of_payment and means_of_payment.kind != MeansOfPayment.Kind.CASH
+    if bank_account_id and not (outgoing and electronic):
+        raise PosDomainError("INVALID_ACCOUNT", "La cuenta requiere un egreso bancario.")
+    if outgoing and not reversal_of and means_of_payment and means_of_payment.requires_reference and not operation_reference.strip():
+        raise PosDomainError("REFERENCE_REQUIRED", "Ingrese la referencia de operación.")
     movement = CashMovement(
+        request_key=request_key,
+        reversal_of=reversal_of,
         cash_session=session,
         movement_type=movement_type,
         amount=amount,
@@ -283,10 +304,32 @@ def register_cash_movement(
     )
     movement.full_clean()
     movement.save()
+    if outgoing and electronic and not reversal_of:
+        from apps.treasury.models import BankAccount, BankMovement
+        from apps.treasury.services import register_linked_collection, TreasuryDomainError
+
+        linked = means_of_payment.bank_account_id
+        account = BankAccount.objects.filter(
+            pk=bank_account_id or linked, company_id=session.company_id,
+            currency=session.currency, active=True, use_for_payments=True,
+        ).first()
+        if not account or (linked and linked != account.pk):
+            raise PosDomainError("INVALID_ACCOUNT", "Seleccione una cuenta compatible con el medio y la moneda.")
+        try:
+            movement.bank_movement = register_linked_collection(
+                account=account, amount=amount, operation_date=timezone.localdate(),
+                reference=movement.operation_reference, direction=BankMovement.Direction.OUT,
+                description=f"VAL-{str(movement.pk)[:8].upper()} | {movement.description}"[:500],
+                source_type="POS_VOUCHER", source_id=movement.pk, user=created_by,
+            )
+        except (TreasuryDomainError, ValidationError) as exc:
+            raise PosDomainError("INVALID_ACCOUNT", str(exc)) from exc
+        movement.save(update_fields=("bank_movement", "updated_at"))
     movement.drawer_cash_after = calculate_cash_session_totals(session)["expected_cash_total"]
     _audit(
         movement, "REGISTER", created_by,
         cash_session_id=str(session.pk), movement_type=movement_type, amount=str(amount),
+        reversal_of=str(reversal_of.pk) if reversal_of else None,
         means_of_payment_id=(str(means_of_payment.pk) if means_of_payment else None),
         operation_reference=movement.operation_reference,
         reason_code=movement.reason_code, description=movement.description,
@@ -1998,7 +2041,7 @@ def close_cash_session(
             expected_by_tender.get(means_id, Decimal("0.00")) - row["total"]
         )
     movement_tender_rows = list(
-        session.cash_movements.exclude(means_of_payment__isnull=True)
+        session.cash_movements.filter(bank_movement__isnull=True).exclude(means_of_payment__isnull=True)
         .values("means_of_payment", "movement_type")
         .annotate(total=Sum("amount"))
     )

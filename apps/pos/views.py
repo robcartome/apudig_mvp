@@ -1,4 +1,5 @@
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
 from apps.partners.document_policy import enabled_document_types
 from django.conf import settings
 from django.contrib import messages
@@ -365,6 +366,41 @@ def cash_session_export(request):
 
 
 @login_required
+@require_POST
+def cash_voucher_reverse(request, pk, voucher_id):
+    from apps.treasury.services import TreasuryDomainError
+    from .voucher_services import reverse_voucher
+
+    company_id, store_id, response, can_audit_all = _cash_session_access(request)
+    if response:
+        return response
+    if not can_audit_all or not user_has_company_permission(
+        request.user, company_id, "authorize.pos.cash_movement", store_id,
+    ):
+        raise PermissionDenied
+    voucher = get_object_or_404(
+        CashMovement.objects.select_related("cash_session"), pk=voucher_id,
+        cash_session_id=pk, cash_session__company_id=company_id, cash_session__store_id=store_id,
+    )
+    if voucher.bank_movement_id and not user_has_company_permission(
+        request.user, company_id, "manage.treasury.bank_movements", store_id,
+    ):
+        raise PermissionDenied
+    if hasattr(voucher, "supplier_payment") and not user_has_company_permission(
+        request.user, company_id, "authorize.purchases.documents", store_id,
+    ):
+        raise PermissionDenied
+    try:
+        reverse_voucher(session=voucher.cash_session, voucher_id=voucher.pk, user=request.user,
+                        reason=request.POST.get("reason", ""))
+    except (ValueError, TreasuryDomainError) as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f"Vale {voucher.voucher_code} anulado.")
+    return redirect("pos:cash_session_detail", pk=pk)
+
+
+@login_required
 def cash_session_detail(request, pk):
     company_id, store_id, response, can_audit_all = _cash_session_access(request)
     if response:
@@ -383,7 +419,8 @@ def cash_session_detail(request, pk):
         "sales_document__customer", "sales_document__document_type", "cashier"
     ).order_by("-started_at")
     movements = cash_session.cash_movements.select_related(
-        "created_by", "authorized_by"
+        "created_by", "authorized_by", "means_of_payment", "supplier", "supplier_payment",
+        "bank_movement__account__bank", "reversal", "reversal_of", "cash_session"
     ).order_by("-created_at")
     income_movements = movements.filter(movement_type=CashMovement.MovementType.PAY_IN)
     outgoing_movements = movements.exclude(movement_type=CashMovement.MovementType.PAY_IN)
@@ -404,6 +441,9 @@ def cash_session_detail(request, pk):
     ).order_by("-paid_at")
     return render(request, "pos/cash_session_detail.html", {
         "cash_session": cash_session,
+        "can_reverse_vouchers": can_audit_all and user_has_company_permission(
+            request.user, company_id, "authorize.pos.cash_movement", store_id,
+        ),
         "summary": summary,
         "sales": sales,
         "movements": movements,

@@ -230,6 +230,14 @@ class CashMovement(TimeStampedModel):
         "sales.MeansOfPayment", on_delete=models.PROTECT, null=True, blank=True,
         related_name="cash_movements",
     )
+    bank_movement = models.OneToOneField(
+        "treasury.BankMovement", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="pos_voucher",
+    )
+    reversal_of = models.OneToOneField(
+        "self", on_delete=models.PROTECT, null=True, blank=True, related_name="reversal",
+    )
+    request_key = models.UUIDField(null=True, blank=True)
     operation_reference = models.CharField(max_length=120, blank=True)
     supplier = models.ForeignKey("partners.Supplier", on_delete=models.PROTECT, null=True, blank=True, related_name="drawer_vouchers")
     reason_code = models.CharField(max_length=40, blank=True)
@@ -243,10 +251,32 @@ class CashMovement(TimeStampedModel):
         related_name="authorized_pos_cash_movements",
     )
 
+    @property
+    def voucher_code(self):
+        return f"VAL-{str(self.pk)[:8].upper()}"
+
+    @property
+    def is_reversed(self):
+        return hasattr(self, "reversal") or bool(self.bank_movement_id and self.bank_movement.status == "REVERSED")
+
+    @property
+    def can_reverse(self):
+        return (
+            self.movement_type in (self.MovementType.PAY_IN, self.MovementType.PAY_OUT)
+            and not self.reversal_of_id and not self.is_reversed
+            and self.reason_code != "SUPPLIER_PAYMENT_REVERSAL"
+            and (self.bank_movement_id is not None or self.cash_session.status == CashSession.Status.OPEN)
+            and not (self.movement_type == self.MovementType.PAY_OUT and self.means_of_payment_id
+                     and self.means_of_payment.kind != "CASH" and not self.bank_movement_id)
+        )
+
     class Meta:
         db_table = "pos_cash_movements"
         ordering = ("created_at",)
         constraints = [
+            models.UniqueConstraint(
+                fields=("cash_session", "request_key"), name="unique_pos_voucher_request",
+            ),
             models.CheckConstraint(
                 condition=models.Q(amount__gt=0), name="cash_movement_amount_gt_zero"
             ),

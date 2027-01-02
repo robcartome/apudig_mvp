@@ -12,8 +12,49 @@ from apps.inventory.models import ProductSupplier
 from .models import (
     LandedCostStatus, PurchaseDocument, PurchaseDocumentLine, PurchaseDocumentStatus, PurchaseMode,
     PurchaseLandedCostAllocation, PurchaseOrderLine, PurchaseReceiptLine,
-    PurchaseReceiptStatus, SupplierPaymentAllocation, SupplierPaymentStatus,
+    PurchaseReceiptStatus, SupplierPayment, SupplierPaymentAllocation, SupplierPaymentStatus,
 )
+
+
+def pending_receipt_lines():
+    return PurchaseDocumentLine.objects.filter(
+        product__tracks_inventory=True,
+    ).annotate(received=Coalesce(
+        Sum("receipt_matches__stock_quantity"), Value(Decimal("0")),
+        output_field=DecimalField(max_digits=18, decimal_places=6),
+    )).filter(received__lt=F("stock_quantity"))
+
+
+def pending_receipts(company_id, store_id):
+    documents = PurchaseDocument.objects.filter(
+        company_id=company_id, store_id=store_id, mode=PurchaseMode.OPERATIONAL,
+        document_status=PurchaseDocumentStatus.REGISTERED, purchase_order__isnull=True,
+        pk__in=pending_receipt_lines().values("purchase_document_id"),
+    ).select_related("supplier", "document_type").prefetch_related(
+        "lines__product__unit", "lines__receipt_matches",
+    ).distinct().order_by("issue_date", "pk")
+    return documents
+
+
+def available_supplier_advances(*, company_id, store_id, supplier_id=None, currency=None):
+    payments = SupplierPayment.objects.filter(
+        company_id=company_id, store_id=store_id, status=SupplierPaymentStatus.REGISTERED,
+    ).filter(
+        Q(bank_movement__status="POSTED") | Q(cash_movement__status="POSTED")
+        | Q(drawer_movement__bank_movement__status="POSTED")
+        | Q(drawer_movement__isnull=False, drawer_movement__bank_movement__isnull=True,
+            means_of_payment__kind="CASH")
+    ).select_related(
+        "means_of_payment", "bank_movement__account__bank", "cash_movement__fund",
+        "drawer_movement__cash_session__register", "drawer_movement__bank_movement__account__bank",
+    ).annotate(allocated=Sum("allocations__amount")).filter(
+        Q(allocated__lt=F("amount")) | Q(allocated__isnull=True)
+    )
+    if supplier_id:
+        payments = payments.filter(supplier_id=supplier_id)
+    if currency:
+        payments = payments.filter(currency=currency)
+    return payments
 
 
 def get_dashboard_purchases(company_id, store_id, date_from, date_to, currency):

@@ -69,11 +69,13 @@
         <tr class="{% if payment.status == 'CANCELLED' %}text-muted{% endif %}">
           <td class="fw-semibold">{{ payment.payment_number }}</td>
           <td class="text-nowrap">{{ payment.payment_date|date:"d/m/Y H:i" }}</td>
-          <td>{{ payment.means_of_payment }}{% if payment.bank_movement %}<div class="small text-muted">{{ payment.bank_movement.account }} · <a href="{% url 'treasury:bank_expense_list' %}">{{ payment.bank_movement.movement_number }}</a></div>{% elif payment.cash_movement %}<div class="small text-muted">{{ payment.cash_movement.fund }} · <a href="{% url 'treasury:cash_safe_movement_detail' payment.cash_movement.pk %}">{{ payment.cash_movement.movement_number }}</a></div>{% elif payment.drawer_movement %}<div class="small text-muted">Gaveta: {{ payment.drawer_movement.cash_session.register.name }} · Sesión {{ payment.drawer_movement.cash_session.session_number }} · {{ payment.drawer_movement.description }}</div>{% else %}<div class="small text-muted">Sin movimiento vinculado</div>{% endif %}</td>
+          <td>{{ payment.means_of_payment }}{% if payment.bank_movement %}<div class="small text-muted">{{ payment.bank_movement.account }} · <a href="{% url 'treasury:bank_expense_list' %}">{{ payment.bank_movement.movement_number }}</a></div>{% elif payment.cash_movement %}<div class="small text-muted">{{ payment.cash_movement.fund }} · <a href="{% url 'treasury:cash_safe_movement_detail' payment.cash_movement.pk %}">{{ payment.cash_movement.movement_number }}</a></div>{% elif payment.drawer_movement.bank_movement %}<div class="small text-muted">{{ payment.source_label }} | {{ payment.drawer_movement.bank_movement.movement_number }}</div>{% elif payment.drawer_movement %}<div class="small text-muted">Gaveta: {{ payment.drawer_movement.cash_session.register.name }} · Sesión {{ payment.drawer_movement.cash_session.session_number }} · {{ payment.drawer_movement.description }}</div>{% else %}<div class="small text-muted">Sin movimiento vinculado</div>{% endif %}</td>
           <td>{% if payment.reference %}<div>{{ payment.reference }}</div>{% else %}<span class="text-muted">Sin referencia</span>{% endif %}{% if payment.notes %}<div class="small text-muted">{{ payment.notes }}</div>{% endif %}</td>
           <td>
             {% for allocation in payment.allocations.all %}
+            {% if allocation.installment.purchase_document_id == purchase_document.pk %}
             <div class="small text-nowrap">Cuota #{{ allocation.installment.sequence }} · {{ purchase_document.currency|currency_symbol }}&nbsp;{{ allocation.amount|floatformat:2 }}</div>
+            {% endif %}
             {% endfor %}
           </td>
           <td>{% include "components/status_badge.html" with status=payment.status label=payment.get_status_display %}</td>
@@ -84,7 +86,11 @@
             {% if payment.status == 'REGISTERED' and can_manage_purchase_documents and not payment.cash_movement_id and not payment.bank_movement_id and not payment.drawer_movement_id %}
             <a href="{% url 'purchases:payment_edit' payment.pk %}" class="table-action" title="Corregir fecha, medio o referencia" aria-label="Editar pago"><i aria-hidden="true" class="ti ti-edit"></i><span class="table-action__label">Editar pago</span></a>
             {% endif %}
-{% if payment.status == 'REGISTERED' and can_authorize_purchase_documents %}
+{% if payment.status == 'REGISTERED' and can_authorize_purchase_documents and payment.is_advance %}
+            <form method="post" action="{% url 'purchases:advance_reverse' purchase_document.pk payment.pk %}">
+              {% csrf_token %}<button class="btn btn-sm btn-outline-danger">Revertir aplicación</button>
+            </form>
+{% elif payment.status == 'REGISTERED' and can_authorize_purchase_documents %}
             <form method="post" action="{% url 'purchases:payment_cancel' payment.pk %}" class="d-inline" onsubmit="return confirm('¿Anular este pago? El saldo pendiente del documento será recalculado.')">
             {% csrf_token %}<button class="table-action table-action--danger" title="Anular pago" aria-label="Anular pago"><i aria-hidden="true" class="ti ti-ban"></i><span class="table-action__label">Anular pago</span></button>
             </form>

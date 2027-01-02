@@ -1,0 +1,16 @@
+<div class="table-responsive mt-2">
+  <table class="table table-sm mb-0">
+    <thead><tr><th>Producto</th><th>Unidad</th><th class="text-end">Facturado</th><th class="text-end">Recibido</th><th class="text-end">Pendiente</th></tr></thead>
+    <tbody>
+    {% for line in document.lines.all %}
+      {% if line.product.tracks_inventory %}
+      <tr><td>{{ line.product.name }}</td><td>{{ line.unit_code }}</td>
+        <td class="text-end">{{ line.quantity|floatformat:"-4" }}</td>
+        <td class="text-end">{{ line.received_quantity|floatformat:"-4" }}</td>
+        <td class="text-end fw-bold {% if line.pending_quantity %}text-warning{% endif %}">{{ line.pending_quantity|floatformat:"-4" }}</td>
+      </tr>
+      {% endif %}
+    {% endfor %}
+    </tbody>
+  </table>
+</div>

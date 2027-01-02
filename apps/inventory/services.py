@@ -270,6 +270,10 @@ def confirm_movement(movement: Movement, confirmed_by=None) -> Movement:
         message="Movimiento aplicado al stock",
     )
 
+    if movement.type == MovementType.ENTRY and movement.purchase_document_id and not movement.reversal_of_id:
+        from apps.purchases.services import confirm_invoice_entry
+        if movement.purchase_document.document_status != "DRAFT":
+            confirm_invoice_entry(movement, confirmed_by)
     if movement.reversal_of_id:
         _mark_original_reversed(movement, changed_by=confirmed_by)
     return movement
@@ -503,6 +507,9 @@ def _mark_original_reversed(reversal: Movement, changed_by=None) -> None:
         raise ValueError("Solo se puede revertir un movimiento aplicado.")
 
     before = _movement_snapshot(original)
+    if original.type == MovementType.ENTRY:
+        from apps.purchases.models import PurchaseDocumentReceiptMatch
+        PurchaseDocumentReceiptMatch.objects.filter(movement_detail__movement=original).delete()
     original.status = MovementStatus.REVERSED
     original.save(update_fields=["status", "updated_at"])
     _log_movement_audit(

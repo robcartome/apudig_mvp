@@ -1,5 +1,6 @@
 from apps.core.form_helpers import restore_product_initial
 from decimal import Decimal
+from uuid import uuid4
 
 from apps.partners.document_policy import enabled_document_types
 from django import forms
@@ -365,6 +366,14 @@ class PurchaseReceiptLineForm(forms.Form):
 PurchaseReceiptLineFormSet = forms.formset_factory(PurchaseReceiptLineForm, extra=0)
 
 
+class SessionSelect(forms.Select):
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        if getattr(value, "instance", None):
+            option["attrs"]["data-currency"] = value.instance.currency
+        return option
+
+
 class DrawerVoucherSelect(forms.Select):
     def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
         option = super().create_option(name, value, label, selected, index, subindex, attrs)
@@ -376,7 +385,36 @@ class DrawerVoucherSelect(forms.Select):
         return option
 
 
+class AdvanceSelect(forms.Select):
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        payment = getattr(value, "instance", None)
+        if payment:
+            option["attrs"].update({
+                "data-supplier": str(payment.supplier_id), "data-currency": payment.currency,
+                "data-title": f"{payment.payment_number} | {payment.payment_date:%d/%m/%Y}",
+                "data-means": payment.means_of_payment.name,
+                "data-amount": str(payment.amount - (payment.allocated or 0)),
+            })
+        return option
+
+
+class SupplierAdvanceChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, payment):
+        applied = payment.allocated or Decimal("0")
+        return (
+            f"{payment.payment_number} | {payment.payment_date:%d/%m/%Y} | "
+            f"{payment.means_of_payment} | {payment.source_label} | {payment.currency} "
+            f"{payment.amount:.2f} | aplicado {applied:.2f} | disponible {payment.amount - applied:.2f}"
+        )
+
+
 class SupplierPaymentForm(forms.Form):
+    request_key = forms.UUIDField(required=False, initial=uuid4, widget=forms.HiddenInput)
+    advance = SupplierAdvanceChoiceField(
+        queryset=SupplierPayment.objects.none(), required=False, label="Adelanto",
+        widget=AdvanceSelect(attrs=_select),
+    )
     payment_number = forms.CharField(max_length=30, widget=forms.TextInput(attrs=_text))
     payment_date = forms.DateTimeField(
         widget=forms.DateTimeInput(attrs={**_text, "type": "datetime-local"}, format="%Y-%m-%dT%H:%M")
@@ -394,7 +432,7 @@ class SupplierPaymentForm(forms.Form):
     )
     cash_fund = forms.ModelChoiceField(queryset=None, required=False, label="Fondo de efectivo", widget=forms.Select(attrs=_select))
     bank_account = forms.ModelChoiceField(queryset=None, required=False, label="Cuenta bancaria de origen", widget=forms.Select(attrs=_select))
-    cash_session = forms.ModelChoiceField(queryset=None, required=False, label="Gaveta abierta", widget=forms.Select(attrs=_select))
+    cash_session = forms.ModelChoiceField(queryset=None, required=False, label="Gaveta abierta", widget=SessionSelect(attrs=_select))
     drawer_movement = forms.ModelChoiceField(queryset=None, required=False, label="Vale de salida existente", widget=DrawerVoucherSelect(attrs=_select))
     reference = forms.CharField(max_length=100, required=False, widget=forms.TextInput(attrs=_text))
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={**_text, "rows": 2}))
@@ -416,8 +454,12 @@ class SupplierPaymentForm(forms.Form):
             self.fields["cash_session"].queryset = self.fields["cash_session"].queryset.filter(currency=currency)
         self.fields["drawer_movement"].queryset = CashMovement.objects.filter(
             cash_session__company_id=company_id, cash_session__store_id=store_id,
-            movement_type="PAY_OUT", supplier_payment__isnull=True,
+            movement_type="PAY_OUT", supplier_payment__isnull=True, reversal__isnull=True, reversal_of__isnull=True,
         ).select_related("cash_session__register", "supplier") if allow_drawer else CashMovement.objects.none()
+        self.fields["drawer_movement"].queryset = self.fields["drawer_movement"].queryset.filter(
+            Q(means_of_payment__isnull=True) | Q(means_of_payment__kind="CASH"),
+            bank_movement__isnull=True,
+        )
         if supplier_id:
             self.fields["drawer_movement"].queryset = self.fields["drawer_movement"].queryset.filter(Q(supplier_id=supplier_id) | Q(supplier__isnull=True))
         if currency:
@@ -425,8 +467,16 @@ class SupplierPaymentForm(forms.Form):
         self.fields["cash_session"].label_from_instance = lambda session: f"{session.register.name} · Sesión {session.session_number} · {session.currency}"
         self.fields["drawer_movement"].label_from_instance = lambda m: f"VAL-{str(m.pk)[:8].upper()} · {m.cash_session.currency} {m.amount:.2f} · {timezone.localtime(m.created_at):%d/%m/%Y} · {m.supplier.name if m.supplier_id else 'Sin proveedor'}"
         if allow_drawer:
-            self.fields["source_type"].choices = (*self.fields["source_type"].choices, ("DRAWER", "Pagar desde la gaveta"), ("DRAWER_EXISTING", "Usar vale de salida existente"))
+            from .selectors import available_supplier_advances
+            self.fields["advance"].queryset = available_supplier_advances(
+                company_id=company_id, store_id=store_id, supplier_id=supplier_id, currency=currency,
+            )
+            if self.is_bound and self.data.get("source_type") == "DRAWER_EXISTING":
+                for name in ("payment_number", "payment_date", "means_of_payment"):
+                    self.fields[name].required = False
+            self.fields["source_type"].choices = (*self.fields["source_type"].choices, ("DRAWER", "Pagar desde la gaveta"), ("DRAWER_EXISTING", "Aplicar adelanto existente"))
         else:
+            self.fields.pop("advance")
             self.fields.pop("cash_session")
             self.fields.pop("drawer_movement")
         accounts = BankAccount.objects.filter(company_id=company_id, active=True, use_for_payments=True)
@@ -435,20 +485,23 @@ class SupplierPaymentForm(forms.Form):
     def clean(self):
         cleaned = super().clean()
         source = cleaned.get("source_type")
+        if source == "DRAWER_EXISTING":
+            if bool(cleaned.get("advance")) == bool(cleaned.get("drawer_movement")):
+                self.add_error(None, "Seleccione un único adelanto o vale histórico.")
+            return cleaned
         if source == "CASH" and not cleaned.get("cash_fund"):
             self.add_error("cash_fund", "Selecciona el fondo de efectivo.")
         if source == "BANK" and not cleaned.get("bank_account"):
             self.add_error("bank_account", "Selecciona la cuenta bancaria de origen.")
         if source == "CASH":
+            cleaned["cash_session"] = None
             cleaned["bank_account"] = None
         elif source == "BANK":
+            cleaned["cash_session"] = None
             cleaned["cash_fund"] = None
-        for field_name, source_value in (("cash_session", "DRAWER"), ("drawer_movement", "DRAWER_EXISTING")):
-            if source == source_value and not cleaned.get(field_name):
-                self.add_error(field_name, "Selecciona el origen de la gaveta.")
-            elif source != source_value:
-                cleaned[field_name] = None
-        if source in ("DRAWER", "DRAWER_EXISTING"):
+        if source == "DRAWER":
+            if not cleaned.get("cash_session"):
+                self.add_error("cash_session", "Selecciona el origen de la gaveta.")
             cleaned["bank_account"] = None
             cleaned["cash_fund"] = None
         return cleaned
@@ -465,6 +518,7 @@ class SupplierAdvanceForm(SupplierPaymentForm):
 
     def __init__(self, *args, company_id=None, **kwargs):
         super().__init__(*args, company_id=company_id, **kwargs)
+        self.fields.pop("request_key")
         self.fields["supplier"].queryset = Supplier.objects.filter(company_id=company_id, active=True).order_by("name")
 
     def clean(self):
@@ -474,24 +528,19 @@ class SupplierAdvanceForm(SupplierPaymentForm):
         return cleaned
 
 
-class SupplierAdvanceChoiceField(forms.ModelChoiceField):
-    def label_from_instance(self, payment):
-        available = payment.amount - (payment.allocated or Decimal("0"))
-        return f"{payment.payment_number} · {payment.payment_date:%d/%m/%Y} · disponible {payment.currency} {available:.2f}"
-
-
 class SupplierAdvanceAllocationForm(forms.Form):
+    request_key = forms.UUIDField(required=False, initial=uuid4, widget=forms.HiddenInput)
     payment = SupplierAdvanceChoiceField(queryset=SupplierPayment.objects.none(), label="Anticipo", widget=forms.Select(attrs=_select))
     amount = forms.DecimalField(min_value=Decimal("0.01"), max_digits=14, decimal_places=2,
                                 label="Importe a aplicar", widget=forms.NumberInput(attrs={**_text, "step": "0.01"}))
 
     def __init__(self, *args, document=None, **kwargs):
-        from .models import SupplierPaymentStatus
+        from .selectors import available_supplier_advances
         super().__init__(*args, **kwargs)
-        self.fields["payment"].queryset = SupplierPayment.objects.filter(
-            company_id=document.company_id, store_id=document.store_id, supplier_id=document.supplier_id,
-            currency=document.currency, status=SupplierPaymentStatus.REGISTERED,
-        ).annotate(allocated=Sum("allocations__amount")).filter(Q(allocated__lt=F("amount")) | Q(allocated__isnull=True))
+        self.fields["payment"].queryset = available_supplier_advances(
+            company_id=document.company_id, store_id=document.store_id,
+            supplier_id=document.supplier_id, currency=document.currency,
+        )
 
 
 class SupplierPaymentEditForm(forms.Form):

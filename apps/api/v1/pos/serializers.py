@@ -304,6 +304,8 @@ class CashSessionOpenRequestSerializer(serializers.Serializer):
 
 
 class CashMovementRequestSerializer(serializers.Serializer):
+    idempotency_key = serializers.UUIDField(required=False)
+    bank_account_id = serializers.UUIDField(required=False)
     supplier_id = serializers.UUIDField(required=False, allow_null=True)
     movement_type = serializers.ChoiceField(choices=("PAY_IN", "PAY_OUT", "WITHDRAWAL", "DEPOSIT"))
     amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal("0.01"))
@@ -314,6 +316,7 @@ class CashMovementRequestSerializer(serializers.Serializer):
 
 
 class VoucherPaymentRequestSerializer(serializers.Serializer):
+    bank_account_id = serializers.UUIDField(required=False)
     movement_type = serializers.ChoiceField(choices=("PAY_IN", "PAY_OUT"), default="PAY_OUT")
     document_id = serializers.UUIDField()
     supplier_id = serializers.UUIDField(required=False)

@@ -2767,6 +2767,19 @@
   font-size: 0.64rem;
 }
 
+.pos-cash-detail-list .pos-voucher-badge,
+.pos-cash-ledger__row .pos-voucher-badge {
+  display: inline-block;
+  margin-inline-start: .4rem;
+  padding: .1rem .4rem;
+  border-radius: .35rem;
+  background: var(--tblr-bg-surface-secondary, #f1f4f8);
+  color: var(--tblr-secondary-color, #59677b);
+  font-size: .72rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
 .pos-cash-detail-list small.pos-cash-detail__means {
   white-space: normal;
   overflow-wrap: anywhere;
