@@ -374,10 +374,14 @@ class SupplierPaymentTreasuryTest(SupplierPaymentTest):
         self.assertEqual(document_payment_summary(self.document)["balance"], Decimal("98"))
         with self.assertRaises(ValueError):
             cancel_supplier_payment(payment.pk, company_id=self.company.pk, cancelled_by=self.user)
+        from apps.pos.voucher_services import reverse_voucher
+        with self.assertRaises(ValueError):
+            reverse_voucher(session=session, voucher_id=voucher.pk, user=self.user, reason="Duplicado")
         reverse_advance_application(**scope)
         self.assertEqual(document_payment_summary(self.document)["balance"], Decimal("118"))
         self.assertEqual(bank_account_balance(self.account), Decimal("140"))
-        cancel_supplier_payment(payment.pk, company_id=self.company.pk, cancelled_by=self.user)
+        reverse_voucher(session=session, voucher_id=voucher.pk, user=self.user, reason="Duplicado")
+        self.assertEqual(session.cash_movements.count(), 1)
         self.assertEqual(bank_account_balance(self.account), Decimal("200"))
 
     def test_advance_scope_and_pending_fund(self):

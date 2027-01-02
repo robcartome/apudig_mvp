@@ -738,7 +738,7 @@ class CashSessionSummaryAPIView(PosAPIView):
         )
         summary = selectors.get_cash_session_summary(cash_session)
         movement_details = cash_session.cash_movements.select_related(
-            "created_by", "means_of_payment"
+            "created_by", "means_of_payment", "reversal_of", "reversal", "bank_movement"
         ).order_by("-created_at")
         session_sales = cash_session.transactions.select_related(
             "sales_document__customer", "sales_document__document_type"
@@ -830,6 +830,8 @@ class CashSessionSummaryAPIView(PosAPIView):
                     "id": str(item.pk),
                     "movement_type": item.movement_type,
                     "movement_type_label": item.get_movement_type_display(),
+                    "reversal_of_code": item.reversal_of.voucher_code if item.reversal_of_id else None,
+                    "is_reversed": item.is_reversed,
                     "amount": str(item.amount),
                     "means_of_payment_id": (
                         str(item.means_of_payment_id) if item.means_of_payment_id else None

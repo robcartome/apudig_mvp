@@ -238,7 +238,7 @@ def open_cash_session(
 def register_cash_movement(
     *, cash_session_id, movement_type, amount, description, created_by,
     reason_code="", authorized_by=None, means_of_payment_id=None, operation_reference="", supplier_id=None,
-    bank_account_id=None, request_key=None,
+    bank_account_id=None, request_key=None, reversal_of=None,
 ) -> CashMovement:
     session = CashSession.objects.select_for_update().get(pk=cash_session_id)
     if session.status != CashSession.Status.OPEN:
@@ -256,9 +256,10 @@ def register_cash_movement(
         raise PosDomainError("CASH_MOVEMENT_REASON_REQUIRED", "Debe indicar el motivo del movimiento.")
     means_of_payment = None
     if means_of_payment_id:
-        means_of_payment = MeansOfPayment.objects.filter(
-            pk=means_of_payment_id, company_id=session.company_id, active=True,
-        ).first()
+        means = MeansOfPayment.objects.filter(pk=means_of_payment_id, company_id=session.company_id)
+        if not reversal_of:
+            means = means.filter(active=True)
+        means_of_payment = means.first()
         if means_of_payment is None:
             raise PosDomainError("INVALID_MEANS_OF_PAYMENT", "El medio de pago no es valido.")
     if (
@@ -285,10 +286,11 @@ def register_cash_movement(
     electronic = means_of_payment and means_of_payment.kind != MeansOfPayment.Kind.CASH
     if bank_account_id and not (outgoing and electronic):
         raise PosDomainError("INVALID_ACCOUNT", "La cuenta requiere un egreso bancario.")
-    if outgoing and means_of_payment and means_of_payment.requires_reference and not operation_reference.strip():
+    if outgoing and not reversal_of and means_of_payment and means_of_payment.requires_reference and not operation_reference.strip():
         raise PosDomainError("REFERENCE_REQUIRED", "Ingrese la referencia de operación.")
     movement = CashMovement(
         request_key=request_key,
+        reversal_of=reversal_of,
         cash_session=session,
         movement_type=movement_type,
         amount=amount,
@@ -302,7 +304,7 @@ def register_cash_movement(
     )
     movement.full_clean()
     movement.save()
-    if outgoing and electronic:
+    if outgoing and electronic and not reversal_of:
         from apps.treasury.models import BankAccount, BankMovement
         from apps.treasury.services import register_linked_collection, TreasuryDomainError
 
@@ -327,6 +329,7 @@ def register_cash_movement(
     _audit(
         movement, "REGISTER", created_by,
         cash_session_id=str(session.pk), movement_type=movement_type, amount=str(amount),
+        reversal_of=str(reversal_of.pk) if reversal_of else None,
         means_of_payment_id=(str(means_of_payment.pk) if means_of_payment else None),
         operation_reference=movement.operation_reference,
         reason_code=movement.reason_code, description=movement.description,

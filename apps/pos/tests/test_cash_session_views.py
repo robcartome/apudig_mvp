@@ -97,6 +97,58 @@ class CashSessionHistoryViewTest(TestCase):
         self.assertContains(response, reverse("pos:cash_session_detail", args=(self.other_session.pk,)))
         self.assertNotContains(response, reverse("pos:cash_session_detail", args=(self.own_session.pk,)))
 
+    def test_wallet_income_reversal_offsets_only_the_original_tender(self):
+        from apps.pos.selectors import get_cash_session_summary
+        from apps.pos.services import register_cash_movement
+        from apps.pos.voucher_services import reverse_voucher
+        from apps.sales.models import MeansOfPayment
+        from apps.treasury.models import BankMovement
+
+        wallet = MeansOfPayment.objects.create(
+            company=self.company, name="Yape", kind="DIGITAL_WALLET", requires_reference=True,
+        )
+        voucher = register_cash_movement(
+            cash_session_id=self.own_session.pk, movement_type="PAY_IN", amount=15,
+            means_of_payment_id=wallet.pk, operation_reference="Y-1",
+            description="Ingreso", created_by=self.cashier,
+        )
+        reverse_voucher(session=self.own_session, voucher_id=voucher.pk,
+                        user=self.cashier, reason="Ingreso duplicado")
+        summary = get_cash_session_summary(self.own_session)
+        self.assertEqual(summary["expected_cash_total"], 100)
+        self.assertEqual(summary["payments"][0]["total"], 0)
+        self.assertEqual(voucher.reversal.means_of_payment_id, wallet.pk)
+        self.assertFalse(BankMovement.objects.exists())
+
+    def test_voucher_reversal_requires_authorization_and_restores_cash_once(self):
+        from django.conf import settings
+        from django.test import override_settings
+        from apps.pos.selectors import calculate_cash_session_totals
+
+        voucher = CashMovement.objects.create(
+            cash_session=self.own_session, movement_type="PAY_OUT", amount=20,
+            description="Gasto duplicado", created_by=self.cashier,
+        )
+        self._login(self.cashier)
+        url = reverse("pos:cash_voucher_reverse", args=[self.own_session.pk, voucher.pk])
+        self.assertEqual(self.client.post(url, {"reason": "Duplicado"}).status_code, 403)
+        self.cashier.is_superuser = True
+        self.cashier.save()
+        self._login(self.cashier)
+        self.client.post(url, {"reason": "  "})
+        self.assertEqual(self.own_session.cash_movements.count(), 1)
+        for _ in range(2):
+            self.client.post(url, {"reason": "Duplicado"})
+        self.assertEqual(self.own_session.cash_movements.count(), 2)
+        self.assertEqual(voucher.reversal.movement_type, "PAY_IN")
+        self.assertEqual(calculate_cash_session_totals(self.own_session)["expected_cash_total"], 100)
+        storage = {**settings.STORAGES, "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}}
+        with override_settings(STORAGES=storage):
+            response = self.client.get(reverse("pos:cash_session_detail", args=[self.own_session.pk]))
+            self.assertContains(response, "Anulado")
+            self.assertContains(response, "Duplicado")
+            self.assertNotContains(response, "Anular vale")
+
     def test_session_detail_displays_live_summary_and_movement(self):
         CashMovement.objects.create(
             cash_session=self.own_session,

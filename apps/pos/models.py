@@ -234,6 +234,9 @@ class CashMovement(TimeStampedModel):
         "treasury.BankMovement", on_delete=models.PROTECT, null=True, blank=True,
         related_name="pos_voucher",
     )
+    reversal_of = models.OneToOneField(
+        "self", on_delete=models.PROTECT, null=True, blank=True, related_name="reversal",
+    )
     request_key = models.UUIDField(null=True, blank=True)
     operation_reference = models.CharField(max_length=120, blank=True)
     supplier = models.ForeignKey("partners.Supplier", on_delete=models.PROTECT, null=True, blank=True, related_name="drawer_vouchers")
@@ -247,6 +250,25 @@ class CashMovement(TimeStampedModel):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
         related_name="authorized_pos_cash_movements",
     )
+
+    @property
+    def voucher_code(self):
+        return f"VAL-{str(self.pk)[:8].upper()}"
+
+    @property
+    def is_reversed(self):
+        return hasattr(self, "reversal") or bool(self.bank_movement_id and self.bank_movement.status == "REVERSED")
+
+    @property
+    def can_reverse(self):
+        return (
+            self.movement_type in (self.MovementType.PAY_IN, self.MovementType.PAY_OUT)
+            and not self.reversal_of_id and not self.is_reversed
+            and self.reason_code != "SUPPLIER_PAYMENT_REVERSAL"
+            and (self.bank_movement_id is not None or self.cash_session.status == CashSession.Status.OPEN)
+            and not (self.movement_type == self.MovementType.PAY_OUT and self.means_of_payment_id
+                     and self.means_of_payment.kind != "CASH" and not self.bank_movement_id)
+        )
 
     class Meta:
         db_table = "pos_cash_movements"

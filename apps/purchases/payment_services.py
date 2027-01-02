@@ -184,7 +184,8 @@ def register_supplier_payment(*, company_id, store, supplier, payment_number, pa
                     raise ValueError("El egreso bancario no está disponible.")
             elif means_of_payment.kind != "CASH":
                 raise ValueError("El vale bancario requiere regularización en Tesorería.")
-            if (drawer_movement.movement_type != CashMovement.MovementType.PAY_OUT
+            if (drawer_movement.is_reversed or drawer_movement.reversal_of_id
+                    or drawer_movement.movement_type != CashMovement.MovementType.PAY_OUT
                     or (drawer_movement.supplier_id and drawer_movement.supplier_id != supplier.pk)
                     or drawer_movement.amount != total
                     or (drawer_movement.means_of_payment_id and drawer_movement.means_of_payment_id != means_of_payment.pk)
@@ -429,7 +430,7 @@ def update_supplier_payment_details(
 
 
 @transaction.atomic
-def cancel_supplier_payment(payment_id, *, company_id, cancelled_by=None):
+def cancel_supplier_payment(payment_id, *, company_id, cancelled_by=None, reason=""):
     payment = SupplierPayment.objects.select_for_update().prefetch_related(
         "allocations__installment__purchase_document"
     ).get(pk=payment_id, company_id=company_id)
@@ -453,7 +454,7 @@ def cancel_supplier_payment(payment_id, *, company_id, cancelled_by=None):
         from apps.treasury.services import reverse_bank_movement
         reverse_bank_movement(
             movement_id=payment.drawer_movement.bank_movement_id, company_id=company_id,
-            reason=f"Anulación del pago {payment.payment_number}", user=cancelled_by,
+            reason=reason or f"Anulación del pago {payment.payment_number}", user=cancelled_by,
             from_supplier_payment=True,
         )
     elif payment.drawer_movement_id:
@@ -462,8 +463,9 @@ def cancel_supplier_payment(payment_id, *, company_id, cancelled_by=None):
         register_cash_movement(
             cash_session_id=payment.drawer_movement.cash_session_id,
             movement_type=CashMovement.MovementType.PAY_IN, amount=payment.amount,
-            description=f"Anulación del pago {payment.payment_number}", created_by=cancelled_by,
+            description=reason or f"Anulación del pago {payment.payment_number}", created_by=cancelled_by,
             means_of_payment_id=payment.means_of_payment_id, reason_code="SUPPLIER_PAYMENT_REVERSAL",
+            reversal_of=payment.drawer_movement, authorized_by=cancelled_by,
         )
     documents = {
         allocation.installment.purchase_document_id: allocation.installment.purchase_document

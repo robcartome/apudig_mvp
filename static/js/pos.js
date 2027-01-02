@@ -2602,6 +2602,17 @@
     if (!needsReference) byId('movement-reference').value = '';
   }
 
+  function voucherStatusBadge(item) {
+    if (item.reversal_of_code) {
+      return `<span class="pos-voucher-badge">Anulación de ${escapeHtml(item.reversal_of_code)}</span>`;
+    }
+    if (item.is_reversed) return '<span class="pos-voucher-badge">Anulado</span>';
+    if (item.reason_code === 'SUPPLIER_PAYMENT_REVERSAL') {
+      return '<span class="pos-voucher-badge">Anulación de pago</span>';
+    }
+    return '';
+  }
+
   function renderCashMovementHistory(summary) {
     const container = byId('cash-movement-history');
     const type = byId('movement-type').value;
@@ -2617,7 +2628,7 @@
           .map(
             (item) => `
       <div class="pos-cash-ledger__row">
-        <span><strong>${escapeHtml(item.movement_type_label)}</strong><small>${new Date(item.created_at).toLocaleString('es-PE')} · ${escapeHtml(item.means_of_payment_name || 'Efectivo')}${item.operation_reference ? ` · ${escapeHtml(item.operation_reference)}` : ''} · ${escapeHtml(item.description)}</small></span>
+        <span><strong>${escapeHtml(item.movement_type_label)}</strong>${voucherStatusBadge(item)}<small>${new Date(item.created_at).toLocaleString('es-PE')} · ${escapeHtml(item.means_of_payment_name || 'Efectivo')}${item.operation_reference ? ` · ${escapeHtml(item.operation_reference)}` : ''} · ${escapeHtml(item.description)}</small></span>
         <strong class="${['PAY_OUT', 'WITHDRAWAL', 'DEPOSIT'].includes(item.movement_type) ? 'is-out' : 'is-in'}">${['PAY_OUT', 'WITHDRAWAL', 'DEPOSIT'].includes(item.movement_type) ? '-' : '+'} ${currencySymbol()} ${escapeHtml(item.amount)}</strong>
       </div>`,
           )
@@ -2674,7 +2685,7 @@
         ${sales.length ? sales.map((item) => `<div><span><strong>${escapeHtml(item.document)}</strong><small>${item.completed_at ? new Date(item.completed_at).toLocaleString('es-PE') : 'Pendiente'} · ${escapeHtml(item.customer)}</small>${item.payment_means?.length ? `<small class="pos-cash-detail__means">${item.payment_means.map(escapeHtml).join(' · ')}</small>` : ''}</span><strong>${escapeHtml(currencySymbol(item.currency))} ${escapeHtml(item.total)}</strong></div>`).join('') : '<div class="pos-no-results">Sin ventas en la sesión.</div>'}
       </div></details></section>
       <section><details class="pos-close-disclosure"><summary>Vales y movimientos de caja</summary><div class="pos-cash-detail-list">
-        ${movements.length ? movements.map((item) => `<div><span><strong>${escapeHtml(item.movement_type === 'PAY_IN' ? 'Vale de ingreso' : item.movement_type === 'PAY_OUT' ? 'Vale de salida' : item.movement_type_label)}</strong><small>${new Date(item.created_at).toLocaleString('es-PE')} · ${escapeHtml(item.description)}</small></span><strong>${['PAY_OUT', 'WITHDRAWAL', 'DEPOSIT'].includes(item.movement_type) ? '-' : '+'} ${currencySymbol()} ${escapeHtml(item.amount)}</strong></div>`).join('') : '<div class="pos-no-results">Sin vales ni movimientos manuales.</div>'}
+        ${movements.length ? movements.map((item) => `<div><span><strong>${escapeHtml(item.movement_type === 'PAY_IN' ? 'Vale de ingreso' : item.movement_type === 'PAY_OUT' ? 'Vale de salida' : item.movement_type_label)}</strong>${voucherStatusBadge(item)}<small>${new Date(item.created_at).toLocaleString('es-PE')} · ${escapeHtml(item.description)}</small></span><strong>${['PAY_OUT', 'WITHDRAWAL', 'DEPOSIT'].includes(item.movement_type) ? '-' : '+'} ${currencySymbol()} ${escapeHtml(item.amount)}</strong></div>`).join('') : '<div class="pos-no-results">Sin vales ni movimientos manuales.</div>'}
       </div></details></section>
       <section><details class="pos-close-disclosure"><summary>Cobranzas de crédito <span>${currencySymbol()} ${escapeHtml(summary.collection_total)}</span></summary><div class="pos-cash-detail-list">
         ${collections.length ? collections.map((item) => `<div><span><strong>${escapeHtml(item.document)}</strong><small>${item.paid_at ? new Date(item.paid_at).toLocaleString('es-PE') : '—'} · ${escapeHtml(item.customer)} · ${escapeHtml(item.means)}${item.reference ? ` · ${escapeHtml(item.reference)}` : ''}</small></span><strong>${escapeHtml(currencySymbol(item.currency))} ${escapeHtml(item.amount)}</strong></div>`).join('') : '<div class="pos-no-results">Sin cobranzas de crédito en esta sesión.</div>'}

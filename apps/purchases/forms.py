@@ -454,7 +454,7 @@ class SupplierPaymentForm(forms.Form):
             self.fields["cash_session"].queryset = self.fields["cash_session"].queryset.filter(currency=currency)
         self.fields["drawer_movement"].queryset = CashMovement.objects.filter(
             cash_session__company_id=company_id, cash_session__store_id=store_id,
-            movement_type="PAY_OUT", supplier_payment__isnull=True,
+            movement_type="PAY_OUT", supplier_payment__isnull=True, reversal__isnull=True, reversal_of__isnull=True,
         ).select_related("cash_session__register", "supplier") if allow_drawer else CashMovement.objects.none()
         self.fields["drawer_movement"].queryset = self.fields["drawer_movement"].queryset.filter(
             Q(means_of_payment__isnull=True) | Q(means_of_payment__kind="CASH"),

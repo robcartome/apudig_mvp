@@ -274,7 +274,7 @@ def get_cash_session_summary(cash_session: CashSession) -> dict:
 
     movements = {
         row["movement_type"]: row
-        for row in cash_session.cash_movements.values("movement_type")
+        for row in cash_session.cash_movements.exclude(bank_movement__status="REVERSED").values("movement_type")
         .annotate(total=Sum("amount"), operations=Count("id"))
     }
     payment_total = sales_payment_total

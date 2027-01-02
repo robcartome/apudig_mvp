@@ -55,13 +55,13 @@
   </section>
 
   <section class="report-section">
-    <div class="report-section__header"><div class="report-section__title"><i class="ti ti-receipt-2"></i><div><h2>Detalle Vale de Ingreso</h2><p>Entradas de efectivo no asociadas directamente a ventas</p></div></div></div>
-    <div class="report-table-wrap"><table class="report-table"><thead><tr><th>Fecha</th><th>Documento interno</th><th>Comentario</th><th>Registrado por</th><th>Autorizado por</th><th class="amount">Monto total</th></tr></thead><tbody>{% for movement in income_movements %}<tr><td>{{ movement.created_at|date:"d/m/Y H:i" }}</td><td><strong>VAL-{{ movement.id|stringformat:"s"|slice:":8"|upper }}</strong></td><td>{{ movement.description }}{% if movement.reason_code %}<small>{{ movement.reason_code }}</small>{% endif %}</td><td>{{ movement.created_by.display_name|default:"—" }}</td><td>{{ movement.authorized_by.display_name|default:"—" }}</td><td class="amount is-positive">+ {{ cash_session.currency|currency_symbol }} {{ movement.amount|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="6" class="report-empty">Sin vales de ingreso registrados.</td></tr>{% endfor %}</tbody></table></div>
+    <div class="report-section__header"><div class="report-section__title"><i class="ti ti-receipt-2"></i><div><h2>Detalle Vale de Ingreso</h2><p>Ingresos por medio de pago</p></div></div></div>
+    {% include "pos/partials/session_vouchers.html" with vouchers=income_movements %}
   </section>
 
   <section class="report-section">
     <div class="report-section__header"><div class="report-section__title"><i class="ti ti-cash-off"></i><div><h2>Detalle Vale de Salida</h2><p>Egresos, retiros preventivos y depósitos realizados durante el turno</p></div></div></div>
-    <div class="report-table-wrap"><table class="report-table"><thead><tr><th>Fecha</th><th>Documento interno</th><th>Tipo</th><th>Comentario</th><th>Registrado por</th><th>Autorizado por</th><th class="amount">Monto total</th></tr></thead><tbody>{% for movement in outgoing_movements %}<tr><td>{{ movement.created_at|date:"d/m/Y H:i" }}</td><td><strong>VAL-{{ movement.id|stringformat:"s"|slice:":8"|upper }}</strong></td><td>{{ movement.get_movement_type_display }}</td><td>{{ movement.description }}{% if movement.reason_code %}<small>{{ movement.reason_code }}</small>{% endif %}</td><td>{{ movement.created_by.display_name|default:"—" }}</td><td>{{ movement.authorized_by.display_name|default:"—" }}</td><td class="amount is-negative">- {{ cash_session.currency|currency_symbol }} {{ movement.amount|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="7" class="report-empty">Sin vales de salida, retiros o depósitos.</td></tr>{% endfor %}</tbody></table></div>
+    {% include "pos/partials/session_vouchers.html" with vouchers=outgoing_movements %}
   </section>
 
   <section class="report-section">

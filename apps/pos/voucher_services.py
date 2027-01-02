@@ -5,6 +5,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
+from apps.core.models import AuditLog
 from apps.purchases.models import PurchaseDocument, SupplierPayment
 from apps.purchases.payment_services import installment_reserved_amount, register_supplier_payment
 from .models import CashSession
@@ -91,3 +92,37 @@ def register_pos_voucher(**data):
     except ValueError as exc:
         raise PosDomainError("INVALID_ADVANCE", str(exc)) from exc
     return movement
+
+
+@transaction.atomic
+def reverse_voucher(*, session, voucher_id, user, reason):
+    from apps.purchases.payment_services import cancel_supplier_payment
+    from apps.treasury.services import reverse_bank_movement
+
+    reason = reason.strip()
+    if not reason or len(reason) > 250:
+        raise ValueError("Indique un motivo de hasta 250 caracteres.")
+    session = CashSession.objects.select_for_update().get(pk=session.pk, company_id=session.company_id)
+    voucher = session.cash_movements.select_for_update().get(pk=voucher_id)
+    if not voucher.can_reverse:
+        raise ValueError("El vale ya fue anulado o requiere una corrección fuera de este turno.")
+    payment = getattr(voucher, "supplier_payment", None)
+    if payment:
+        if payment.status != "REGISTERED" or payment.allocations.exists():
+            raise ValueError("Revise las aplicaciones del pago en Compras antes de anular el vale.")
+        cancel_supplier_payment(payment.pk, company_id=session.company_id, cancelled_by=user, reason=reason)
+    elif voucher.bank_movement_id:
+        reverse_bank_movement(
+            movement_id=voucher.bank_movement_id, company_id=session.company_id, reason=reason, user=user,
+        )
+    else:
+        register_cash_movement(
+            cash_session_id=session.pk, reversal_of=voucher, created_by=user, authorized_by=user,
+            movement_type="PAY_OUT" if voucher.movement_type == "PAY_IN" else "PAY_IN",
+            amount=voucher.amount, means_of_payment_id=voucher.means_of_payment_id,
+            description=reason, reason_code="VOUCHER_REVERSAL",
+        )
+    AuditLog.objects.create(
+        user=user, action="REVERSE", entity="CashMovement", entity_id=str(voucher.pk),
+        meta_data={"reason": reason, "session_id": str(session.pk), "amount": str(voucher.amount)},
+    )

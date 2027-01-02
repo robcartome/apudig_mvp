@@ -794,6 +794,24 @@ class PosApiTest(TestCase):
         self.assertEqual(data["movement_details"][0]["description"], "Fondo adicional")
         self.assertEqual(data["movement_details"][0]["movement_type_label"], "Ingreso")
 
+    def test_session_summary_identifies_voucher_reversal_and_original(self):
+        from apps.pos.models import CashMovement, CashSession
+        from apps.pos.voucher_services import reverse_voucher
+
+        session_id = self._open_session(opening="100.00")
+        session = CashSession.objects.get(pk=session_id)
+        voucher = CashMovement.objects.create(
+            cash_session=session, movement_type="PAY_OUT", amount=20, description="Duplicado",
+            created_by=self.user, means_of_payment=self.cash,
+        )
+        reverse_voucher(session=session, voucher_id=voucher.pk, user=self.user, reason="Duplicado")
+        response = self.client.get(f"/api/v1/pos/sessions/{session_id}/summary/")
+        self.assertEqual(response.status_code, 200)
+        reversal, original = response.json()["movement_details"]
+        self.assertEqual(reversal["reversal_of_code"], voucher.voucher_code)
+        self.assertTrue(original["is_reversed"])
+        self.assertEqual(response.json()["expected_cash_total"], "100.00")
+
     def test_session_sales_show_distinct_registered_checkout_payment_means(self):
         wallet = MeansOfPayment.objects.create(company=self.company, name="Yape", kind=MeansOfPayment.Kind.DIGITAL_WALLET)
         session_id = self._open_session(opening="10.00")
