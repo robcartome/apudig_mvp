@@ -1,0 +1,106 @@
+<div class="modal fade" id="quickPaymentModal" tabindex="-1" aria-hidden="true" aria-labelledby="quick-payment-title">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <form method="post" id="quick-payment-form" class="supplier-payment-form">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="list">
+        <input type="hidden" name="return_query" value="{{ request.GET.urlencode }}">
+        <input type="hidden" name="request_key">
+        <input type="hidden" name="payment_number" value="{{ quick_payment_number }}">
+        <div class="modal-header">
+          <h5 class="modal-title" id="quick-payment-title">Registrar pago</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body">
+          <section class="payment-summary" aria-label="Resumen de la compra">
+            <div>
+              <strong id="quick-payment-supplier"></strong>
+              <div id="quick-payment-document" class="text-muted"></div>
+            </div>
+            <div class="payment-balance">Disponible para pagar<strong data-total="balance"></strong></div>
+            <dl>
+              <div><dt>Total</dt><dd data-total="total"></dd></div>
+              <div><dt>Pagado</dt><dd data-total="paid"></dd></div>
+              <div><dt>Pendiente</dt><dd data-total="outstanding"></dd></div>
+              <div data-pending><dt>En aprobación</dt><dd data-total="pending"></dd></div>
+            </dl>
+          </section>
+          <fieldset class="payment-origins">
+            <legend class="form-label required">Origen del dinero</legend>
+            <div class="payment-options">
+              {% for code, label, icon in quick_payment_sources %}
+              <label>
+                <input type="radio" name="source_type" value="{{ code }}" required>
+                <span><i class="ti ti-{{ icon }}" aria-hidden="true"></i>{{ label }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </fieldset>
+          <div class="payment-fields" hidden>
+            <div data-source="BANK">
+              <label class="form-label required" for="quick-bank">Cuenta bancaria</label>
+              <select name="bank_account" id="quick-bank" class="form-select" required>
+                <option value="">Seleccionar cuenta</option>
+                {% for account in payment_bank_accounts %}
+                <option value="{{ account.pk }}" data-currency="{{ account.currency }}">{{ account }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div data-source="CASH">
+              <label class="form-label required" for="quick-fund">Fondo de efectivo</label>
+              <select name="cash_fund" id="quick-fund" class="form-select" required>
+                <option value="">Seleccionar fondo</option>
+                {% for fund in payment_funds %}<option value="{{ fund.pk }}">{{ fund.name }}</option>{% endfor %}
+              </select>
+            </div>
+            <div data-source="DRAWER">
+              <label class="form-label required" for="id_cash_session">Gaveta abierta</label>
+              {{ payment_drawer_form.cash_session }}
+            </div>
+            <div data-source="BANK CASH DRAWER">
+              <label class="form-label required" for="quick-means">Medio de pago</label>
+              <select name="means_of_payment" id="quick-means" class="form-select" required>
+                <option value="">Seleccionar medio</option>
+                {% for means in payment_means %}
+                <option value="{{ means.pk }}" data-kind="{{ means.kind }}" data-account="{{ means.bank_account_id|default:'' }}" data-reference="{{ means.requires_reference|yesno:'1,0' }}">{{ means.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div data-source="DRAWER_EXISTING" class="payment-wide">
+              <label class="form-label" for="id_advance">Adelanto</label>
+              {{ payment_drawer_form.advance }}
+              <details class="mt-2">
+                <summary>Usar un vale histórico de efectivo</summary>
+                <label class="form-label mt-2" for="id_drawer_movement">Vale de salida</label>
+                {{ payment_drawer_form.drawer_movement }}
+                <label class="payment-unassigned"><input type="checkbox" class="form-check-input" id="quick-unassigned">Mostrar vales sin proveedor</label>
+              </details>
+              <div class="payment-voucher-preview" hidden></div>
+            </div>
+            <div data-source="BANK CASH DRAWER DRAWER_EXISTING">
+              <label class="form-label required" for="quick-payment-amount">Importe</label>
+              <div class="input-group">
+                <span class="input-group-text" id="quick-payment-currency"></span>
+                <input type="number" class="form-control" name="amount" id="quick-payment-amount" min="0.01" step="0.01" required>
+              </div>
+            </div>
+            <div data-source="BANK CASH DRAWER">
+              <label class="form-label required" for="quick-date">Fecha y hora</label>
+              <input type="datetime-local" id="quick-date" class="form-control" name="payment_date" value="{{ quick_payment_date }}" required>
+            </div>
+            <div data-source="BANK CASH DRAWER" class="payment-wide">
+              <label class="form-label" for="quick-reference">Referencia de operación</label>
+              <input id="quick-reference" class="form-control" name="reference" maxlength="100">
+            </div>
+          </div>
+          <div role="status" class="payment-message" hidden></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-link me-auto" id="quick-payment-details">Ver compra</button>
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-primary" disabled>Registrar pago</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

@@ -6,7 +6,7 @@ from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError
 from django.db.models import Q, Sum
-from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse, QueryDict
+from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.dateparse import parse_date
@@ -42,11 +42,13 @@ from .models import (
 from .order_services import (
     approve_purchase_order, cancel_purchase_order, create_purchase_order, update_purchase_order,
 )
+from .navigation import document_list_url
 from .receipt_services import cancel_purchase_receipt, received_quantities, register_purchase_receipt
 from .payment_terms import purchase_payment_terms_config
 from .payment_services import (
     cancel_supplier_payment, document_payment_summary, installment_paid_amount, installment_reserved_amount,
     register_supplier_payment, replace_installment_schedule, apply_supplier_advance,
+    apply_legacy_voucher, reverse_advance_application,
     update_supplier_payment_details,
 )
 from .landed_cost_services import (
@@ -296,6 +298,12 @@ def purchase_document_list(request):
         total_min=common_filters["total_min_value"],
         total_max=common_filters["total_max_value"],
     )
+    if request.GET.get("pending_receipt") == "1":
+        from .selectors import pending_receipt_lines
+        qs = qs.filter(
+            mode=PurchaseMode.OPERATIONAL, document_status=PurchaseDocumentStatus.REGISTERED,
+            pk__in=pending_receipt_lines().values("purchase_document_id"),
+        )
     qs, table_sort = sort_queryset(
         request, qs, PURCHASE_DOCUMENT_SORTS, default=("issue_date", "desc")
     )
@@ -359,6 +367,12 @@ def purchase_document_list(request):
         "payment_bank_accounts": BankAccount.objects.filter(company_id=company_id, active=True, use_for_payments=True),
         "quick_payment_number": f"PAG-{SupplierPayment.objects.filter(company_id=company_id).count() + 1:06d}",
         "quick_payment_date": timezone.localtime().strftime("%Y-%m-%dT%H:%M"),
+        "quick_payment_sources": (
+            ("BANK", "Cuenta bancaria", "building-bank"),
+            ("CASH", "Fondo de efectivo", "cash"),
+            ("DRAWER", "Gaveta POS", "cash-register"),
+            ("DRAWER_EXISTING", "Adelanto", "receipt"),
+        ),
         **_permission_context(request),
     })
 
@@ -573,7 +587,7 @@ def purchase_document_create(request):
             form.add_error(None, "No se pudieron guardar los archivos. Verifica el almacenamiento y vuelve a intentarlo.")
         else:
             messages.success(request, "Documento de compra creado correctamente.")
-            return redirect("purchases:document_list")
+            return redirect(document_list_url(request) or "purchases:document_list")
     context = _form_context(form, formset, company_id, "Nuevo documento de compra")
     context["can_upload_originals"] = can_upload_originals
     return render(request, "purchases/document_form.html", context)
@@ -650,7 +664,7 @@ def purchase_expense_create(request):
             form.add_error(None, "Ya existe un documento con el mismo proveedor, tipo, serie y numero.")
         else:
             messages.success(request, "Gasto creado correctamente.")
-            return redirect("purchases:document_detail", pk=document.pk)
+            return redirect(document_list_url(request) or reverse("purchases:document_detail", args=[document.pk]))
     return render(request, "purchases/expense_form.html", _expense_context(
         form, formset, company_id, "Nuevo gasto o servicio"
     ))
@@ -693,7 +707,7 @@ def purchase_expense_edit(request, pk):
             form.add_error(None, "Ya existe un documento con el mismo proveedor, tipo, serie y numero.")
         else:
             messages.success(request, "Gasto actualizado correctamente.")
-            return redirect("purchases:document_detail", pk=document.pk)
+            return redirect(document_list_url(request) or reverse("purchases:document_detail", args=[document.pk]))
     return render(request, "purchases/expense_form.html", _expense_context(
         form, formset, company_id, "Editar gasto o servicio", document
     ))
@@ -709,7 +723,7 @@ def purchase_document_edit(request, pk):
         return redirect("purchases:expense_edit", pk=document.pk)
     if document.document_status != PurchaseDocumentStatus.DRAFT:
         messages.error(request, "Solo se pueden editar documentos en borrador.")
-        return redirect("purchases:document_detail", pk=document.pk)
+        return redirect(document_list_url(request) or reverse("purchases:document_detail", args=[document.pk]))
     form = PurchaseDocumentForm(
         request.POST or None,
         instance=document,
@@ -775,7 +789,7 @@ def purchase_document_edit(request, pk):
             form.add_error(None, "No se pudo acceder a los originales. Verifica el almacenamiento y vuelve a intentarlo.")
         else:
             messages.success(request, "Documento de compra actualizado.")
-            return redirect("purchases:document_detail", pk=document.pk)
+            return redirect(document_list_url(request) or reverse("purchases:document_detail", args=[document.pk]))
     context = _form_context(form, formset, company_id, "Editar documento de compra", document)
     context["can_upload_originals"] = can_upload_originals
     return render(request, "purchases/document_form.html", context)
@@ -927,7 +941,7 @@ def purchase_document_register(request, pk):
         messages.success(request, "Documento de compra registrado correctamente.")
     except ValueError as exc:
         messages.error(request, str(exc))
-    return redirect("purchases:document_list")
+    return redirect(document_list_url(request) or "purchases:document_list")
 
 
 @require_POST
@@ -942,7 +956,7 @@ def purchase_document_cancel(request, pk):
         messages.success(request, "Documento de compra cancelado.")
     except ValueError as exc:
         messages.error(request, str(exc))
-    return redirect("purchases:document_detail", pk=document.pk)
+    return redirect(document_list_url(request) or reverse("purchases:document_detail", args=[document.pk]))
 
 
 @require_POST
@@ -956,9 +970,9 @@ def purchase_document_delete(request, pk):
         delete_purchase_document_draft(document.pk, company_id=company_id, deleted_by=request.user)
     except ValueError as exc:
         messages.error(request, str(exc))
-        return redirect("purchases:document_detail", pk=document.pk)
+        return redirect(document_list_url(request) or reverse("purchases:document_detail", args=[document.pk]))
     messages.success(request, "Documento de compra eliminado.")
-    return redirect("purchases:document_list")
+    return redirect(document_list_url(request) or "purchases:document_list")
 
 
 def purchase_price_history(request):
@@ -1397,9 +1411,14 @@ def supplier_advance_list(request):
         return denied
     company_id, store = _active_scope(request)
     payments = SupplierPayment.objects.filter(company_id=company_id, store=store).select_related(
-        "supplier", "means_of_payment", "cash_movement__fund", "bank_movement__account"
+        "supplier", "means_of_payment", "cash_movement__fund", "bank_movement__account",
+        "drawer_movement__cash_session__register", "drawer_movement__bank_movement__account",
     ).annotate(allocated=Sum("allocations__amount"))
-    advances = [payment for payment in payments if payment.amount > (payment.allocated or Decimal("0"))]
+    advances = [
+        payment for payment in payments
+        if payment.amount > (payment.allocated or Decimal("0"))
+        and (payment.status == "PENDING" or (payment.status == "REGISTERED" and payment.has_confirmed_source))
+    ]
     for payment in advances:
         payment.available = payment.amount - (payment.allocated or Decimal("0"))
     return render(request, "purchases/advance_list.html", {"advances": advances, **_permission_context(request)})
@@ -1412,7 +1431,12 @@ def supplier_advance_create(request):
     company_id, store = _active_scope(request)
     initial = {"payment_number": f"PAG-{SupplierPayment.objects.filter(company_id=company_id).count() + 1:06d}",
                "payment_date": timezone.localtime().strftime("%Y-%m-%dT%H:%M"), "currency": "PEN", "exchange_rate": 1}
+    from_treasury = request.GET.get("origin") == "treasury"
+    if from_treasury:
+        initial["source_type"] = "BANK"
     form = SupplierAdvanceForm(request.POST or None, company_id=company_id, store_id=store.pk, initial=initial)
+    if from_treasury:
+        form.fields["source_type"].choices = [("BANK", "Cuenta bancaria")]
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
         permission = "manage.treasury.cash_safe" if data["source_type"] == "CASH" else "manage.treasury.bank_movements"
@@ -1424,6 +1448,7 @@ def supplier_advance_create(request):
                 payment_number=data["payment_number"], payment_date=data["payment_date"],
                 currency=data["currency"], exchange_rate=data["exchange_rate"], means_of_payment=data["means_of_payment"],
                 allocations=[], advance_amount=data["amount"], bank_account=data.get("bank_account"),
+                origin="TREASURY" if from_treasury else "PURCHASES",
                 cash_fund=data.get("cash_fund"), reference=data["reference"], notes=data["notes"], created_by=request.user,
             )
         except IntegrityError:
@@ -1433,7 +1458,7 @@ def supplier_advance_create(request):
         else:
             messages.success(request, "Anticipo registrado." if payment.status == "REGISTERED" else
                              "Solicitud registrada; el anticipo estará disponible al aprobar el efectivo en Tesorería.")
-            return redirect("purchases:advance_list")
+            return redirect("treasury:bank_expense_list" if from_treasury else "purchases:advance_list")
     return render(request, "purchases/advance_form.html", {"form": form})
 
 
@@ -1449,7 +1474,8 @@ def supplier_advance_apply(request, document_pk):
     if request.method == "POST" and form.is_valid():
         try:
             apply_supplier_advance(payment_id=form.cleaned_data["payment"].pk, document_id=document.pk,
-                                   company_id=company_id, store=store, amount=form.cleaned_data["amount"], user=request.user)
+                                   company_id=company_id, store=store, amount=form.cleaned_data["amount"], user=request.user,
+                                   request_key=form.cleaned_data.get("request_key"))
         except (ValueError, SupplierPayment.DoesNotExist, PurchaseDocument.DoesNotExist) as exc:
             form.add_error(None, str(exc) or "El anticipo o documento ya no está disponible.")
         else:
@@ -1464,16 +1490,18 @@ def supplier_payment_create(request, document_pk):
         return denied
     company_id, store = _active_scope(request)
     document = _document_or_404(request, document_pk)
+    list_url = document_list_url(request)
+    target = list_url or reverse("purchases:document_detail", args=[document.pk])
     if document.is_documentary or document.document_status != PurchaseDocumentStatus.REGISTERED:
         messages.error(request, "Solo se pueden pagar documentos registrados.")
-        return redirect("purchases:document_detail", pk=document.pk)
+        return redirect(target)
     summary = document_payment_summary(document)
     if summary["balance"] <= 0:
         messages.info(request, "El documento ya se encuentra pagado.")
-        return redirect("purchases:document_detail", pk=document.pk)
+        return redirect(target)
     if summary["available"] <= 0:
         messages.warning(request, "El saldo está reservado por pagos pendientes de aprobación en Tesorería.")
-        return redirect("purchases:document_detail", pk=document.pk)
+        return redirect(target)
     initial = {
         "payment_number": f"PAG-{SupplierPayment.objects.filter(company_id=company_id).count() + 1:06d}",
         "payment_date": timezone.localtime().strftime("%Y-%m-%dT%H:%M"),
@@ -1481,9 +1509,35 @@ def supplier_payment_create(request, document_pk):
     }
     form = SupplierPaymentForm(request.POST or None, company_id=company_id, store_id=store.pk,
                                currency=document.currency, initial=initial, allow_drawer=True, supplier_id=document.supplier_id)
+    form.fields["amount"].widget.attrs["max"] = str(summary["available"])
     if request.method == "POST" and form.is_valid():
+        if form.cleaned_data["source_type"] == "DRAWER_EXISTING":
+            advance = form.cleaned_data["advance"]
+            try:
+                if advance:
+                    apply_supplier_advance(
+                        payment_id=advance.pk, document_id=document.pk, company_id=company_id,
+                        store=store, amount=form.cleaned_data["amount"], user=request.user,
+                        request_key=form.cleaned_data.get("request_key"),
+                    )
+                else:
+                    if not user_has_company_permission(request.user, company_id, "manage.pos.cash_movements", store.pk):
+                        return HttpResponseForbidden("Se requiere permiso para vincular vales históricos.")
+                    apply_legacy_voucher(
+                        voucher=form.cleaned_data["drawer_movement"], document=document, store=store,
+                        amount=form.cleaned_data["amount"], user=request.user,
+                    )
+            except (ValueError, IntegrityError, SupplierPayment.DoesNotExist, PurchaseDocument.DoesNotExist) as exc:
+                form.add_error(None, str(exc) if isinstance(exc, ValueError) else "El adelanto ya no está disponible.")
+            else:
+                messages.success(request, "Adelanto aplicado.")
+                return redirect(target)
+            if list_url:
+                messages.error(request, " ".join(error for errors in form.errors.values() for error in errors))
+                return redirect(list_url)
+            return render(request, "purchases/payment_form.html", {"form": form, "purchase_document": document})
         treasury_permission = ("manage.treasury.cash_safe" if form.cleaned_data["source_type"] == "CASH"
-                               else "manage.pos.cash_movements" if form.cleaned_data["source_type"] in ("DRAWER", "DRAWER_EXISTING")
+                               else "manage.pos.cash_movements" if form.cleaned_data["source_type"] == "DRAWER"
                                else "manage.treasury.bank_movements")
         if not user_has_company_permission(request.user, company_id, treasury_permission, store.pk):
             return HttpResponseForbidden("No tienes permiso para registrar este movimiento de Tesorería.")
@@ -1509,7 +1563,7 @@ def supplier_payment_create(request, document_pk):
                     exchange_rate=document.exchange_rate,
                     means_of_payment=form.cleaned_data["means_of_payment"], allocations=allocations,
                     cash_fund=form.cleaned_data.get("cash_fund"), bank_account=form.cleaned_data.get("bank_account"),
-                    cash_session=form.cleaned_data.get("cash_session"), drawer_movement=form.cleaned_data.get("drawer_movement"),
+                    cash_session=form.cleaned_data.get("cash_session"),
                     reference=form.cleaned_data.get("reference", ""), notes=form.cleaned_data.get("notes", ""),
                     created_by=request.user,
                 )
@@ -1522,15 +1576,10 @@ def supplier_payment_create(request, document_pk):
                     messages.success(request, f"Solicitud {payment.payment_number} registrada; el pago se aplicará al aprobar la salida de efectivo en Tesorería.")
                 else:
                     messages.success(request, f"Pago {payment.payment_number} registrado correctamente.")
-                if request.POST.get("next") == "list":
-                    return_query = QueryDict(
-                        request.POST.get("return_query", ""), mutable=True
-                    )
-                    return_query["preview"] = str(document.pk)
-                    return redirect(
-                        f"{reverse('purchases:document_list')}?{return_query.urlencode()}"
-                    )
-                return redirect("purchases:document_detail", pk=document.pk)
+                return redirect(target)
+    if list_url:
+        messages.error(request, " ".join(error for errors in form.errors.values() for error in errors))
+        return redirect(list_url)
     return render(request, "purchases/payment_form.html", {
         "form": form, "purchase_document": document, "payment_summary": summary,
     })
@@ -1591,6 +1640,25 @@ def supplier_payment_edit(request, pk):
 
 
 @require_POST
+def supplier_advance_reverse(request, document_pk, pk):
+    denied = _require_permission(request, "authorize")
+    if denied:
+        return denied
+    company_id, store = _active_scope(request)
+    try:
+        reverse_advance_application(
+            payment_id=pk, document_id=document_pk, company_id=company_id, store=store, user=request.user,
+        )
+    except (SupplierPayment.DoesNotExist, PurchaseDocument.DoesNotExist):
+        raise Http404
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Aplicación revertida. El adelanto vuelve a estar disponible.")
+    return redirect("purchases:document_detail", pk=document_pk)
+
+
+@require_POST
 def supplier_payment_cancel(request, pk):
     denied = _require_permission(request, "authorize")
     if denied:
@@ -1606,7 +1674,9 @@ def supplier_payment_cancel(request, pk):
     document_id = allocation.installment.purchase_document_id if allocation else None
     target = redirect("purchases:document_detail", pk=document_id) if document_id else redirect("purchases:advance_list")
     permission = ("authorize.treasury.cash_safe" if payment.cash_movement_id else
-                  "manage.treasury.bank_movements" if payment.bank_movement_id else
+                  "manage.treasury.bank_movements" if payment.bank_movement_id or (
+                      payment.drawer_movement_id and payment.drawer_movement.bank_movement_id
+                  ) else
                   "manage.pos.cash_movements" if payment.drawer_movement_id else None)
     if permission and not user_has_company_permission(request.user, company_id, permission, store.pk):
         return HttpResponseForbidden("No tienes permiso para revertir este movimiento de Tesorería.")

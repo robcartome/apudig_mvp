@@ -903,7 +903,10 @@ def reverse_bank_movement(*, movement_id, company_id, reason, user, from_supplie
     movement = BankMovement.objects.select_for_update(of=("self",)).select_related(
         "account", "destination_account", "transfer_source"
     ).get(pk=movement_id, company_id=company_id)
-    if not from_supplier_payment and hasattr(movement, "supplier_payment"):
+    if not from_supplier_payment and (
+        hasattr(movement, "supplier_payment")
+        or (hasattr(movement, "pos_voucher") and hasattr(movement.pos_voucher, "supplier_payment"))
+    ):
         raise TreasuryDomainError("Anule el pago desde Compras para revertir también la cuenta por pagar.")
     if movement.status != BankMovement.Status.POSTED:
         raise TreasuryDomainError("Solo se puede revertir un movimiento confirmado.")

@@ -167,7 +167,11 @@ class PosBootstrapAPIView(PosAPIView):
             company_id=company_id, active=True
         ).order_by("name")
         permission_codes = [f"{action}.{module}" for action, module, _ in POS_PERMISSION_DEFINITIONS]
+        from apps.treasury.models import BankAccount
         permission_codes.append("manage.purchases.documents")
+        can_manage_bank = user_has_company_permission(
+            request.user, company_id, "manage.treasury.bank_movements", store_id,
+        )
         granted_permissions = [
             code
             for code in permission_codes
@@ -182,12 +186,19 @@ class PosBootstrapAPIView(PosAPIView):
                 CashSessionSerializer(open_session).data if open_session else None
             ),
             "suggested_opening_totals": suggested_opening_totals,
+            "payment_accounts": [
+                {"id": str(account.pk), "name": str(account), "currency": account.currency}
+                for account in BankAccount.objects.filter(
+                    company_id=company_id, active=True, use_for_payments=True
+                ).select_related("bank")
+            ] if can_manage_bank else [],
             "means_of_payment": [
                 {
                     "id": str(item.pk),
                     "name": item.name,
                     "kind": item.kind,
                     "requires_reference": item.requires_reference,
+                    "bank_account_id": str(item.bank_account_id or "") if can_manage_bank else "",
                 }
                 for item in means
             ],
@@ -629,7 +640,10 @@ class VoucherDocumentsAPIView(PosAPIView):
         from apps.pos.voucher_services import pay_purchase_from_voucher
         means = get_object_or_404(MeansOfPayment, pk=data["means_of_payment_id"], company_id=company_id, active=True)
         if outgoing:
+            if means.kind != "CASH":
+                self.require_pos_permission("manage.treasury.bank_movements")
             payment = pay_purchase_from_voucher(
+                bank_account_id=data.get("bank_account_id"),
                 session_id=session.pk, document_id=data["document_id"], supplier_id=data["supplier_id"],
                 amount=data["amount"], means_of_payment=means, idempotency_key=data["idempotency_key"],
                 description=data["description"], reference=data.get("operation_reference", ""), user=request.user,
@@ -672,7 +686,16 @@ class CashMovementAPIView(PosAPIView):
             "authorize.pos.cash_movement",
             store_id,
         )
-        movement = register_cash_movement(
+        from apps.sales.models import MeansOfPayment
+        from apps.pos.voucher_services import register_pos_voucher
+
+        if data["movement_type"] == "PAY_OUT" and data.get("means_of_payment_id"):
+            means = get_object_or_404(MeansOfPayment, pk=data["means_of_payment_id"], company_id=company_id)
+            if means.kind != "CASH":
+                self.require_pos_permission("manage.treasury.bank_movements")
+        movement = register_pos_voucher(
+            bank_account_id=data.get("bank_account_id"),
+            request_key=data.get("idempotency_key"),
             cash_session_id=cash_session.pk,
             movement_type=data["movement_type"],
             amount=data["amount"],

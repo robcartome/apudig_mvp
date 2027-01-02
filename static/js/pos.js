@@ -491,6 +491,7 @@
       const data = await api(`${endpoints.bootstrap}${query}`);
       state.registers = data.registers || [];
       state.means = data.means_of_payment || [];
+      state.paymentAccounts = data.payment_accounts || [];
       byId('movement-means').innerHTML = state.means
         .map((item) => `<option value="${item.id}">${escapeHtml(item.name)}</option>`)
         .join('');
@@ -2445,7 +2446,7 @@
     });
     [...byId('movement-means').options].forEach(option => {
       const means = state.means.find(item => item.id === option.value);
-      option.disabled = linked && type === 'PAY_OUT' && means?.kind !== 'CASH';
+      option.disabled = outgoing && means?.kind !== 'CASH' && !state.paymentAccounts?.length;
     });
     if (!byId('movement-means').value || byId('movement-means').selectedOptions[0]?.disabled) {
       byId('movement-means').value = state.means.find(item => item.kind === 'CASH')?.id || '';
@@ -2540,13 +2541,16 @@
       };
       let url = `/api/v1/pos/sessions/${state.session.id}/movements/`;
       if (!linked && outgoing && byId('movement-voucher-supplier').value) payload.supplier_id = byId('movement-voucher-supplier').value;
-      if (linked) {
-        const fingerprint = JSON.stringify({...payload, document: invoice.id});
+      if (!byId('movement-account-wrap').hidden) payload.bank_account_id = byId('movement-account').value;
+      {
+        const fingerprint = JSON.stringify({...payload, document: invoice?.id});
         if (fingerprint !== voucherFingerprint) {
           voucherRequestKey = crypto.randomUUID();
           voucherFingerprint = fingerprint;
         }
         payload.idempotency_key = voucherRequestKey;
+      }
+      if (linked) {
         url = `/api/v1/pos/sessions/${state.session.id}/voucher-documents/`;
         payload.document_id = invoice.id;
         if (outgoing) {
@@ -2579,6 +2583,19 @@
 
   function updateMovementMeans() {
     const means = state.means.find((item) => item.id === byId('movement-means').value);
+    const account = byId('movement-account');
+    const needsAccount = byId('movement-type').value === 'PAY_OUT' && means && means.kind !== 'CASH';
+    byId('movement-account-wrap').hidden = !needsAccount;
+    account.required = Boolean(needsAccount);
+    account.replaceChildren(new Option('Selecciona una cuenta', ''));
+    if (needsAccount) {
+      for (const item of state.paymentAccounts || []) {
+        if (item.currency === state.session.currency && (!means.bank_account_id || item.id === means.bank_account_id)) {
+          account.add(new Option(item.name, item.id));
+        }
+      }
+      if (account.options.length === 2) account.selectedIndex = 1;
+    }
     const needsReference = Boolean(means && (means.kind !== 'CASH' || means.requires_reference));
     byId('movement-reference-wrap').hidden = !needsReference;
     byId('movement-reference').required = Boolean(means?.requires_reference);

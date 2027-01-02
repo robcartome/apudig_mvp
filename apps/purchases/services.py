@@ -223,7 +223,7 @@ def _replace_lines(document, lines, calculated):
         )
 
 
-def _replace_receipt_matches(document, receipt_movements):
+def _replace_receipt_matches(document, receipt_movements, *, append=False):
     """Conciliar automáticamente ingresos confirmados contra líneas facturadas.
 
     La asignación usa cantidades base de stock. Un detalle de ingreso puede
@@ -258,7 +258,8 @@ def _replace_receipt_matches(document, receipt_movements):
         if movement.purchase_document_id and movement.purchase_document_id != document.pk:
             raise ValueError("Uno de los ingresos ya está vinculado a otra factura.")
 
-    existing_matches.delete()
+    if not append:
+        existing_matches.delete()
     lines = list(
         document.lines.select_related("product").filter(product__tracks_inventory=True)
     )
@@ -278,7 +279,7 @@ def _replace_receipt_matches(document, receipt_movements):
 
     matches_created = 0
     for line in lines:
-        pending = Decimal(str(line.stock_quantity))
+        pending = line.stock_quantity - line.received_stock
         for detail_data in details_by_product.get(line.product_id, []):
             detail, available = detail_data
             if pending <= 0:
@@ -292,8 +293,21 @@ def _replace_receipt_matches(document, receipt_movements):
             matches_created += 1
             detail_data[1] -= allocated
             pending -= allocated
+    if append and any(remaining for rows in details_by_product.values() for _, remaining in rows):
+        raise ValueError("La entrada contiene productos fuera de la compra o supera la cantidad pendiente.")
     if not matches_created:
         raise ValueError("Los ingresos seleccionados no contienen productos pendientes de esta factura.")
+
+
+def confirm_invoice_entry(movement, user):
+    document = PurchaseDocument.objects.select_for_update().get(
+        pk=movement.purchase_document_id, company_id=movement.store.company_id, store_id=movement.store_id,
+    )
+    if (document.document_status != PurchaseDocumentStatus.REGISTERED
+            or document.is_documentary or document.purchase_order_id):
+        raise ValueError("La compra no admite esta recepción.")
+    _replace_receipt_matches(document, [movement], append=True)
+    _audit(document, "RECEIVE_ENTRY", user)
 
 
 @transaction.atomic
@@ -306,6 +320,11 @@ def reconcile_purchase_document_receipts(
     )
     if document.mode != PurchaseMode.OPERATIONAL or document.document_status != PurchaseDocumentStatus.REGISTERED:
         raise ValueError("Solo se pueden conciliar recepciones de facturas registradas.")
+    selected = {getattr(movement, "pk", movement) for movement in receipt_movements or []}
+    if document.inventory_movements.filter(
+        type=MovementType.ENTRY, status=MovementStatus.CONFIRMED,
+    ).exclude(pk__in=selected).exists():
+        raise ValueError("Para retirar una entrada creada desde esta compra, revierta el movimiento de almacén.")
     _replace_receipt_matches(document, receipt_movements)
     _audit(document, "RECONCILE_RECEIPT", reconciled_by)
     return document
@@ -584,6 +603,10 @@ def cancel_purchase_document(document_id, *, company_id, cancelled_by=None):
         raise ValueError("No se puede cancelar un documento con pagos registrados. Anula primero los pagos.")
     if document.landed_costs.filter(status="ALLOCATED").exists():
         raise ValueError("No se puede cancelar un documento con cargos adicionales activos. Anula primero los cargos.")
+    if document.inventory_movements.filter(type=MovementType.ENTRY).exclude(
+        origin=MovementOrigin.PURCHASE
+    ).exclude(status=MovementStatus.REVERSED).exists():
+        raise ValueError("Retire los borradores o revierta las entradas vinculadas antes de anular la compra.")
     originals = list(
         document.inventory_movements.select_for_update()
         .filter(origin=MovementOrigin.PURCHASE)

@@ -202,8 +202,56 @@ class PosApiTest(TestCase):
         self.assertIn(response.status_code, (401, 403))
         self.assertEqual(response["X-ApuDig-Auth-Required"], "1")
 
-    def test_purchase_voucher_lists_supplier_documents_and_pays_once(self):
+    def test_bank_voucher_requires_treasury_permission(self):
+        permission, _ = Permission.objects.get_or_create(
+            code="manage.treasury.bank_movements",
+            defaults={"action_name": "manage", "module": "treasury.bank_movements",
+                      "description": "Registrar movimientos bancarios"},
+        )
+        RolePermission.objects.filter(role__name="CASHIER", permission=permission).delete()
+        means = MeansOfPayment.objects.create(company=self.company, name="BCP", kind="TRANSFER")
+        session_id = self._open_session(opening="100.00")
+        response = self._post(f"/api/v1/pos/sessions/{session_id}/movements/", {
+            "movement_type": "PAY_OUT", "amount": "50.00", "means_of_payment_id": str(means.pk),
+            "description": "Adelanto",
+        })
+        self.assertEqual(response.status_code, 403)
+
+    def test_supplier_advance_posts_to_linked_bank_once(self):
         from apps.partners.models import Supplier
+        from apps.purchases.models import SupplierPayment
+        from apps.treasury.models import Bank, BankAccount
+        from apps.treasury.services import bank_account_balance
+
+        self.user.is_superuser = True
+        self.user.save()
+        bank = Bank.objects.create(company=self.company, name="BCP")
+        account = BankAccount.objects.create(
+            company=self.company, bank=bank, name="BCP", account_number="100",
+            opening_balance=500, opening_balance_date=timezone.localdate(),
+        )
+        means = MeansOfPayment.objects.create(
+            company=self.company, name="BCP - TRANSFERENCIA", kind="TRANSFER", bank_account=account,
+        )
+        supplier = Supplier.objects.create(company=self.company, name="FECOPE SAC", document_number="20988888881")
+        session_id = self._open_session(opening="100.00")
+        url = f"/api/v1/pos/sessions/{session_id}/movements/"
+        payload = {
+            "movement_type": "PAY_OUT", "amount": "409.90", "supplier_id": str(supplier.pk),
+            "means_of_payment_id": str(means.pk), "bank_account_id": str(account.pk),
+            "idempotency_key": str(uuid.uuid4()), "description": "Adelanto",
+        }
+        first = self._post(url, payload)
+        self.assertEqual(first.status_code, 201, first.content)
+        self.assertEqual(self._post(url, payload).json()["id"], first.json()["id"])
+        self.assertEqual(Decimal(first.json()["drawer_cash_after"]), Decimal("100"))
+        self.assertEqual(bank_account_balance(account), Decimal("90.10"))
+        self.assertEqual(SupplierPayment.objects.get().drawer_movement.bank_movement.account, account)
+        self.assertEqual(self._post(url, {**payload, "amount": "20"}).status_code, 400)
+
+    def test_purchase_voucher_lists_supplier_documents_and_pays_once(self):
+        from apps.partners.models import Supplier, StoreDocumentType
+        StoreDocumentType.objects.get_or_create(store=self.store, document_type=self.invoice_type, operation="PURCHASES")
         from apps.purchases.models import SupplierPayment
         from apps.purchases.services import create_purchase_document_draft, register_purchase_document
         self.user.is_superuser = True
@@ -766,7 +814,16 @@ class PosApiTest(TestCase):
         self.assertEqual(self.client.get(url).json()["sales"][0]["payment_means"], [self.cash.name])
 
     def test_non_cash_voucher_records_payment_means_without_changing_drawer_cash(self):
+        from apps.treasury.models import Bank, BankAccount
+        self.user.is_superuser = True
+        self.user.save()
+        bank = Bank.objects.create(company=self.company, name="Yape")
+        account = BankAccount.objects.create(
+            company=self.company, bank=bank, name="Billetera", account_number="123",
+            opening_balance=50, opening_balance_date=timezone.localdate(),
+        )
         wallet = MeansOfPayment.objects.create(
+            bank_account=account,
             company=self.company,
             name="Yape",
             kind=MeansOfPayment.Kind.DIGITAL_WALLET,
@@ -809,16 +866,16 @@ class PosApiTest(TestCase):
         self.assertEqual(summary["drawer_cash_in"], "0.00")
         self.assertEqual(summary["drawer_cash_out"], "0.00")
         yape_summary = next(item for item in summary["payments"] if item["name"] == "Yape")
-        self.assertEqual(yape_summary["expected_amount"], "20.00")
-        self.assertEqual(Decimal(yape_summary["movement_amount"]), Decimal("20.00"))
-        self.assertEqual(yape_summary["operations"], 2)
+        self.assertEqual(yape_summary["expected_amount"], "25.00")
+        self.assertEqual(Decimal(yape_summary["movement_amount"]), Decimal("25.00"))
+        self.assertEqual(yape_summary["operations"], 1)
 
         closed = self._post(
             f"/api/v1/pos/sessions/{session_id}/close/",
             {
                 "counted_cash_total": "10.00",
                 "tender_counts": [
-                    {"means_of_payment_id": str(wallet.pk), "counted_amount": "20.00"}
+                    {"means_of_payment_id": str(wallet.pk), "counted_amount": "25.00"}
                 ],
             },
         )

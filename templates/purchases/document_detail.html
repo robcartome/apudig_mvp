@@ -44,6 +44,9 @@
       </button>
     </form>
     {% endif %}
+    {% if purchase_document.pending_receipt and not purchase_document.purchase_order_id and can_manage_purchase_documents %}
+    <a class="btn btn-primary" href="{% url 'inventory:entry_create' %}?purchase={{ purchase_document.pk }}">Registrar recepción</a>
+    {% endif %}
     {% if purchase_document.document_status == 'REGISTERED' and purchase_document.delivery_status != 'NOT_APPLICABLE' and can_manage_purchase_documents %}
     <button
       class="btn btn-outline-primary btn-sm"
@@ -194,6 +197,15 @@
         {% endfor %}
       </tbody>
     </table>
+  </div>
+</div>
+{% endif %}
+{% if purchase_document.document_status == 'REGISTERED' and purchase_document.delivery_status != 'NOT_APPLICABLE' %}
+<div class="card mb-3">
+  <div class="card-header"><h3 class="card-title">{{ purchase_document.delivery_status_label }}</h3></div>
+  <div class="card-body">
+    {% include "purchases/partials/receipt_progress.html" with document=purchase_document %}
+    {% if purchase_document.pending_receipt %}<div class="form-hint">Consulta al proveedor por las cantidades pendientes de entrega.</div>{% endif %}
   </div>
 </div>
 {% endif %}

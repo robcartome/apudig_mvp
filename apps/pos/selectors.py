@@ -29,7 +29,7 @@ def calculate_cash_session_totals(cash_session: CashSession) -> dict:
         ).aggregate(total=Sum("amount"))["total"]
         or Decimal("0.00")
     )
-    cash_movement_queryset = cash_session.cash_movements.filter(
+    cash_movement_queryset = cash_session.cash_movements.filter(bank_movement__isnull=True).filter(
         Q(means_of_payment__isnull=True) | Q(means_of_payment__kind=MeansOfPayment.Kind.CASH)
     )
     movements = {
@@ -238,7 +238,7 @@ def get_cash_session_summary(cash_session: CashSession) -> dict:
         Decimal("0.00"),
     )
     tender_movements = list(
-        cash_session.cash_movements.exclude(means_of_payment__isnull=True)
+        cash_session.cash_movements.filter(bank_movement__isnull=True).exclude(means_of_payment__isnull=True)
         .values(
             "means_of_payment_id",
             "means_of_payment__name",

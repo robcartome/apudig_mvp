@@ -164,6 +164,48 @@ class MovementViewsTest(TestCase):
         resp = self.client.get(reverse("inventory:entry_create"))
         self.assertEqual(resp.status_code, 200)
 
+    def test_entry_from_invoice_prefills_pending_lines_and_links_on_confirmation(self):
+        from django.conf import settings
+        from django.test import override_settings
+        from apps.partners.models import DocumentType, StoreDocumentType
+        from apps.purchases.services import create_purchase_document_draft, register_purchase_document
+
+        supplier = Supplier.objects.create(company=self.company, name="Proveedor", document_number="20922222222")
+        invoice = DocumentType.objects.create(code="FRC", name="Factura", category="BILLING")
+        StoreDocumentType.objects.create(store=self.store, document_type=invoice, operation="PURCHASES")
+        document = create_purchase_document_draft(
+            company_id=self.company.pk, store=self.store, supplier=supplier, document_type=invoice,
+            series="F001", number="1", issue_date=timezone.localdate(), register_inventory_movement=False,
+            lines=[{"product": self.product, "quantity": 10, "unit_price": 10, "tax_type": "20", "igv_rate": 0}],
+        )
+        register_purchase_document(document.pk, company_id=self.company.pk)
+        self.user.is_superuser = True
+        self.user.save()
+        UserStore.objects.create(user=self.user, store=self.store, role="ADMIN")
+        self.client.force_login(self.user)
+        session = self.client.session
+        session["active_company_id"] = str(self.company.pk)
+        session["active_store_id"] = str(self.store.pk)
+        session.save()
+        url = reverse("inventory:entry_create")
+        storage = {**settings.STORAGES, "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}}
+        with override_settings(STORAGES=storage):
+            response = self.client.get(url, {"purchase": document.pk})
+            self.assertEqual(response.status_code, 200, response.get("Location"))
+            self.assertContains(response, self.product.name)
+            self.assertEqual(response.context["formset"].initial[0]["quantity"], "10.000")
+            self.assertEqual(response.context["form"].initial["supplier"], supplier.pk)
+        response = self._post_movement(url + "?next=list&return_query=page%3D2", {
+            "purchase": str(document.pk), "supplier": str(supplier.pk),
+            "series": "T001", "number": "123", "lines-INITIAL_FORMS": "1",
+        })
+        self.assertRedirects(response, reverse("purchases:document_list") + "?page=2", fetch_redirect_response=False)
+        movement = Movement.objects.get(purchase_document=document)
+        self.assertEqual(movement.number, "123")
+        self.assertEqual(document.lines.get().pending_quantity, 10)
+        self.client.post(reverse("inventory:movement_confirm", args=[movement.pk]))
+        self.assertEqual(document.lines.get().pending_quantity, 5)
+
     def test_entry_create_saves_draft_without_changing_stock(self):
         resp = self._post_movement(reverse("inventory:entry_create"))
         self.assertRedirects(resp, reverse("inventory:movement_list"))

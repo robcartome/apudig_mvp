@@ -106,7 +106,7 @@ def register_supplier_payment(*, company_id, store, supplier, payment_number, pa
                               currency, exchange_rate, means_of_payment, allocations,
                               created_by=None, reference="", notes="", bank_account=None,
                               cash_fund=None, advance_amount=None, allow_unlinked=False,
-                              cash_session=None, drawer_movement=None):
+                              cash_session=None, drawer_movement=None, origin="PURCHASES"):
     """Register a payment and its treasury movement atomically.
 
     ``allow_unlinked`` is reserved for importing historical records which already
@@ -130,8 +130,12 @@ def register_supplier_payment(*, company_id, store, supplier, payment_number, pa
         raise ValueError("La fecha de pago no puede estar en el futuro.")
     if means_of_payment.requires_reference and not (reference or "").strip():
         raise ValueError("El medio de pago requiere una referencia de operación.")
-    if any((cash_fund, cash_session, drawer_movement)) and means_of_payment.kind != "CASH":
+    if any((cash_fund, cash_session)) and means_of_payment.kind != "CASH":
         raise ValueError("El fondo de efectivo requiere un medio de pago en efectivo.")
+    if bank_account and (not bank_account.active or not bank_account.use_for_payments):
+        raise ValueError("La cuenta no admite egresos.")
+    if bank_account and means_of_payment.bank_account_id and means_of_payment.bank_account_id != bank_account.pk:
+        raise ValueError("La cuenta no coincide con la vinculada al medio de pago.")
     if bank_account and means_of_payment.kind == "CASH":
         raise ValueError("Un pago en efectivo debe salir de un fondo de efectivo.")
     if bank_account and (str(bank_account.company_id) != str(company_id) or bank_account.currency != currency):
@@ -172,6 +176,14 @@ def register_supplier_payment(*, company_id, store, supplier, payment_number, pa
         if drawer_movement:
             drawer_movement = CashMovement.objects.select_for_update().select_related("cash_session").get(pk=drawer_movement.pk)
             session = drawer_movement.cash_session
+            if drawer_movement.bank_movement_id:
+                bank = drawer_movement.bank_movement
+                if (bank.status != "POSTED" or bank.direction != "OUT" or bank.amount != total
+                        or bank.account.currency != currency or str(bank.company_id) != str(company_id)
+                        or means_of_payment.kind == "CASH" or not drawer_movement.supplier_id):
+                    raise ValueError("El egreso bancario no está disponible.")
+            elif means_of_payment.kind != "CASH":
+                raise ValueError("El vale bancario requiere regularización en Tesorería.")
             if (drawer_movement.movement_type != CashMovement.MovementType.PAY_OUT
                     or (drawer_movement.supplier_id and drawer_movement.supplier_id != supplier.pk)
                     or drawer_movement.amount != total
@@ -200,6 +212,7 @@ def register_supplier_payment(*, company_id, store, supplier, payment_number, pa
         drawer_movement.save(update_fields=("supplier", "updated_at"))
     payment = SupplierPayment.objects.create(
         company_id=company_id, store=store, supplier=supplier,
+        is_advance=advance_amount is not None,
         payment_number=payment_number.strip().upper(), payment_date=payment_date,
         currency=currency, exchange_rate=exchange_rate, amount=total, drawer_movement=drawer_movement,
         means_of_payment=means_of_payment, reference=reference, notes=notes,
@@ -219,7 +232,8 @@ def register_supplier_payment(*, company_id, store, supplier, payment_number, pa
             account=bank_account, amount=total,
             operation_date=timezone.localtime(payment_date).date(),
             reference=reference, description=f"Pago a {supplier.name} · {payment.payment_number}",
-            source_type="SUPPLIER_PAYMENT", source_id=payment.pk, user=created_by,
+            source_type="TREASURY_ADVANCE" if origin == "TREASURY" else "SUPPLIER_PAYMENT",
+            source_id=payment.pk, user=created_by,
             direction=BankMovement.Direction.OUT,
         )
         payment.save(update_fields=("bank_movement", "updated_at"))
@@ -246,12 +260,14 @@ def register_supplier_payment(*, company_id, store, supplier, payment_number, pa
 
 
 @transaction.atomic
-def apply_supplier_advance(*, payment_id, document_id, company_id, store, amount, user=None):
+def apply_supplier_advance(*, payment_id, document_id, company_id, store, amount, user=None, request_key=None):
     """Allocate existing money to a later invoice without another treasury movement."""
     payment = SupplierPayment.objects.select_for_update().get(
         pk=payment_id, company_id=company_id, store=store,
         status=SupplierPaymentStatus.REGISTERED,
     )
+    if not payment.has_confirmed_source:
+        raise ValueError("El adelanto no tiene un egreso confirmado.")
     document = PurchaseDocument.objects.select_for_update().get(
         pk=document_id, company_id=company_id, store=store,
         document_status=PurchaseDocumentStatus.REGISTERED, mode=PurchaseMode.OPERATIONAL,
@@ -259,6 +275,15 @@ def apply_supplier_advance(*, payment_id, document_id, company_id, store, amount
     if payment.supplier_id != document.supplier_id or payment.currency != document.currency:
         raise ValueError("El anticipo debe corresponder al proveedor y moneda del documento.")
     amount = _money(amount)
+    if request_key:
+        previous = AuditLog.objects.filter(
+            entity="SupplierPayment", entity_id=str(payment.pk), action="ALLOCATE",
+            meta_data__request_key=str(request_key),
+        ).first()
+        if previous:
+            if previous.meta_data["document_id"] != str(document.pk) or previous.meta_data["amount"] != str(amount):
+                raise ValueError("La solicitud ya fue utilizada para otra aplicación.")
+            return payment
     allocated = payment.allocations.aggregate(total=Sum("amount"))["total"] or Decimal("0")
     if amount <= 0 or amount > payment.amount - allocated:
         raise ValueError("El importe supera el saldo disponible del anticipo.")
@@ -279,12 +304,63 @@ def apply_supplier_advance(*, payment_id, document_id, company_id, store, amount
             remaining -= applied
         if remaining <= 0:
             break
+    if not payment.is_advance:
+        payment.is_advance = True
+        payment.save(update_fields=("is_advance", "updated_at"))
     _refresh_document_payment_status(document)
     from .notification_providers import schedule_purchase_payable_notification_sync
     schedule_purchase_payable_notification_sync(document)
     AuditLog.objects.create(user=user, action="ALLOCATE", entity="SupplierPayment", entity_id=str(payment.pk),
-                            meta_data={"document_id": str(document.pk), "amount": str(amount)})
+                            meta_data={"document_id": str(document.pk), "amount": str(amount),
+                                       "request_key": str(request_key) if request_key else None})
     return payment
+
+
+@transaction.atomic
+def apply_legacy_voucher(*, voucher, document, store, amount, user):
+    from apps.pos.models import CashMovement
+    from apps.sales.models import MeansOfPayment
+
+    voucher = CashMovement.objects.select_for_update().get(pk=voucher.pk)
+    means = voucher.means_of_payment or MeansOfPayment.objects.filter(
+        company_id=document.company_id, kind="CASH", active=True,
+    ).order_by("name").first()
+    if not means:
+        raise ValueError("Configure un medio de pago en efectivo.")
+    payment = register_supplier_payment(
+        company_id=document.company_id, store=store, supplier=document.supplier,
+        payment_number=f"VAL-{str(voucher.pk)[:8].upper()}", payment_date=voucher.created_at,
+        currency=document.currency, exchange_rate=document.exchange_rate, means_of_payment=means,
+        allocations=[], advance_amount=voucher.amount, drawer_movement=voucher,
+        reference=voucher.operation_reference[:100], notes=voucher.description, created_by=user,
+    )
+    return apply_supplier_advance(
+        payment_id=payment.pk, document_id=document.pk, company_id=document.company_id,
+        store=store, amount=amount, user=user,
+    )
+
+
+@transaction.atomic
+def reverse_advance_application(*, payment_id, document_id, company_id, store, user):
+    payment = SupplierPayment.objects.select_for_update().get(
+        pk=payment_id, company_id=company_id, store=store, status=SupplierPaymentStatus.REGISTERED,
+        is_advance=True,
+    )
+    document = PurchaseDocument.objects.select_for_update().get(
+        pk=document_id, company_id=company_id, store=store,
+    )
+    allocations = payment.allocations.filter(installment__purchase_document=document)
+    amount = allocations.aggregate(total=Sum("amount"))["total"]
+    if not amount:
+        raise ValueError("La aplicación ya fue revertida.")
+    allocations.delete()
+    _refresh_document_payment_status(document)
+    from .notification_providers import schedule_purchase_payable_notification_sync
+    schedule_purchase_payable_notification_sync(document)
+    AuditLog.objects.create(
+        user=user, action="REVERSE_ALLOCATION", entity="SupplierPayment", entity_id=str(payment.pk),
+        meta_data={"document_id": str(document.pk), "amount": str(amount)},
+    )
 
 
 def settle_cash_supplier_payment(movement, *, approved):
@@ -361,6 +437,8 @@ def cancel_supplier_payment(payment_id, *, company_id, cancelled_by=None):
         return payment
     if payment.status == SupplierPaymentStatus.PENDING:
         raise ValueError("Rechaza la solicitud de efectivo desde Tesorería.")
+    if payment.is_advance and payment.allocations.exists():
+        raise ValueError("Revierta primero las aplicaciones del adelanto.")
     if payment.bank_movement_id or payment.cash_movement_id:
         from apps.treasury.services import reverse_bank_movement, reverse_cash_safe_movement
         reason = f"Anulación del pago {payment.payment_number}"
@@ -371,7 +449,14 @@ def cancel_supplier_payment(payment_id, *, company_id, cancelled_by=None):
             reverse_cash_safe_movement(movement_id=payment.cash_movement_id, company_id=company_id,
                                        store_id=payment.store_id, reason=reason, user=cancelled_by,
                                        from_supplier_payment=True)
-    if payment.drawer_movement_id:
+    if payment.drawer_movement_id and payment.drawer_movement.bank_movement_id:
+        from apps.treasury.services import reverse_bank_movement
+        reverse_bank_movement(
+            movement_id=payment.drawer_movement.bank_movement_id, company_id=company_id,
+            reason=f"Anulación del pago {payment.payment_number}", user=cancelled_by,
+            from_supplier_payment=True,
+        )
+    elif payment.drawer_movement_id:
         from apps.pos.models import CashMovement
         from apps.pos.services import register_cash_movement
         register_cash_movement(

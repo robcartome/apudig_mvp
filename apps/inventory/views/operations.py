@@ -482,6 +482,12 @@ def movement_confirm(request, pk):
 
 @_manual_submission
 def entry_create(request):
+    from apps.purchases.selectors import pending_receipts
+    from apps.purchases.navigation import document_list_url
+
+    list_url = document_list_url(request)
+    from django import forms
+
     r = _require_auth(request)
     if r:
         return r
@@ -489,12 +495,39 @@ def entry_create(request):
     if err:
         return err
     company_id = _get_company_id(request)
+    documents = pending_receipts(company_id, store_id)
+    selected = request.POST.get("purchase") if request.method == "POST" else request.GET.get("purchase")
+    document = next((doc for doc in documents if str(doc.pk) == selected), None)
+    if selected and not document:
+        messages.warning(request, "La compra ya no tiene productos pendientes o no pertenece a esta sucursal.")
+        return redirect(list_url or "inventory:entry_create")
+    initial_lines = []
+    if document:
+        for line in document.lines.all():
+            product = line.product
+            if not product or not product.tracks_inventory or not line.pending_quantity:
+                continue
+            initial_lines.append({
+                "product": product.pk, "product_name": product.name, "product_sku": product.sku,
+                "unit": line.unit_id, "product_unit_id": line.unit_id, "product_unit": line.unit_code,
+                "base_unit_id": str(product.unit_id), "base_unit_code": product.unit.code,
+                "product_units": product.unit_conversions.filter(active=True).select_related("unit"),
+                "quantity": _movement_decimal(line.pending_quantity),
+            })
     form = MovementHeaderForm(
         request.POST or None, store_id=store_id, company_id=company_id, movement_type=MovementType.ENTRY,
         initial={"date": timezone.localtime().strftime("%Y-%m-%dT%H:%M"), "series": "0000", "number": "0"},
     )
+    if document:
+        form.instance.supplier = document.supplier
+        form.initial.update(supplier=document.supplier_id, warehouse=document.warehouse_id)
+    form.fields["purchase"] = forms.ChoiceField(
+        required=False, initial=selected, choices=[("", "Entrada sin factura vinculada")] + [
+            (str(doc.pk), f"{doc} | {doc.issue_date:%d/%m/%Y}") for doc in documents
+        ], widget=forms.Select(attrs={"class": "form-select"}),
+    )
     formset = MovementDetailFormSet(
-        request.POST or None, prefix="lines",
+        request.POST or None, prefix="lines", initial=initial_lines,
         form_kwargs={"company_id": company_id} if company_id else {},
     )
 
@@ -505,10 +538,13 @@ def entry_create(request):
         else:
             cd = form.cleaned_data
             warehouse = cd.get("warehouse")
-            if not warehouse:
+            if document and cd.get("supplier") != document.supplier:
+                form.add_error(None, "El proveedor debe coincidir con la compra.")
+            elif not warehouse:
                 form.add_error("warehouse", "Debe seleccionar un almacén.")
             else:
                 movement = _register_manual(request, register_entry,
+                    purchase_document=document,
                     store_id=store_id,
                     warehouse_id=str(warehouse.pk),
                     date=cd["date"],
@@ -523,12 +559,14 @@ def entry_create(request):
                     document_type_id=cd["document_type"].pk if cd.get("document_type") else None,
                 )
                 messages.success(request, format_html("Borrador de entrada guardado: {}.", _movement_reference(movement)))
-                return redirect("inventory:movement_list")
+                return redirect(list_url or "inventory:movement_list")
 
     return render(request, "inventory/movement_form.html", {
         "form": form,
         "formset": formset,
         "title": "Nueva entrada",
+        "receipt_document": document,
+        "list_url": list_url,
         "movement_type": MovementType.ENTRY,
         "cancel_url": "inventory:movement_list",
         "units": Unit.objects.all().order_by("code"),

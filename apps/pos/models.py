@@ -230,6 +230,11 @@ class CashMovement(TimeStampedModel):
         "sales.MeansOfPayment", on_delete=models.PROTECT, null=True, blank=True,
         related_name="cash_movements",
     )
+    bank_movement = models.OneToOneField(
+        "treasury.BankMovement", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="pos_voucher",
+    )
+    request_key = models.UUIDField(null=True, blank=True)
     operation_reference = models.CharField(max_length=120, blank=True)
     supplier = models.ForeignKey("partners.Supplier", on_delete=models.PROTECT, null=True, blank=True, related_name="drawer_vouchers")
     reason_code = models.CharField(max_length=40, blank=True)
@@ -247,6 +252,9 @@ class CashMovement(TimeStampedModel):
         db_table = "pos_cash_movements"
         ordering = ("created_at",)
         constraints = [
+            models.UniqueConstraint(
+                fields=("cash_session", "request_key"), name="unique_pos_voucher_request",
+            ),
             models.CheckConstraint(
                 condition=models.Q(amount__gt=0), name="cash_movement_amount_gt_zero"
             ),

@@ -37,6 +37,7 @@ urlpatterns = [
     path("reports/price-history/", views.purchase_price_history, name="price_history"),
     path("reports/analytics/", views.purchase_analytics, name="analytics"),
     path("accounts-payable/", views.accounts_payable_list, name="accounts_payable_list"),
+    path("documents/<uuid:document_pk>/advances/<uuid:pk>/reverse/", views.supplier_advance_reverse, name="advance_reverse"),
     path("advances/", views.supplier_advance_list, name="advance_list"),
     path("advances/new/", views.supplier_advance_create, name="advance_create"),
     path("documents/<uuid:document_pk>/advances/apply/", views.supplier_advance_apply, name="advance_apply"),
